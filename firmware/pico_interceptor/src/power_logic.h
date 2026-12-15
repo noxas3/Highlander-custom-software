@@ -53,7 +53,13 @@ typedef struct {
     uint32_t since_ms;   /* when we entered the current state */
 } power_machine_t;
 
-void power_init(power_machine_t *m, uint32_t now_ms);
+/*
+ * Start the state machine. After a Pico reset we re-derive the state from
+ * the pins instead of assuming "running": key off + Pi not halted = go
+ * straight into the key-off wait (timer from 0); key off + Pi halted =
+ * straight to the settle-then-cut step.
+ */
+void power_init(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms);
 
 /* Call often (every loop). Returns the outputs to apply to the pins. */
 power_outputs_t power_step(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms);

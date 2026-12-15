@@ -29,7 +29,7 @@ Run the tests:
 
 ```bash
 python -m pytest                              # Python: 45 tests
-make -C firmware/pico_interceptor/test        # Pico firmware logic: 57 checks
+make -C firmware/pico_interceptor/test        # Pico firmware logic: 61 checks
 ```
 
 Take screenshots of every screen (with `python -m hamish --sim` running):

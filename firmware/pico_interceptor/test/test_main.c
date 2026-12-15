@@ -142,9 +142,10 @@ static void test_power(void)
 {
     power_machine_t m;
     power_outputs_t o;
+    const power_inputs_t on = {.acc = true, .pi_halted = false};
 
     /* Normal: key off -> amp off at once -> Pi halts -> settle -> everything off */
-    power_init(&m, 0);
+    power_init(&m, &on, 0);
     o = step(&m, true, false, 10);
     CHECK(o.amp_on && o.cam_en && !o.pi_off && o.latch_hold && !o.shutdown_req);
     o = step(&m, false, false, 1000);
@@ -155,13 +156,13 @@ static void test_power(void)
     CHECK(m.state == PWR_OFF && o.pi_off && !o.latch_hold);
 
     /* Quick stop: key back on before the Pi halts -> nothing lost */
-    power_init(&m, 0);
+    power_init(&m, &on, 0);
     step(&m, false, false, 100);
     o = step(&m, true, false, 5000);
     CHECK(m.state == PWR_RUNNING && o.amp_on);
 
     /* Backstop: the Pi never shuts down by itself -> we ask it */
-    power_init(&m, 0);
+    power_init(&m, &on, 0);
     step(&m, false, false, 0);
     o = step(&m, false, false, PI_SELF_SHUTDOWN_MS);
     CHECK(m.state == PWR_REQUESTED && o.shutdown_req);
@@ -170,7 +171,7 @@ static void test_power(void)
     CHECK(m.state == PWR_HALTED);
 
     /* Key back on AFTER the Pi halted -> power-cycle it so it boots again */
-    power_init(&m, 0);
+    power_init(&m, &on, 0);
     step(&m, false, false, 0);
     step(&m, false, true, 30000);
     o = step(&m, true, true, 30000 + PI_HALT_SETTLE_MS);
@@ -178,8 +179,22 @@ static void test_power(void)
     o = step(&m, true, false, 30000 + PI_HALT_SETTLE_MS + PI_RESTART_OFF_MS);
     CHECK(m.state == PWR_RUNNING && !o.pi_off && o.amp_on);
 
+    /* Pico reset with the key off: straight into the key-off wait, not "running" */
+    power_inputs_t off = {.acc = false, .pi_halted = false};
+    power_init(&m, &off, 5000);
+    CHECK(m.state == PWR_KEY_OFF);
+    o = step(&m, false, false, 5000);
+    CHECK(!o.amp_on && o.latch_hold);
+    step(&m, false, false, 5000 + PI_SELF_SHUTDOWN_MS);
+    CHECK(m.state == PWR_REQUESTED);            /* key-off timer started at the reset */
+    /* Pico reset after the Pi already halted: settle, then cut */
+    off.pi_halted = true;
+    power_init(&m, &off, 0);
+    step(&m, false, true, PI_HALT_SETTLE_MS);
+    CHECK(m.state == PWR_OFF);
+
     /* Timer wrap-around after 49 days doesn't break the timing */
-    power_init(&m, 0xFFFFF000u);
+    power_init(&m, &on, 0xFFFFF000u);
     step(&m, false, false, 0xFFFFF000u);
     step(&m, false, false, 0xFFFFF000u + 1000);       /* wraps past zero */
     CHECK(m.state == PWR_KEY_OFF);

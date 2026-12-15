@@ -12,9 +12,11 @@ static void go(power_machine_t *m, power_state_t s, uint32_t now_ms)
     m->since_ms = now_ms;
 }
 
-void power_init(power_machine_t *m, uint32_t now_ms)
+void power_init(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms)
 {
-    go(m, PWR_RUNNING, now_ms);
+    if (in->acc)            go(m, PWR_RUNNING, now_ms);
+    else if (in->pi_halted) go(m, PWR_HALTED, now_ms);
+    else                    go(m, PWR_KEY_OFF, now_ms);
 }
 
 power_outputs_t power_step(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms)

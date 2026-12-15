@@ -227,7 +227,9 @@ int main(void)
     want = (climate_settings_t){.fan = 0, .blend = 50, .mode = VENT_FACE};
     reported = want;
     press_init(&presses);
-    power_init(&power, now_ms());
+    /* Re-derive the power state from the pins (matters after a watchdog reset) */
+    power_inputs_t boot_in = {.acc = acc_raw(), .pi_halted = pi_halted()};
+    power_init(&power, &boot_in, now_ms());
     inputs = (board_inputs_t){.cabin_f = NAN, .humidity_pct = NAN, .vent_f = NAN};
 
     share_lock = spin_lock_init(spin_lock_claim_unused(true));
