@@ -5,3 +5,4 @@ venv/
 build/
 firmware/pico_interceptor/test/test_runner
 screenshots/
+dist/

@@ -35,7 +35,7 @@ own (it reverses out of the driveway 15 seconds in).
 Run the tests:
 
 ```bash
-python -m pytest                              # Python: 45 tests
+python -m pytest                              # Python tests
 make -C firmware/pico_interceptor/test        # Pico firmware logic: 61 checks
 ```
 
@@ -61,7 +61,9 @@ python tools/screenshots.py screenshots/
 | `ui/` | The touchscreen page (HTML, CSS, JavaScript; no build step) |
 | `firmware/pico_interceptor/` | Pico firmware in C (climate LIN interceptor + power control) |
 | `deploy/` | Files to install it on the Pi |
+| `hamish/update/` | Software updates from GitHub or USB, with automatic rollback |
 | `docs/ARCHITECTURE.md` | How it all fits together, and why |
+| `docs/UPDATES.md` | How updates work, making a release, Pi setup for updates |
 | `tests/` | Automated tests |
 
 ## Installing on the Pi

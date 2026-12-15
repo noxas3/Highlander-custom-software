@@ -15,13 +15,31 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "== 1. packages"
 apt-get update
-apt-get install -y python3-venv python3-pip mpv ffmpeg can-utils labwc wlrctl chromium
+apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl chromium picotool
 
-echo "== 2. program files"
-mkdir -p /opt/hamish
-cp -r "$HERE/hamish" "$HERE/ui" "$HERE/requirements.txt" /opt/hamish/
-python3 -m venv /opt/hamish/venv
-/opt/hamish/venv/bin/pip install -r /opt/hamish/requirements.txt
+echo "== 2. program files (as the first installed version)"
+# Layout (see hamish/update/layout.py):
+#   /opt/hamish/launcher.py, state.json, venv/, current -> releases/<version>/
+# On a read-only SD card, /opt/hamish must live on the writable data
+# partition (see docs/UPDATES.md), so updates survive a reboot.
+BASE=/opt/hamish
+VERSION="$(git -C "$HERE" describe --tags --always 2>/dev/null || echo v0.0.0)"
+mkdir -p "$BASE/releases/$VERSION"
+cp -r "$HERE/hamish" "$HERE/ui" "$HERE/requirements.txt" "$BASE/releases/$VERSION/"
+[[ -d "$HERE/firmware/pico_interceptor/release" ]] && \
+  mkdir -p "$BASE/releases/$VERSION/firmware/pico_interceptor" && \
+  cp -r "$HERE/firmware/pico_interceptor/release" "$BASE/releases/$VERSION/firmware/pico_interceptor/"
+ln -sfn "releases/$VERSION" "$BASE/current"
+echo "{\"current\": \"$VERSION\"}" > "$BASE/state.json"
+install -m 755 "$HERE/deploy/launcher.py" "$BASE/launcher.py"
+python3 -m venv "$BASE/venv"
+"$BASE/venv/bin/pip" install -r "$HERE/requirements.txt"
+
+# Read-only GitHub "deploy key" so the Pi can download updates
+if [[ ! -f "$BASE/deploy_key" ]]; then
+  ssh-keygen -t ed25519 -N "" -C "hamish-pi-updates" -f "$BASE/deploy_key"
+fi
+chown -R pi:pi "$BASE"
 
 echo "== 3. settings and services"
 mkdir -p /etc/hamish
@@ -37,9 +55,19 @@ install -d -o pi -g pi /home/pi/.config/labwc
 install -o pi -g pi "$HERE/deploy/labwc/autostart" "$HERE/deploy/labwc/rc.xml" /home/pi/.config/labwc/
 
 echo "== 4. allow safe shutdown without a password"
-echo "pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff" > /etc/sudoers.d/hamish-poweroff
-chmod 440 /etc/sudoers.d/hamish-poweroff
+cat > /etc/sudoers.d/hamish <<'SUDO'
+pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff
+pi ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block restart hamish
+SUDO
+chmod 440 /etc/sudoers.d/hamish
+# Let the pi user flash the Pico with picotool without sudo
+echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="2e8a", MODE="0666"' > /etc/udev/rules.d/99-pico.rules
 
+echo
+echo "Add this key to GitHub so the Pi can download updates:"
+echo "  repo Settings > Deploy keys > Add deploy key (leave 'Allow write access' OFF)"
+cat "$BASE/deploy_key.pub"
+echo
 echo "Done. Next: add deploy/config.txt.snippet to /boot/firmware/config.txt,"
 echo "install LIVI (https://github.com/f-io/LIVI/releases), set its path in"
 echo "/etc/hamish/hamish.toml, enable desktop autologin in raspi-config, then reboot."

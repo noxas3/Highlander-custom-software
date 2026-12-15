@@ -114,6 +114,20 @@ body.sim #screen { height: calc(100vh - 34px); }
 #codes-list .tag { font-size: 1.5vh; padding: 0.3vh 0.6vw; border-radius: 6px; background: var(--panel-2); color: var(--warn); }
 #codes-list .tag.stored { color: var(--danger); }
 
+/* ---------------- System / updates ---------------- */
+#view-system { flex-direction: column; padding: 3vh 2.5vw; gap: 2vh; }
+#view-system h2 { margin: 0; font-weight: 500; font-size: 3.2vh; }
+.sys-rows > div { display: flex; justify-content: space-between; padding: 1.4vh 0; border-bottom: 1px solid #23262c; font-size: 2.3vh; }
+.sys-rows label { color: var(--muted); }
+.upd-message { font-size: 2.2vh; min-height: 1.4em; margin: 0; }
+.upd-message.error { color: var(--danger); }
+.sys-buttons { display: flex; gap: 1vw; }
+.pill.primary { background: var(--accent); color: #fff; }
+.pill:disabled { opacity: 0.35; }
+.small { font-size: 1.8vh; line-height: 1.5; }
+.apps button { position: relative; }
+.badge { position: absolute; top: 1vh; right: 1vh; width: 1.2vh; height: 1.2vh; border-radius: 50%; background: var(--accent); }
+
 /* ---------------- Status panel ---------------- */
 #status {
   background: var(--panel); border-radius: var(--radius); padding: 2.5vh 1.6vw;

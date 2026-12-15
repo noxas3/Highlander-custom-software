@@ -89,6 +89,23 @@ class CarPlayConfig:
 
 
 @dataclass
+class UpdateConfig:
+    # Where versions are installed (see hamish/update/layout.py)
+    base_dir: str = "/opt/hamish"
+    # Your private GitHub repo, read with a read-only "deploy key"
+    repo_url: str = "git@github.com:noxas3/Highlander-custom-software.git"
+    key_path: str = "/opt/hamish/deploy_key"
+    # Update files on USB sticks (Raspberry Pi OS mounts them under /media/<user>/<name>)
+    usb_patterns: list[str] = field(default_factory=lambda: ["/media/*/*/hamish-update-*.tar.gz",
+                                                             "/media/*/hamish-update-*.tar.gz"])
+    check_interval: float = 3600.0  # look for updates once an hour
+    picotool: str = "picotool"      # flashes the Pico over USB
+    restart_command: list[str] = field(
+        default_factory=lambda: ["sudo", "systemctl", "--no-block", "restart", "hamish"]
+    )
+
+
+@dataclass
 class ServerConfig:
     host: str = "127.0.0.1"
     port: int = 8080
@@ -104,6 +121,7 @@ class Config:
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
+    update: UpdateConfig = field(default_factory=UpdateConfig)
 
 
 def _apply(target, values: dict) -> None:
@@ -131,4 +149,9 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
         # In simulation mode the "CAN bus" lives inside this program.
         config.obd.interface = "virtual"
         config.obd.channel = "hamish-sim"
+        # On a desk, "install" versions into a scratch folder, not /opt
+        import tempfile
+
+        if config.update.base_dir == UpdateConfig.base_dir:
+            config.update.base_dir = str(Path(tempfile.gettempdir()) / "hamish-sim-install")
     return config

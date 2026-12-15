@@ -52,6 +52,9 @@ async def shoot(out: Path, width: int, height: int, browser) -> None:
     await page.wait_for_timeout(1500)
     await snap("6-key-off")
     await cmd(cmd="sim.key")
+    await page.wait_for_timeout(1500)
+    await cmd(cmd="view.set", view="system")
+    await snap("7-updates")
     await page.close()
 
 

@@ -118,6 +118,7 @@ function render() {
   renderMusic(music);
   renderCar(car, codes);
   renderPower(state.power || {});
+  renderUpdate(state.update || {});
 }
 
 function renderClimate(c) {
@@ -205,6 +206,20 @@ function renderPower(p) {
   if (p.state === "shutting_down" || p.state === "off") $("overlay").dataset.kind = "power";
 }
 
+function renderUpdate(u) {
+  $("upd-current").textContent = u.current || "-";
+  $("upd-previous").textContent = u.previous || "none";
+  $("upd-available").textContent = u.available ? `${u.available} (${u.source})` : "none";
+  $("upd-message").textContent = u.message || "";
+  $("upd-message").classList.toggle("error", u.status === "error");
+  const busy = ["checking", "downloading", "installing", "restarting"].includes(u.status);
+  $("upd-check").disabled = busy;
+  $("upd-install").disabled = busy || !u.available;
+  $("upd-install").textContent = u.available ? `Install ${u.available}` : "Install";
+  $("upd-rollback").disabled = busy || !u.previous;
+  $("upd-badge").classList.toggle("hidden", !u.available);  // dot on the gear icon
+}
+
 // ------------------------------------------------------------------ overlay
 function showOverlay(title, text, buttons) {
   $("overlay-title").textContent = title;
@@ -256,6 +271,15 @@ document.addEventListener("click", (event) => {
     const order = MODES.slice(0, 4);
     const next = order[(order.indexOf(c.mode) + 1) % order.length];
     send({ cmd: "climate.set", name: "mode", value: next });
+  }
+  else if (t.id === "upd-install") {
+    showOverlay(`Install ${(state.update || {}).available}?`,
+      "The screen restarts when it's done (about a minute). Stay parked with the key on.",
+      [{ label: "Cancel" }, { label: "Install", action: () => send({ cmd: "update.install" }) }]);
+  }
+  else if (t.id === "upd-rollback") {
+    showOverlay(`Go back to ${(state.update || {}).previous}?`, "The screen restarts with the previous version.",
+      [{ label: "Cancel" }, { label: "Go back", danger: true, action: () => send({ cmd: "update.rollback" }) }]);
   }
   else if (t.id === "clear-codes") {
     // Ask first: clearing codes also resets the emissions readiness checks

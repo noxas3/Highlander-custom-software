@@ -27,10 +27,11 @@ from .music.player import MpvPlayer, MusicService, SimPlayer
 from .obd.service import ObdService
 from .power.service import PowerService
 from .state import StateStore
+from .update.service import UpdateService
 
 log = logging.getLogger(__name__)
 
-VIEWS = ("carplay", "music", "camera", "car")
+VIEWS = ("carplay", "music", "camera", "car", "system")
 
 
 class HeadUnit:
@@ -62,6 +63,7 @@ class HeadUnit:
             tracks = await asyncio.to_thread(library.scan, c.music.folders)
         self.music = MusicService(c.music, self.store, player, tracks)
 
+        self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate)
 
         # Start on CarPlay if available, otherwise on the music screen
@@ -71,7 +73,7 @@ class HeadUnit:
 
         for coro in (
             self.obd.run(), self.climate.run(), self.climate.heartbeat(),
-            self.climate.auto_loop(), self.music.run(), self.carplay.run(),
+            self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -163,6 +165,12 @@ class HeadUnit:
                 await self.music.previous()
             elif name == "music.volume":
                 await self.music.set_volume(cmd["value"])
+            elif name == "update.check":
+                await self.update.check()
+            elif name == "update.install":
+                await self.update.install()
+            elif name == "update.rollback":
+                await self.update.roll_back()
             elif name == "codes.read":
                 await self.obd.refresh_codes()
             elif name == "codes.clear":
