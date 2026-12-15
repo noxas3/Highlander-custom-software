@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+build/
+firmware/pico_interceptor/test/test_runner
+screenshots/

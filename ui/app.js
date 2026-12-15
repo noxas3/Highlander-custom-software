@@ -1,0 +1,267 @@
+/*
+  The touchscreen's brain.
+
+  1. Opens a WebSocket to the head unit program on the Pi.
+  2. Every time the Pi sends the latest state, render() updates the screen.
+  3. Every tap sends a small command back, e.g.
+       {cmd: "climate.set", name: "fan", value: 4}
+  The page never changes anything by itself. It always waits for the Pi to
+  confirm, so what you see is what the car is really doing.
+*/
+
+"use strict";
+
+let state = {};       // the latest state from the Pi
+let socket = null;
+
+// Shortcut: find an element by its id
+const $ = (id) => document.getElementById(id);
+
+// ----------------------------------------------------------------- connection
+function connect() {
+  socket = new WebSocket(`ws://${location.host}/ws`);
+  socket.onmessage = (event) => {
+    state = JSON.parse(event.data);
+    render();
+  };
+  // If the connection drops (e.g. the program restarts), try again in 1 s
+  socket.onclose = () => setTimeout(connect, 1000);
+}
+
+function send(command) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(command));
+  }
+}
+
+// ------------------------------------------------------------------ helpers
+const fmtTime = (s) => {
+  s = Math.max(0, Math.floor(s || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const num = (v, digits = 0) => (v === undefined || v === null ? "--" : Number(v).toFixed(digits));
+const MODES = ["face", "bilevel", "feet", "feet_defrost", "defrost"];
+const MODE_LABELS = { face: "FACE", bilevel: "FACE+FEET", feet: "FEET", feet_defrost: "FEET+DEF", defrost: "DEFROST" };
+
+// Which main view should be showing? The camera always wins while reversing.
+function currentView() {
+  if (state.camera && state.camera.active) return "camera";
+  return (state.ui && state.ui.view) || "music";
+}
+
+// =================================================================== render
+function render() {
+  const car = state.car || {};
+  const climate = state.climate || {};
+  const music = state.music || {};
+  const codes = state.codes || {};
+  const ui = state.ui || {};
+
+  document.body.classList.toggle("sim", !!ui.simulate);
+  $("simbar").classList.toggle("hidden", !ui.simulate);
+
+  // ---- which view is visible
+  const view = currentView();
+  for (const el of document.querySelectorAll(".view")) {
+    el.classList.toggle("active", el.id === `view-${view}`);
+  }
+  for (const btn of document.querySelectorAll("[data-view]")) {
+    btn.classList.toggle("active", btn.dataset.view === view);
+  }
+  // Only stream camera video while it's on screen (saves the Pi's CPU)
+  const img = $("camera-img");
+  if (view === "camera" && !img.dataset.live) {
+    img.src = "/camera.mjpg?" + Date.now();
+    img.dataset.live = "1";
+  } else if (view !== "camera" && img.dataset.live) {
+    img.removeAttribute("src");
+    delete img.dataset.live;
+  }
+  $("camera-label").textContent = state.camera && state.camera.reason === "reverse" ? "REVERSE" : "REAR CAMERA";
+
+  // ---- CarPlay placeholder text
+  const cp = state.carplay || {};
+  $("carplay-title").textContent = cp.available ? "Waiting for iPhone" : "CarPlay (simulator)";
+  $("carplay-sub").textContent = cp.available
+    ? "CarPlay connects wirelessly when you get in."
+    : "On the car's Pi, the CarPlay picture from LIVI fills this area.";
+
+  // ---- status panel
+  $("speed").textContent = car.online ? Math.round(car.speed_mph || 0) : "--";
+  $("gear").innerHTML = state.io && state.io.reverse ? "P <b>R</b> N D" : "";
+  $("rpm-fill").style.width = `${Math.min(100, ((car.rpm || 0) / 6500) * 100)}%`;
+  $("st-coolant").textContent = car.online ? `${num(car.coolant_f)}°F` : "--";
+  $("st-battery").textContent = car.online ? `${num(car.battery_v, 1)} V` : "--";
+  $("st-outside").textContent = car.online ? `${num(car.ambient_f)}°F` : "--";
+  $("st-inside").textContent = climate.cabin_f !== undefined ? `${num(climate.cabin_f)}°F` : "--";
+  $("st-fuel").textContent = car.online ? `${num(car.fuel_pct)}%` : "--";
+
+  const stored = codes.stored || [];
+  const light = $("engine-light");
+  light.classList.toggle("on", !!codes.mil || stored.length > 0);
+  light.textContent = stored.length
+    ? `Check engine: ${stored.map((c) => c.code).join(", ")}`
+    : "No fault codes";
+
+  const warnings = [];
+  if (!car.online) warnings.push("OBD offline: no data from the car");
+  if (!climate.link) warnings.push("Climate offline: use the backup panel");
+  if (climate.bypass) warnings.push("Climate board in bypass (factory panel in control)");
+  $("warnings").innerHTML = warnings.map((w) => `<div>${w}</div>`).join("");
+
+  renderClimate(climate);
+  renderMusic(music);
+  renderCar(car, codes);
+  renderPower(state.power || {});
+}
+
+function renderClimate(c) {
+  $("climate").classList.toggle("offline", !c.link);
+  // AUTO: show the target temperature. Manual: show the blend knob position.
+  if (c.auto) {
+    $("temp-display").innerHTML = `${num(c.setpoint_f)}°<small>AUTO target</small>`;
+  } else {
+    const blend = c.blend ?? 50;
+    const label = blend <= 0 ? "LO" : blend >= 100 ? "HI" : `${blend}%`;
+    $("temp-display").innerHTML = `${label}<small>warmth</small>`;
+  }
+  // Fan: 7 bars like the factory knob, lit up to the current speed
+  const bars = [];
+  for (let i = 1; i <= 7; i++) {
+    bars.push(`<i class="${i <= (c.fan || 0) ? "on" : ""}" style="height:${20 + i * 11}%"></i>`);
+  }
+  $("fan-bars").innerHTML = bars.join("");
+
+  $("btn-auto").classList.toggle("on", !!c.auto);
+  $("btn-ac").classList.toggle("on", !!c.ac);
+  $("btn-defrost").classList.toggle("on", c.mode === "defrost");
+  $("btn-rdef").classList.toggle("on", !!c.rear_defrost);
+  $("btn-recirc").classList.toggle("on", !!c.recirc);
+  $("btn-mode").textContent = MODE_LABELS[c.mode] || "MODE";
+}
+
+let libraryRendered = -1; // only rebuild the song list when needed
+function renderMusic(m) {
+  $("music-title").textContent = m.title || "-";
+  $("music-artist").textContent = m.artist || "-";
+  $("music-pos").textContent = fmtTime(m.position);
+  $("music-dur").textContent = fmtTime(m.duration);
+  $("music-progress").style.width = m.duration ? `${Math.min(100, (m.position / m.duration) * 100)}%` : "0";
+  $("icon-play").innerHTML = m.playing
+    ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'   // pause symbol
+    : '<path d="M8 5v14l11-7z"/>';              // play symbol
+  $("vol").textContent = m.volume ?? "--";
+
+  const lib = m.library || [];
+  const key = lib.length * 1000 + (m.index ?? 0);
+  if (key !== libraryRendered) {
+    libraryRendered = key;
+    $("music-library").innerHTML = lib
+      .map((t, i) => `<li data-index="${i}" class="${i === m.index ? "playing" : ""}">
+          <span>${escapeHtml(t.title)}<br><span class="a">${escapeHtml(t.artist)}</span></span>
+          <span class="a">${fmtTime(t.duration)}</span></li>`)
+      .join("");
+  }
+}
+
+function renderCar(car, codes) {
+  const tiles = [
+    ["Speed", num(car.speed_mph), "mph"], ["Engine", num(car.rpm), "rpm"],
+    ["Coolant", num(car.coolant_f), "°F"], ["Battery", num(car.battery_v, 1), "V"],
+    ["Throttle", num(car.throttle_pct), "%"], ["Engine load", num(car.load_pct), "%"],
+    ["Intake air", num(car.intake_f), "°F"], ["Fuel", num(car.fuel_pct), "%"],
+  ];
+  $("car-grid").innerHTML = tiles
+    .map(([l, v, u]) => `<div class="tile"><label>${l}</label><span>${car.online ? v : "--"}</span><small>${u}</small></div>`)
+    .join("");
+
+  const rows = [];
+  for (const c of codes.stored || []) rows.push(row(c, "stored", "Confirmed"));
+  for (const c of codes.pending || []) rows.push(row(c, "pending", "Pending"));
+  $("codes-list").innerHTML = rows.length ? rows.join("") : `<li class="muted">No codes stored</li>`;
+  $("codes-message").textContent = codes.busy ? "Reading..." : codes.message || "";
+
+  function row(c, cls, tag) {
+    return `<li><span class="code">${c.code}</span><span style="flex:1">${escapeHtml(c.text)}</span><span class="tag ${cls}">${tag}</span></li>`;
+  }
+}
+
+function renderPower(p) {
+  if (p.state === "shutting_down") {
+    showOverlay("Key off", `Shutting down in ${p.seconds_left} s. Turn the key back on to cancel.`, []);
+  } else if (p.state === "off") {
+    showOverlay("Goodbye", "Shutting down now.", []);
+  } else if ($("overlay").dataset.kind === "power") {
+    hideOverlay();
+  }
+  if (p.state === "shutting_down" || p.state === "off") $("overlay").dataset.kind = "power";
+}
+
+// ------------------------------------------------------------------ overlay
+function showOverlay(title, text, buttons) {
+  $("overlay-title").textContent = title;
+  $("overlay-text").textContent = text;
+  const box = $("overlay-buttons");
+  box.innerHTML = "";
+  for (const b of buttons) {
+    const el = document.createElement("button");
+    el.textContent = b.label;
+    if (b.danger) el.className = "danger";
+    el.onclick = () => { hideOverlay(); if (b.action) b.action(); };
+    box.appendChild(el);
+  }
+  $("overlay").classList.remove("hidden");
+}
+function hideOverlay() {
+  $("overlay").classList.add("hidden");
+  delete $("overlay").dataset.kind;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+// ==================================================================== taps
+document.addEventListener("click", (event) => {
+  const t = event.target.closest("button, li[data-index]");
+  if (!t) return;
+  const c = state.climate || {};
+
+  if (t.dataset.view) send({ cmd: "view.set", view: t.dataset.view });
+  else if (t.dataset.cmd) send({ cmd: t.dataset.cmd });
+  else if (t.dataset.sim) send({ cmd: t.dataset.sim });
+  else if (t.dataset.index !== undefined) send({ cmd: "music.play", index: Number(t.dataset.index) });
+  else if (t.dataset.fan) send({ cmd: "climate.set", name: "fan", value: (c.fan || 0) + Number(t.dataset.fan) });
+  else if (t.dataset.vol) send({ cmd: "music.volume", value: ((state.music || {}).volume || 0) + Number(t.dataset.vol) });
+  else if (t.dataset.temp) {
+    const step = Number(t.dataset.temp);
+    if (c.auto) send({ cmd: "climate.setpoint", value: (c.setpoint_f || 72) + step });
+    else send({ cmd: "climate.set", name: "blend", value: (c.blend ?? 50) + step * 10 });
+  }
+  else if (t.id === "btn-auto") send({ cmd: "climate.auto", on: !c.auto });
+  else if (t.id === "btn-ac") send({ cmd: "climate.set", name: "ac", value: !c.ac });
+  else if (t.id === "btn-defrost") send({ cmd: "climate.defrost" });
+  else if (t.id === "btn-rdef") send({ cmd: "climate.set", name: "rear_defrost", value: !c.rear_defrost });
+  else if (t.id === "btn-recirc") send({ cmd: "climate.set", name: "recirc", value: !c.recirc });
+  else if (t.id === "btn-mode") {
+    // Cycle through the vent modes (defrost has its own button)
+    const order = MODES.slice(0, 4);
+    const next = order[(order.indexOf(c.mode) + 1) % order.length];
+    send({ cmd: "climate.set", name: "mode", value: next });
+  }
+  else if (t.id === "clear-codes") {
+    // Ask first: clearing codes also resets the emissions readiness checks
+    showOverlay(
+      "Clear fault codes?",
+      "This turns off the check engine light and resets emissions readiness. Only do this after fixing the problem. The engine should be off with the key on.",
+      [{ label: "Cancel" }, { label: "Clear codes", danger: true, action: () => send({ cmd: "codes.clear" }) }]
+    );
+  }
+});
+
+// Clock in the status panel
+setInterval(() => {
+  $("clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}, 1000);
+
+connect();

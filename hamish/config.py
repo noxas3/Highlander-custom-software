@@ -1,0 +1,128 @@
+"""
+Settings for the head unit.
+
+Settings live in a TOML file (config/hamish.toml on the Pi). Anything not in
+the file uses the defaults below, so the program always starts even with an
+empty file.
+
+The most important setting is `simulate`:
+  * simulate = true  -> no car needed. Fake CAN bus, fake climate board,
+                        fake camera and fake music player. Use this on a
+                        desktop or laptop.
+  * simulate = false -> talk to the real hardware in the car.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field, fields, is_dataclass
+from pathlib import Path
+
+
+@dataclass
+class ObdConfig:
+    # python-can "interface" name. "socketcan" for the Waveshare CAN HAT
+    # (it shows up in Linux as can0), "virtual" for the simulator.
+    interface: str = "socketcan"
+    channel: str = "can0"
+    bitrate: int = 500_000  # every US car since 2008 uses 500 kbps on OBD2
+    # How often to ask the engine computer for live data, in seconds.
+    poll_interval: float = 0.25
+    # How long to wait for an answer before giving up on one request.
+    timeout: float = 0.5
+
+
+@dataclass
+class ClimateConfig:
+    # The USB serial port the Pico climate interceptor appears on.
+    port: str = "/dev/serial/by-id/usb-Raspberry_Pi_Pico_hamish-climate-if00"
+    baud: int = 115200
+    # Starting target for the software AUTO mode, degrees F.
+    default_setpoint_f: float = 72.0
+    # Seconds without a STATUS line before we tell the driver the link is down.
+    link_timeout: float = 2.0
+
+
+@dataclass
+class CameraConfig:
+    # The USB video capture stick (composite video from the factory camera).
+    device: str = "/dev/video0"
+    width: int = 720
+    height: int = 480
+    fps: int = 25
+    # Keep showing the camera this many seconds after leaving reverse,
+    # like most factory systems do.
+    linger_seconds: float = 3.0
+
+
+@dataclass
+class MusicConfig:
+    # Folders scanned for music files. USB sticks auto-mount under /media.
+    folders: list[str] = field(default_factory=lambda: ["/home/pi/Music", "/media"])
+    # mpv's control socket (mpv is the program that actually plays audio).
+    mpv_socket: str = "/run/hamish/mpv.sock"
+
+
+@dataclass
+class PowerConfig:
+    # After the key goes off, wait this long before shutting down. Lets you
+    # pop into a shop for a few seconds without a full reboot.
+    shutdown_delay: float = 30.0
+    # The command that turns the Pi off. Needs a sudoers rule on the Pi.
+    poweroff_command: list[str] = field(
+        default_factory=lambda: ["sudo", "systemctl", "poweroff"]
+    )
+
+
+@dataclass
+class CarPlayConfig:
+    # CarPlay itself is handled by LIVI (open-source, talks to the Carlinkit
+    # dongle). We start it and place its window over the main screen area.
+    enabled: bool = True
+    command: list[str] = field(default_factory=lambda: ["livi"])
+
+
+@dataclass
+class ServerConfig:
+    host: str = "127.0.0.1"
+    port: int = 8080
+
+
+@dataclass
+class Config:
+    simulate: bool = False
+    obd: ObdConfig = field(default_factory=ObdConfig)
+    climate: ClimateConfig = field(default_factory=ClimateConfig)
+    camera: CameraConfig = field(default_factory=CameraConfig)
+    music: MusicConfig = field(default_factory=MusicConfig)
+    power: PowerConfig = field(default_factory=PowerConfig)
+    carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
+    server: ServerConfig = field(default_factory=ServerConfig)
+
+
+def _apply(target, values: dict) -> None:
+    """Copy values from the TOML dictionary onto a dataclass, recursively."""
+    known = {f.name for f in fields(target)}
+    for key, value in values.items():
+        if key not in known:
+            raise ValueError(f"Unknown setting '{key}' in config file")
+        current = getattr(target, key)
+        if is_dataclass(current) and isinstance(value, dict):
+            _apply(current, value)  # a [section] in the TOML file
+        else:
+            setattr(target, key, value)
+
+
+def load_config(path: str | Path | None = None, simulate: bool | None = None) -> Config:
+    """Load settings from a TOML file (if given) on top of the defaults."""
+    config = Config()
+    if path:
+        with open(path, "rb") as fh:
+            _apply(config, tomllib.load(fh))
+    if simulate is not None:
+        config.simulate = simulate
+    if config.simulate:
+        # In simulation mode the "CAN bus" lives inside this program.
+        config.obd.interface = "virtual"
+        config.obd.channel = "hamish-sim"
+    return config

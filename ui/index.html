@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<!--
+  The head unit's touchscreen.
+
+  Layout (landscape):
+    +---------------------------------------------+---------------+
+    |                                             |  clock        |
+    |   MAIN AREA                                 |  speed        |
+    |   CarPlay / Music / Camera / Car health     |  car status   |
+    |                                             |               |
+    +---------------------------------------------+---------------+
+    | apps | climate: temp, fan, A/C, AUTO, defrost ...  | volume   |
+    +-------------------------------------------------------------+
+
+  This file only holds the structure. style.css makes it look right and
+  app.js fills in live data and sends taps to the Pi.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Hamish</title>
+  <link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+  <!-- Only shown when running the desk simulator: buttons to fake car events -->
+  <div id="simbar" class="hidden">
+    <span>SIMULATOR</span>
+    <button data-sim="sim.reverse">Toggle reverse</button>
+    <button data-sim="sim.key">Toggle key</button>
+    <button data-sim="sim.defrost_button">Backup defrost btn</button>
+    <button data-sim="sim.drive">Resume drive loop</button>
+  </div>
+
+  <div id="screen">
+    <!-- ================= MAIN AREA ================= -->
+    <main id="main">
+
+      <!-- CarPlay: on the Pi, LIVI's window sits exactly over this box -->
+      <section id="view-carplay" class="view">
+        <div class="placeholder">
+          <div class="placeholder-icon">
+            <svg viewBox="0 0 24 24"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z"/></svg>
+          </div>
+          <h2 id="carplay-title">Waiting for iPhone</h2>
+          <p id="carplay-sub">CarPlay connects wirelessly when you get in.</p>
+        </div>
+      </section>
+
+      <!-- Offline music player -->
+      <section id="view-music" class="view">
+        <div class="now-playing">
+          <div class="art" id="music-art">♪</div>
+          <div class="np-text">
+            <div class="np-title" id="music-title">-</div>
+            <div class="np-artist" id="music-artist">-</div>
+          </div>
+          <div class="progress"><div class="progress-fill" id="music-progress"></div></div>
+          <div class="times"><span id="music-pos">0:00</span><span id="music-dur">0:00</span></div>
+          <div class="transport">
+            <button class="round" data-cmd="music.prev" aria-label="Previous">
+              <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+            <button class="round big" data-cmd="music.toggle" aria-label="Play or pause" id="music-toggle">
+              <svg viewBox="0 0 24 24" id="icon-play"><path d="M8 5v14l11-7z"/></svg></button>
+            <button class="round" data-cmd="music.next" aria-label="Next">
+              <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+          </div>
+        </div>
+        <ol class="library" id="music-library"></ol>
+      </section>
+
+      <!-- Backup camera, with guide lines drawn on top -->
+      <section id="view-camera" class="view">
+        <img id="camera-img" alt="Backup camera">
+        <svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <!-- Adjust these lines to match Hamish once the camera is fitted -->
+          <polyline points="22,100 36,55" class="g-red"/>
+          <polyline points="78,100 64,55" class="g-red"/>
+          <line x1="27" y1="85" x2="73" y2="85" class="g-red"/>
+          <line x1="31" y1="72" x2="69" y2="72" class="g-yellow"/>
+          <line x1="34" y1="62" x2="66" y2="62" class="g-green"/>
+        </svg>
+        <div class="camera-label" id="camera-label">REVERSE</div>
+      </section>
+
+      <!-- Car health: OBD2 live data and fault codes -->
+      <section id="view-car" class="view">
+        <div class="car-grid" id="car-grid"></div>
+        <div class="codes">
+          <div class="codes-head">
+            <h3>Fault codes</h3>
+            <span id="codes-message" class="muted"></span>
+            <button class="pill" data-cmd="codes.read">Read codes</button>
+            <button class="pill danger" id="clear-codes">Clear codes</button>
+          </div>
+          <ul id="codes-list"></ul>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================= STATUS PANEL (right) ================= -->
+    <aside id="status">
+      <div class="clock" id="clock">--:--</div>
+      <div class="speed"><span id="speed">--</span><small>mph</small></div>
+      <div class="gear" id="gear"></div>
+      <div class="rpm-bar"><div id="rpm-fill"></div></div>
+      <div class="stats">
+        <div><label>Coolant</label><span id="st-coolant">--</span></div>
+        <div><label>Battery</label><span id="st-battery">--</span></div>
+        <div><label>Outside</label><span id="st-outside">--</span></div>
+        <div><label>Inside</label><span id="st-inside">--</span></div>
+        <div><label>Fuel</label><span id="st-fuel">--</span></div>
+      </div>
+      <div class="engine-light" id="engine-light">No fault codes</div>
+      <div class="warnings" id="warnings"></div>
+      <!-- Volume lives here so the bottom bar fits a 1280 px wide screen.
+           The steering wheel buttons also change it (read by the Pico). -->
+      <div class="volume">
+        <button class="chev small" data-vol="-10" aria-label="Volume down">−</button>
+        <span>Volume <b id="vol">60</b></span>
+        <button class="chev small" data-vol="10" aria-label="Volume up">+</button>
+      </div>
+    </aside>
+
+    <!-- ================= BOTTOM BAR ================= -->
+    <footer id="bar">
+      <nav class="apps">
+        <button data-view="carplay" aria-label="CarPlay">
+          <svg viewBox="0 0 24 24"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z"/></svg></button>
+        <button data-view="music" aria-label="Music">
+          <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></button>
+        <button data-view="camera" aria-label="Camera">
+          <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button>
+        <button data-view="car" aria-label="Car health">
+          <svg viewBox="0 0 24 24"><path d="M18.9 6a1.5 1.5 0 0 0-1.4-1h-11a1.5 1.5 0 0 0-1.4 1L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.1-6zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg></button>
+      </nav>
+
+      <div class="climate" id="climate">
+        <!-- Temperature: in AUTO it's the target in F; in manual it's the blend knob -->
+        <button class="chev" data-temp="-1" aria-label="Cooler">‹</button>
+        <div class="temp" id="temp-display" role="button">--</div>
+        <button class="chev" data-temp="1" aria-label="Warmer">›</button>
+
+        <div class="fan">
+          <button class="chev small" data-fan="-1" aria-label="Fan down">−</button>
+          <div class="fan-bars" id="fan-bars"></div>
+          <button class="chev small" data-fan="1" aria-label="Fan up">+</button>
+        </div>
+
+        <button class="toggle" id="btn-auto">AUTO</button>
+        <button class="toggle" id="btn-ac">A/C</button>
+        <button class="toggle icon" id="btn-defrost" aria-label="Front defrost">
+          <svg viewBox="0 0 24 24"><path d="M4 16c3-6 13-6 16 0" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 6v5M12 4v6M15 6v5" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="toggle icon" id="btn-rdef" aria-label="Rear defrost">
+          <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9v5M12 9v5M16 9v5" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="toggle icon" id="btn-recirc" aria-label="Recirculate">
+          <svg viewBox="0 0 24 24"><path d="M5 15c0-6 14-6 14 0" fill="none" stroke="currentColor" stroke-width="2"/><path d="M17 11l2 4 3-3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 17h18" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button class="toggle mode" id="btn-mode">FACE</button>
+      </div>
+
+    </footer>
+  </div>
+
+  <!-- Full-screen messages (key off, confirm dialogs) -->
+  <div id="overlay" class="hidden">
+    <div class="dialog">
+      <h2 id="overlay-title"></h2>
+      <p id="overlay-text"></p>
+      <div class="dialog-buttons" id="overlay-buttons"></div>
+    </div>
+  </div>
+
+  <script src="/ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  labwc window rules (~/.config/labwc/rc.xml).
+
+  Places LIVI's CarPlay window exactly over the big main area of our UI,
+  with no title bar, so CarPlay looks like part of the screen.
+
+  The numbers are for a 1280x800 screen with the UI's default layout:
+    main area = 10 px margin, 943 x 650 px.
+  For the 1920x720 screen use x=10 y=10 width=1426 height=588.
+  Check them by opening http://127.0.0.1:8080 and running in the browser
+  console:  document.getElementById("main").getBoundingClientRect()
+
+  LIVI's app id is assumed to be "livi". Check with:  wlrctl toplevel list
+-->
+<labwc_config>
+  <windowRules>
+    <windowRule identifier="livi*" serverDecoration="no" skipTaskbar="yes">
+      <action name="MoveTo" x="10" y="10" />
+      <action name="ResizeTo" width="943" height="650" />
+    </windowRule>
+  </windowRules>
+</labwc_config>

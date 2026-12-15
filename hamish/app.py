@@ -1,0 +1,189 @@
+"""
+Puts all the pieces together.
+
+`HeadUnit` creates every service (OBD, climate, camera, music, power,
+CarPlay), in simulation mode also the pretend car, and starts them all as
+background tasks. It also owns the "which screen is showing" logic and the
+list of commands the touchscreen is allowed to send.
+
+    touchscreen  --(websocket command)-->  HeadUnit.handle_command()
+                                               |
+                         calls the right service (climate.set, music.next...)
+                                               |
+    services  --write-->  StateStore  --(websocket push)-->  touchscreen
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from .camera.service import CameraService, FfmpegCamera, TestPatternCamera
+from .carplay.livi import CarPlayManager
+from .climate.service import ClimateService
+from .config import Config
+from .music import library
+from .music.player import MpvPlayer, MusicService, SimPlayer
+from .obd.service import ObdService
+from .power.service import PowerService
+from .state import StateStore
+
+log = logging.getLogger(__name__)
+
+VIEWS = ("carplay", "music", "camera", "car")
+
+
+class HeadUnit:
+    def __init__(self, config: Config) -> None:
+        self.config = config
+        self.store = StateStore()
+        self.tasks: list[asyncio.Task] = []
+        self.world = None   # the pretend car, only in simulation mode
+        self.sim_ecu = None
+        self.sim_pico = None
+
+    # ================================================================ setup
+    async def start(self) -> None:
+        c = self.config
+        if c.simulate:
+            self._start_simulator()
+
+        self.obd = ObdService(c.obd, self.store)
+        self.climate = ClimateService(c.climate, self.store, self._open_climate_transport)
+        self.camera = CameraService(c.camera, self.store)
+        self.camera_source = TestPatternCamera(c.camera) if c.simulate else FfmpegCamera(c.camera)
+        self.carplay = CarPlayManager(c.carplay, self.store, simulate=c.simulate)
+
+        if c.simulate:
+            player, tracks = SimPlayer(), library.demo_library()
+        else:
+            player = MpvPlayer(c.music.mpv_socket)
+            # Scanning a big USB stick takes a while, so do it off the main thread
+            tracks = await asyncio.to_thread(library.scan, c.music.folders)
+        self.music = MusicService(c.music, self.store, player, tracks)
+
+        self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate)
+
+        # Start on CarPlay if available, otherwise on the music screen
+        self.store.update("ui", view="carplay" if self.store.value("carplay", "available") else "music",
+                          simulate=c.simulate)
+        self.store.subscribe(self._on_change)
+
+        for coro in (
+            self.obd.run(), self.climate.run(), self.climate.heartbeat(),
+            self.climate.auto_loop(), self.music.run(), self.carplay.run(),
+        ):
+            self.tasks.append(asyncio.create_task(coro))
+
+    def _start_simulator(self) -> None:
+        """Create the pretend car, its engine computer and its climate board."""
+        from .sim.ecu import SimulatedEcu
+        from .sim.world import World
+
+        self.world = World()
+        self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
+        self.sim_ecu.start()
+        self.tasks.append(asyncio.create_task(self._step_world()))
+
+    async def _step_world(self) -> None:
+        while True:
+            self.world.step(0.1)
+            await asyncio.sleep(0.1)
+
+    def _open_climate_transport(self):
+        if self.config.simulate:
+            from .sim.pico import SimulatedPico
+
+            self.sim_pico = SimulatedPico(self.world)
+            return self.sim_pico
+        from .climate.transport import SerialTransport
+
+        return SerialTransport(self.config.climate.port, self.config.climate.baud)
+
+    def _before_poweroff(self) -> None:
+        # Stop the music (avoids a pop) and tell the Pico we're going down
+        asyncio.get_running_loop().create_task(self.music.pause())
+        self.climate.send_shutdown()
+
+    async def stop(self) -> None:
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        if self.sim_ecu:
+            self.sim_ecu.stop()
+
+    # ======================================================= screen logic
+    def _on_change(self, section: str, data: dict) -> None:
+        """Keep the CarPlay window in step with what should be on screen."""
+        if section in ("ui", "camera", "power"):
+            asyncio.get_running_loop().create_task(self._sync_carplay_window())
+
+    def visible_view(self) -> str:
+        """The camera always wins while it's active (reversing)."""
+        if self.store.value("camera", "active"):
+            return "camera"
+        return self.store.value("ui", "view", "music")
+
+    async def _sync_carplay_window(self) -> None:
+        # Hide CarPlay during the key-off countdown so the message is visible
+        want = self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
+        if want != self.store.value("carplay", "visible"):
+            await (self.carplay.show() if want else self.carplay.hide())
+
+    # =================================================== touchscreen commands
+    async def handle_command(self, cmd: dict) -> None:
+        """
+        Carry out one command from the touchscreen.
+        Every command is a small JSON object, e.g. {"cmd": "climate.set", "name": "fan", "value": 4}.
+        Unknown or bad commands are logged and ignored, never crash the program.
+        """
+        name = cmd.get("cmd", "")
+        try:
+            if name == "view.set" and cmd.get("view") in VIEWS:
+                if cmd["view"] == "camera":
+                    self.camera.set_manual(True)
+                elif self.store.value("camera", "reason") == "manual":
+                    self.camera.set_manual(False)
+                self.store.update("ui", view=cmd["view"])
+            elif name == "climate.set":
+                self.climate.set(cmd["name"], cmd["value"])
+            elif name == "climate.auto":
+                self.climate.set_auto(bool(cmd["on"]))
+            elif name == "climate.setpoint":
+                self.climate.set_setpoint(cmd["value"])
+            elif name == "climate.defrost":
+                self.climate.toggle_defrost()
+            elif name == "music.play":
+                await self.music.play(cmd.get("index"))
+            elif name == "music.toggle":
+                await self.music.toggle()
+            elif name == "music.next":
+                await self.music.next()
+            elif name == "music.prev":
+                await self.music.previous()
+            elif name == "music.volume":
+                await self.music.set_volume(cmd["value"])
+            elif name == "codes.read":
+                await self.obd.refresh_codes()
+            elif name == "codes.clear":
+                await self.obd.clear_codes()
+            elif name.startswith("sim.") and self.world is not None:
+                self._sim_command(name)
+            else:
+                log.warning("Unknown command: %s", cmd)
+        except (KeyError, ValueError, TypeError) as exc:
+            log.warning("Bad command %s: %s", cmd, exc)
+
+    def _sim_command(self, name: str) -> None:
+        """Buttons on the simulator's dev bar, to test things a car would do."""
+        w = self.world
+        if name == "sim.reverse":
+            w.loop_drive_cycle = False
+            w.gear = "P" if w.gear == "R" else "R"
+            w.speed_mph = 2.0 if w.gear == "R" else 0.0
+        elif name == "sim.key":
+            w.acc_on = not w.acc_on
+        elif name == "sim.defrost_button" and self.sim_pico:
+            self.sim_pico.press_backup_defrost()
+        elif name == "sim.drive":
+            w.loop_drive_cycle = True

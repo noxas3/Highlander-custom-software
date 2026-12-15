@@ -1,0 +1,31 @@
+# Settings for the head unit in the car. Copy to /etc/hamish/hamish.toml
+# Anything left out uses the default written in hamish/config.py.
+
+simulate = false
+
+[obd]
+interface = "socketcan"   # Waveshare CAN HAT shows up as can0
+channel = "can0"
+poll_interval = 0.25      # seconds between rounds of live-data requests
+
+[climate]
+# The Pico shows up under /dev/serial/by-id/ ; check the exact name with
+#   ls /dev/serial/by-id/
+port = "/dev/ttyACM0"
+default_setpoint_f = 72.0
+
+[camera]
+device = "/dev/video0"    # USB composite capture stick
+width = 720
+height = 480
+linger_seconds = 3.0
+
+[music]
+folders = ["/home/pi/Music", "/media"]
+
+[power]
+shutdown_delay = 30.0     # seconds after key-off before the Pi shuts down
+
+[carplay]
+enabled = true
+command = ["/opt/livi/livi"]   # path to the LIVI program (AppImage or binary)

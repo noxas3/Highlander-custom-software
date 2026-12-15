@@ -1,0 +1,106 @@
+# Hamish head unit software
+
+Software for the Raspberry Pi touchscreen in Hamish (2019 Toyota Highlander):
+a Tesla-style screen with wireless CarPlay, OBD2 car data and fault codes,
+backup camera, an offline music player, on-screen climate controls with a
+software AUTO mode, and safe shutdown. Also the firmware for the Pico board
+that controls the climate system and the power.
+
+**Everything runs on a normal computer in simulation mode**, so you can try
+it and change it without the car.
+
+## Try it on a computer (5 minutes)
+
+You need Python 3.11 or newer.
+
+```bash
+python3 -m venv venv
+source venv/bin/activate            # Windows: venv\Scripts\activate
+pip install -r requirements-dev.txt
+python -m hamish --sim
+```
+
+Open <http://127.0.0.1:8080> in a browser. A yellow simulator bar at the top
+lets you put the pretend car in reverse, turn the key off, or press the
+hidden defrost button. The pretend car also drives a 4-minute loop on its
+own (it reverses out of the driveway 15 seconds in).
+
+Run the tests:
+
+```bash
+python -m pytest                              # Python: 45 tests
+make -C firmware/pico_interceptor/test        # Pico firmware logic: 57 checks
+```
+
+Take screenshots of every screen (with `python -m hamish --sim` running):
+
+```bash
+playwright install chromium   # once
+python tools/screenshots.py screenshots/
+```
+
+## What's in here
+
+| Folder | What it is |
+|---|---|
+| `hamish/` | The head unit program (Python). Start with `app.py`, which wires everything together. |
+| `hamish/obd/` | OBD2 over the CAN bus: live data, read and clear fault codes |
+| `hamish/climate/` | Talking to the Pico, and the software AUTO climate (`auto.py`) |
+| `hamish/camera/` | When to show the backup camera, and getting its pictures |
+| `hamish/music/` | Finding songs and playing them with mpv |
+| `hamish/power/` | Key-off countdown and safe shutdown |
+| `hamish/carplay/` | Starting LIVI (CarPlay) and placing its window |
+| `hamish/sim/` | The pretend car: engine computer, climate board, cabin temperature |
+| `ui/` | The touchscreen page (HTML, CSS, JavaScript; no build step) |
+| `firmware/pico_interceptor/` | Pico firmware in C (climate LIN interceptor + power control) |
+| `deploy/` | Files to install it on the Pi |
+| `docs/ARCHITECTURE.md` | How it all fits together, and why |
+| `tests/` | Automated tests |
+
+## Installing on the Pi
+
+1. Flash Raspberry Pi OS (64-bit, with desktop) to the SD card.
+2. Copy this folder to the Pi and run `sudo bash deploy/install.sh`.
+3. Add `deploy/config.txt.snippet` to `/boot/firmware/config.txt`.
+4. Install LIVI from <https://github.com/f-io/LIVI/releases> and put its
+   path in `/etc/hamish/hamish.toml`.
+5. Turn on desktop autologin (`sudo raspi-config` > System > Boot), reboot.
+6. Once it all works, turn on the read-only file system
+   (`raspi-config` > Performance > Overlay file system) so power cuts can't
+   corrupt the SD card.
+
+## Building the Pico firmware
+
+```bash
+git clone -b 2.1.1 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
+(cd ~/pico-sdk && git submodule update --init lib/tinyusb)
+export PICO_SDK_PATH=~/pico-sdk
+cmake -S firmware/pico_interceptor -B build/pico -DPICO_BOARD=pico   # pico2 for a Pico 2
+make -C build/pico -j4
+```
+
+Hold BOOTSEL on the Pico, plug it in, and copy `build/pico/hamish_interceptor.uf2`
+to the drive that appears.
+
+**The firmware starts in SNIFF mode, which is safe**: the relay leaves the
+factory climate panel wired straight to the car, and the Pico only listens
+and prints every LIN frame. That's step 1 of the plan (decode Hamish's
+climate messages). Only type `MODE RUN` after the frame IDs in `config.h`
+and the byte layout in `climate_map.c` have been filled in from sniffing.
+
+## What still needs the real car
+
+These parts are written but can only be finished or confirmed in Hamish:
+
+* **Climate frame IDs and byte layout**: placeholders until sniffed. It's
+  also still unconfirmed whether the manual panel uses LIN at all (count the
+  wires in its plug: 3 to 6 = LIN, 15+ = direct wiring, which would need a
+  different Pico back end).
+* **LIVI**: its window app id and exact placement need checking on the Pi.
+* **Camera guide lines**: positions in `ui/index.html` need lining up with
+  Hamish's real camera.
+* **Steering wheel buttons**: the ADC values need measuring in the car.
+* **Vent temperature probe (DS18B20)**: driver not written yet; AUTO works
+  without it, a little less precisely.
+* **Which OBD2 values Hamish supports**: the software stops asking for ones
+  the car doesn't answer.

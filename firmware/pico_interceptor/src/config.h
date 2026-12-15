@@ -1,0 +1,88 @@
+/*
+ * config.h - every pin number, timing and "magic number" in one place.
+ *
+ * If the schematic changes, this is the only file that needs editing.
+ *
+ * The board sits between Hamish's A/C amplifier (the climate computer) and
+ * the factory climate panel, on the panel's LIN wire:
+ *
+ *   A/C amplifier --LIN-- [transceiver A]  PICO  [transceiver B] --LIN-- factory panel
+ *                    \_________ normally-closed bypass relay ________/
+ *
+ * Transceiver A ("car side"): the amplifier is the LIN master. It sends a
+ *   header asking "panel, what are your buttons?" and we answer as if we
+ *   were the panel.
+ * Transceiver B ("panel side"): WE act as the master toward the real panel,
+ *   so a connected panel still works (its presses are merged with the screen's).
+ * Bypass relay: un-powered = A and B wired straight together = stock car.
+ */
+#ifndef HAMISH_CONFIG_H
+#define HAMISH_CONFIG_H
+
+/* ------------------------------------------------------------ pins
+ * Matches the schematic (electronics/kicad/design.py, sheet "controller").
+ * "ACTIVE LOW" inputs come through NPN inverters: 0 V on the Pico pin
+ * means the car wire is at 12 V.
+ */
+#define PIN_LIN_CAR_TX       0   /* UART0 TX -> transceiver A (car side, we act as the PANEL) */
+#define PIN_LIN_CAR_RX       1   /* UART0 RX <- transceiver A                                  */
+#define PIN_LIN_CAR_SLP_N    2   /* transceiver A sleep pin, high = awake                       */
+#define PIN_LIN_PANEL_SLP_N  3   /* transceiver B sleep pin, high = awake                       */
+#define PIN_LIN_PANEL_TX     4   /* UART1 TX -> transceiver B (panel side, we act as the A/C amp, master) */
+#define PIN_LIN_PANEL_RX     5   /* UART1 RX <- transceiver B                                  */
+#define PIN_RELAY_PULSE      6   /* relay WATCHDOG: must keep toggling (>= 500 Hz) or the relay
+                                    drops to straight-through bypass in ~0.15 s. Toggle in
+                                    software from the main loop, never with hardware PWM, so a
+                                    hung program also drops the relay. */
+#define PIN_DEFROST_BUTTON   7   /* hidden backup defrost button to GND (pull-up, active low)   */
+#define PIN_I2C_SDA          8   /* I2C0 -> SHT41 cabin temperature/humidity                     */
+#define PIN_I2C_SCL          9
+#define PIN_VENT_PROBE       10  /* DS18B20 1-Wire vent temperature probe                         */
+#define PIN_PI_SHUTDOWN_REQ  11  /* OPEN-DRAIN ONLY: drive low (or float). Low = ask the Pi to shut
+                                    down (Pi: dtoverlay=gpio-shutdown on its GPIO6)               */
+#define PIN_PI_HALTED        12  /* high = Pi has finished shutting down (Pi: gpio-poweroff GPIO26) */
+#define PIN_PI_OFF           13  /* HIGH = switch Pi + hub + screen regulators OFF                */
+#define PIN_CAM_EN           14  /* high = backup camera 12 V on                                  */
+#define PIN_AMP_ON           15  /* high = amplifier remote-on                                    */
+#define PIN_LATCH_HOLD       16  /* high right after boot; low as the VERY LAST shutdown step
+                                    (lets the whole unit's power latch switch off)                */
+#define PIN_ACC_N            17  /* ACC (key in accessory/on), ACTIVE LOW                         */
+#define PIN_REVERSE_N        18  /* reverse gear, ACTIVE LOW                                      */
+#define PIN_IG_N             19  /* ignition (engine run position), ACTIVE LOW                    */
+#define PIN_LED              25  /* Pico's on-board LED                                           */
+#define PIN_VBAT_ADC         26  /* ADC0: battery volts = pin volts x 5.545                       */
+#define PIN_SWC1_ADC         27  /* ADC1: steering wheel buttons 1 (calibrate in the car)         */
+#define PIN_SWC2_ADC         28  /* ADC2: steering wheel buttons 2                                */
+#define VBAT_DIVIDER         5.545f
+
+/* ------------------------------------------------------------ LIN */
+#define LIN_BAUD            19200  /* RAV4 precedent; CONFIRM on Hamish when sniffing */
+
+/*
+ * Frame IDs. THESE ARE PLACEHOLDERS.
+ * Hamish's real IDs must be found with the sniff mode first (see README):
+ * plug in, type "MODE SNIFF" in a serial terminal, press every button and
+ * watch which frame changes.
+ */
+#define LIN_ID_PANEL_BUTTONS   0x0A  /* amp asks, panel answers: buttons and knobs   */
+#define LIN_ID_AMP_STATUS      0x0B  /* amp sends: what it is doing (for the display) */
+#define LIN_FRAME_LEN          8     /* data bytes per frame (also to be confirmed)    */
+
+/* ------------------------------------------------------------ timing (ms) */
+#define STATUS_PERIOD_MS        200    /* STATUS line to the Pi, 5 per second          */
+#define PI_HEARTBEAT_TIMEOUT_MS 3000   /* Pi silent this long = "Pi not running"       */
+#define ACC_DEBOUNCE_MS         500    /* ignore flickers while cranking               */
+#define PI_SELF_SHUTDOWN_MS     60000  /* key off: the Pi's own 30 s countdown should finish well before
+                                          this. If not, we pull the shutdown-request line low.      */
+#define PI_HALT_TIMEOUT_MS      60000  /* after asking, wait this long for "halted", then cut anyway */
+#define PI_HALT_SETTLE_MS       2000   /* after "halted", wait for the SD card to finish            */
+#define PI_RESTART_OFF_MS       2000   /* key came back after the Pi halted: hold it off this long,
+                                          then power it back on (a halted Pi needs a power cycle)  */
+#define WATCHDOG_MS             500    /* hardware watchdog: a hung Pico resets; the relay pulse
+                                          stops, so the relay drops to bypass                       */
+#define RELAY_TOGGLE_US         1000   /* flip the relay pulse pin every 1 ms                       */
+
+/* Front defrost from the hidden button: always works, even with no Pi */
+#define DEFROST_BUTTON_FAN      7
+
+#endif

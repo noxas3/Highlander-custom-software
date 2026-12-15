@@ -1,0 +1,9 @@
+# systemd-networkd: bring up the CAN HAT at the OBD2 speed (500 kbps) at boot.
+# Install: sudo cp 80-can0.network /etc/systemd/network/ && sudo systemctl enable systemd-networkd
+[Match]
+Name=can0
+
+[CAN]
+BitRate=500K
+# Listen-only would be safest for sniffing, but OBD2 needs to send requests.
+RestartSec=100ms

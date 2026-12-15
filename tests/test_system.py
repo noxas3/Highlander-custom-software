@@ -1,0 +1,116 @@
+"""
+Whole-system tests: start the complete head unit in simulation mode and
+check the pieces work together (reverse -> camera, key off -> shutdown,
+music, fault codes, the web server and websocket).
+"""
+
+import asyncio
+import json
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from hamish.app import HeadUnit
+from hamish.config import load_config
+from hamish.server import build_app
+
+
+@pytest.fixture
+async def unit():
+    config = load_config(simulate=True)
+    config.obd.channel = "system-test"
+    config.power.shutdown_delay = 1.0
+    config.camera.linger_seconds = 0.3
+    u = HeadUnit(config)
+    await u.start()
+    u.world.loop_drive_cycle = False
+    await asyncio.sleep(1.0)
+    yield u
+    await u.stop()
+
+
+async def test_everything_comes_online(unit):
+    s = unit.store
+    assert s.value("car", "online") is True
+    assert s.value("climate", "link") is True
+    for _ in range(30):  # reading codes waits for every computer to answer
+        if s.value("codes", "stored"):
+            break
+        await asyncio.sleep(0.1)
+    assert s.value("codes", "stored")[0]["code"] == "P0455"
+    assert s.value("power", "state") == "on"
+
+
+async def test_reverse_shows_camera_then_returns(unit):
+    unit.store.update("ui", view="music")
+    await unit.handle_command({"cmd": "sim.reverse"})
+    await asyncio.sleep(0.5)
+    assert unit.visible_view() == "camera"
+    await unit.handle_command({"cmd": "sim.reverse"})
+    await asyncio.sleep(0.9)  # linger time + a STATUS update
+    assert unit.visible_view() == "music"
+
+
+async def test_key_off_shuts_down_and_key_on_cancels(unit):
+    await unit.handle_command({"cmd": "sim.key"})          # key off
+    await asyncio.sleep(0.5)
+    assert unit.store.value("power", "state") == "shutting_down"
+    await unit.handle_command({"cmd": "sim.key"})          # key back on in time
+    await asyncio.sleep(0.5)
+    assert unit.store.value("power", "state") == "on"
+
+    await unit.handle_command({"cmd": "sim.key"})          # key off for good
+    await asyncio.sleep(2.0)
+    assert unit.store.value("power", "state") == "off"
+    assert unit.sim_pico.shutdown_requested                # Pico was told
+
+
+async def test_music_controls(unit):
+    await unit.handle_command({"cmd": "music.play", "index": 2})
+    assert unit.store.value("music", "playing") is True
+    assert unit.store.value("music", "title") == "Coastal Highway"
+    await unit.handle_command({"cmd": "music.next"})
+    assert unit.store.value("music", "index") == 3
+    await unit.handle_command({"cmd": "music.toggle"})
+    assert unit.store.value("music", "playing") is False
+    await unit.handle_command({"cmd": "music.volume", "value": 150})
+    assert unit.store.value("music", "volume") == 100      # clamped
+
+
+async def test_clear_codes_from_screen(unit):
+    unit.world.speed_mph = 0
+    await asyncio.sleep(0.5)
+    await unit.handle_command({"cmd": "codes.clear"})
+    assert unit.store.value("codes", "stored") == []
+    assert unit.store.value("codes", "message") == "Codes cleared"
+
+
+async def test_bad_commands_are_ignored(unit):
+    await unit.handle_command({"cmd": "climate.set", "name": "fan", "value": "lots"})
+    await unit.handle_command({"cmd": "no.such.thing"})
+    await unit.handle_command({})
+    assert unit.store.value("climate", "link") is True     # still alive
+
+
+async def test_web_page_and_websocket(unit):
+    async with TestClient(TestServer(build_app(unit))) as client:
+        page = await client.get("/")
+        assert page.status == 200 and "Hamish" in await page.text()
+        ws = await client.ws_connect("/ws")
+        first = json.loads((await ws.receive()).data)
+        assert "car" in first and "climate" in first
+        await ws.send_str(json.dumps({"cmd": "climate.set", "name": "fan", "value": 6}))
+        for _ in range(30):  # wait for the car to report the new fan speed
+            state = json.loads((await ws.receive(timeout=2)).data)
+            if state["climate"].get("fan") == 6:
+                break
+        assert state["climate"]["fan"] == 6
+        await ws.close()
+
+
+async def test_camera_stream_sends_jpegs(unit):
+    async with TestClient(TestServer(build_app(unit))) as client:
+        resp = await client.get("/camera.mjpg")
+        chunk = await resp.content.read(4096)
+        assert b"Content-Type: image/jpeg" in chunk and b"\xff\xd8" in chunk
+        resp.close()

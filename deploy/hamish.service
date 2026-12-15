@@ -1,0 +1,18 @@
+# systemd service: starts the head unit program at boot and restarts it
+# if it ever crashes.  Install:  sudo cp hamish.service /etc/systemd/system/
+#                                sudo systemctl enable --now hamish
+[Unit]
+Description=Hamish head unit
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/opt/hamish
+ExecStart=/opt/hamish/venv/bin/python -m hamish --config /etc/hamish/hamish.toml
+Restart=always
+RestartSec=2
+# A folder for mpv's control socket
+RuntimeDirectory=hamish
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+# Add these lines to /boot/firmware/config.txt on the Pi.
+
+# Waveshare CAN HAT (MCP2515, 12 MHz crystal, interrupt on GPIO25)
+dtparam=spi=on
+dtoverlay=mcp2515-can0,oscillator=12000000,interrupt=25
+
+# The Pico can ask the Pi to shut down by pulling GPIO6 low (backstop if
+# the head unit program has hung)
+dtoverlay=gpio-shutdown,gpio_pin=6,active_low=1,gpio_pull=up
+
+# GPIO26 goes high once Linux has fully shut down, so the Pico knows it's
+# safe to cut the power
+dtoverlay=gpio-poweroff,gpiopin=26
+
+# Faster boot (backup camera target is under 15 s)
+disable_splash=1
+boot_delay=0
