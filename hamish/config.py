@@ -34,6 +34,12 @@ class ObdConfig:
 
 @dataclass
 class ClimateConfig:
+    # ON-SCREEN CLIMATE CONTROLS ARE SET ASIDE FOR NOW (Trae, 15 Dec 2026):
+    # the factory climate panel stays in the dash. The code is kept so it can
+    # be switched back on later with  [climate] enabled = true.
+    # The USB link to the Pico still runs either way, because the Pico also
+    # reports the key position and reverse gear, and handles safe shutdown.
+    enabled: bool = False
     # The USB serial port the Pico climate interceptor appears on.
     port: str = "/dev/serial/by-id/usb-Raspberry_Pi_Pico_hamish-climate-if00"
     baud: int = 115200

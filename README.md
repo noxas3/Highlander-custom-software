@@ -6,6 +6,13 @@ backup camera, an offline music player, on-screen climate controls with a
 software AUTO mode, and safe shutdown. Also the firmware for the Pico board
 that controls the climate system and the power.
 
+> **Climate controls are set aside for now** (decided 15 Dec 2026): the
+> factory climate panel stays in the dash. All the climate code is kept and
+> switched off by default. To bring it back: set `[climate] enabled = true`
+> in the settings file (screen side), and build the Pico firmware with
+> `-DHAMISH_ENABLE_CLIMATE=ON`. The Pico board is still used for power,
+> key, reverse and safe shutdown.
+
 **Everything runs on a normal computer in simulation mode**, so you can try
 it and change it without the car.
 
@@ -75,14 +82,15 @@ python tools/screenshots.py screenshots/
 git clone -b 2.1.1 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
 (cd ~/pico-sdk && git submodule update --init lib/tinyusb)
 export PICO_SDK_PATH=~/pico-sdk
-cmake -S firmware/pico_interceptor -B build/pico -DPICO_BOARD=pico   # pico2 for a Pico 2
+cmake -S firmware/pico_interceptor -B build/pico -DPICO_BOARD=pico   # pico2 for a Pico 2; add -DHAMISH_ENABLE_CLIMATE=ON for climate
 make -C build/pico -j4
 ```
 
 Hold BOOTSEL on the Pico, plug it in, and copy `build/pico/hamish_interceptor.uf2`
 to the drive that appears.
 
-**The firmware starts in SNIFF mode, which is safe**: the relay leaves the
+With climate off (the default build), the relay is never switched in and
+SET / MODE RUN commands are refused. **The firmware starts in SNIFF mode, which is safe**: the relay leaves the
 factory climate panel wired straight to the car, and the Pico only listens
 and prints every LIN frame. That's step 1 of the plan (decode Hamish's
 climate messages). Only type `MODE RUN` after the frame IDs in `config.h`

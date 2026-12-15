@@ -130,7 +130,19 @@ static bool read_usb_line(char *line, size_t size)
 static void handle_pi_line(const char *line)
 {
     char err[40];
-    switch (host_parse_line(line, &want, err, sizeof err)) {
+    climate_settings_t before = want;
+    host_cmd_t cmd = host_parse_line(line, &want, err, sizeof err);
+#if !ENABLE_CLIMATE
+    /* Climate control is switched off at build time: refuse anything that would drive it */
+    if (cmd == CMD_SET || cmd == CMD_MODE_RUN) {
+        want = before;
+        printf("ERR climate control disabled in this firmware (ENABLE_CLIMATE 0)\n");
+        return;
+    }
+#else
+    (void)before;
+#endif
+    switch (cmd) {
     case CMD_SET:       printf("OK\n"); break;
     case CMD_HEARTBEAT: last_pi_heartbeat_ms = now_ms(); break;
     case CMD_SHUTDOWN:  printf("OK\n"); break;  /* informational: we wait for the "halted" pin */
@@ -146,7 +158,7 @@ static void handle_pi_line(const char *line)
  * Panel side, every 50 ms: tell the real panel what the amp is doing (so
  * its lights match), then ask for its knobs and buttons.
  */
-static void core1_panel_loop(void)
+__unused static void core1_panel_loop(void)  /* only started when ENABLE_CLIMATE is 1 */
 {
     uint8_t frame[LIN_FRAME_LEN];
     while (true) {
@@ -222,7 +234,11 @@ int main(void)
 
     sensors_init();
     lin_init(&car_lin, uart0, PIN_LIN_CAR_TX, PIN_LIN_CAR_RX, PIN_LIN_CAR_SLP_N, LIN_BAUD);
+#if ENABLE_CLIMATE
     lin_init(&panel_lin, uart1, PIN_LIN_PANEL_TX, PIN_LIN_PANEL_RX, PIN_LIN_PANEL_SLP_N, LIN_BAUD);
+#else
+    output_pin(PIN_LIN_PANEL_SLP_N, 0);  /* panel-side LIN chip asleep: never transmits */
+#endif
 
     want = (climate_settings_t){.fan = 0, .blend = 50, .mode = VENT_FACE};
     reported = want;
@@ -233,7 +249,9 @@ int main(void)
     inputs = (board_inputs_t){.cabin_f = NAN, .humidity_pct = NAN, .vent_f = NAN};
 
     share_lock = spin_lock_init(spin_lock_claim_unused(true));
-    multicore_launch_core1(core1_panel_loop);
+#if ENABLE_CLIMATE
+    multicore_launch_core1(core1_panel_loop);  /* panel side only exists with climate on */
+#endif
 
     watchdog_enable(WATCHDOG_MS, true);
 
@@ -266,9 +284,10 @@ int main(void)
         spin_unlock(share_lock, irq);
         merge_real_panel(&want, &presses, &panel, &reported);
 
-        /* 5. Hidden defrost button: windshield, max fan, A/C. Works with no Pi. */
+        /* 5. Hidden defrost button: windshield, max fan, A/C. Works with no Pi.
+              (With climate off the factory panel is in the dash, so it isn't needed.) */
         bool defrost_down = defrost_button();
-        if (defrost_down && !defrost_was_down) {
+        if (ENABLE_CLIMATE && defrost_down && !defrost_was_down) {
             want.mode = VENT_DEFROST;
             want.fan = DEFROST_BUTTON_FAN;
             want.ac = true;

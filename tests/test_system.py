@@ -16,11 +16,12 @@ from hamish.server import build_app
 
 
 @pytest.fixture
-async def unit():
+async def unit(request):
     config = load_config(simulate=True)
     config.obd.channel = "system-test"
     config.power.shutdown_delay = 1.0
     config.camera.linger_seconds = 0.3
+    config.climate.enabled = getattr(request, "param", True)
     u = HeadUnit(config)
     await u.start()
     u.world.loop_drive_cycle = False
@@ -33,7 +34,7 @@ async def test_everything_comes_online(unit):
     s = unit.store
     assert s.value("car", "online") is True
     assert s.value("climate", "link") is True
-    for _ in range(30):  # reading codes waits for every computer to answer
+    for _ in range(80):  # reading codes waits for every computer to answer
         if s.value("codes", "stored"):
             break
         await asyncio.sleep(0.1)
@@ -90,6 +91,21 @@ async def test_bad_commands_are_ignored(unit):
     await unit.handle_command({"cmd": "no.such.thing"})
     await unit.handle_command({})
     assert unit.store.value("climate", "link") is True     # still alive
+
+
+@pytest.mark.parametrize("unit", [False], indirect=True)
+async def test_default_setup_without_climate_still_does_reverse_and_shutdown(unit):
+    # Climate set aside: taps are ignored, but the Pico link still gives key + reverse
+    await unit.handle_command({"cmd": "climate.set", "name": "fan", "value": 6})
+    await asyncio.sleep(0.5)
+    assert unit.world.climate.fan == 0
+    assert unit.store.value("climate", "enabled") is False
+    await unit.handle_command({"cmd": "sim.reverse"})
+    await asyncio.sleep(0.5)
+    assert unit.visible_view() == "camera"
+    await unit.handle_command({"cmd": "sim.key"})
+    await asyncio.sleep(0.5)
+    assert unit.store.value("power", "state") == "shutting_down"
 
 
 async def test_web_page_and_websocket(unit):

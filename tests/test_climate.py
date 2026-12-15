@@ -126,7 +126,7 @@ async def climate():
         holder["pico"] = SimulatedPico(world)
         return holder["pico"]
 
-    service = ClimateService(ClimateConfig(link_timeout=0.5), store, open_transport)
+    service = ClimateService(ClimateConfig(enabled=True, link_timeout=0.5), store, open_transport)
     task = asyncio.create_task(service.run())
     await asyncio.sleep(0.5)  # let a few STATUS lines arrive
     yield world, store, service, holder["pico"]
@@ -187,6 +187,17 @@ async def test_auto_leaves_defrost_alone(climate):
         service.auto_step(1.0)
     await asyncio.sleep(0.4)
     assert world.climate.mode == "defrost"
+
+
+async def test_controls_refused_when_climate_is_disabled():
+    store = StateStore()
+    service = ClimateService(ClimateConfig(), store, lambda: None)  # default = disabled
+    assert store.value("climate", "enabled") is False
+    with pytest.raises(ValueError):
+        service.set("fan", 3)
+    with pytest.raises(ValueError):
+        service.toggle_defrost()
+    await service.auto_loop()  # returns straight away instead of looping
 
 
 async def test_link_loss_is_reported(climate):

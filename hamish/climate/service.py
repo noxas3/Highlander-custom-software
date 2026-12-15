@@ -62,6 +62,7 @@ class ClimateService:
 
         store.update(
             "climate",
+            enabled=config.enabled,
             link=False,
             auto=False,
             setpoint_f=config.default_setpoint_f,
@@ -97,6 +98,8 @@ class ClimateService:
 
     async def auto_loop(self) -> None:
         """Run one step of software AUTO every second (when it's on)."""
+        if not self.config.enabled:
+            return  # climate controls are switched off in the settings
         while True:
             await asyncio.sleep(AUTO_STEP_SECONDS)
             try:
@@ -153,6 +156,8 @@ class ClimateService:
         Change one setting. Called when the driver taps a control.
         If AUTO is on, that one setting leaves AUTO (manual override).
         """
+        if not self.config.enabled:
+            raise ValueError("climate controls are disabled in the settings")
         if name == "fan":
             value = max(0, min(protocol.FAN_MAX, int(value)))
         if name == "blend":
@@ -166,6 +171,8 @@ class ClimateService:
 
     def set_auto(self, on: bool) -> None:
         """Switch software AUTO on or off."""
+        if not self.config.enabled:
+            raise ValueError("climate controls are disabled in the settings")
         if on:
             self.auto.reset(current_blend=self.store.value("climate", "blend", 50))
         self.store.update("climate", auto=on, overrides=[])
@@ -176,6 +183,8 @@ class ClimateService:
 
     def toggle_defrost(self) -> None:
         """Front defrost button. On: windshield air + A/C + enough fan. Off: back to before."""
+        if not self.config.enabled:
+            raise ValueError("climate controls are disabled in the settings")
         climate = self.store.get("climate")
         if climate.get("mode") == "defrost":
             previous = self._before_defrost or {"mode": "face"}
@@ -193,7 +202,7 @@ class ClimateService:
     # ========================================================= AUTO mode
     def auto_step(self, dt: float) -> None:
         climate = self.store.get("climate")
-        if not climate.get("auto") or not climate.get("link"):
+        if not self.config.enabled or not climate.get("auto") or not climate.get("link"):
             return
         if "cabin_f" not in climate:
             return  # no cabin sensor reading yet, nothing to control to

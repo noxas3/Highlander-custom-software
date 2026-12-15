@@ -9,6 +9,7 @@ channel = "can0"
 poll_interval = 0.25      # seconds between rounds of live-data requests
 
 [climate]
+enabled = false           # on-screen climate controls are set aside for now; true turns them back on
 # The Pico shows up under /dev/serial/by-id/ ; check the exact name with
 #   ls /dev/serial/by-id/
 port = "/dev/ttyACM0"

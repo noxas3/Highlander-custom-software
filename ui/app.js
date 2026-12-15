@@ -105,8 +105,13 @@ function render() {
 
   const warnings = [];
   if (!car.online) warnings.push("OBD offline: no data from the car");
-  if (!climate.link) warnings.push("Climate offline: use the backup panel");
-  if (climate.bypass) warnings.push("Climate board in bypass (factory panel in control)");
+  if (climate.enabled) {
+    if (!climate.link) warnings.push("Climate offline: use the backup panel");
+    if (climate.bypass) warnings.push("Climate board in bypass (factory panel in control)");
+  } else if (!climate.link) {
+    // With climate set aside, the Pico still reports the key and reverse gear
+    warnings.push("Pico offline: no reverse or key-off signal");
+  }
   $("warnings").innerHTML = warnings.map((w) => `<div>${w}</div>`).join("");
 
   renderClimate(climate);
@@ -116,6 +121,9 @@ function render() {
 }
 
 function renderClimate(c) {
+  // Climate controls are set aside unless switched on in the settings
+  // ([climate] enabled = true). Hidden, not deleted, so they can come back.
+  $("climate").classList.toggle("hidden", !c.enabled);
   $("climate").classList.toggle("offline", !c.link);
   // AUTO: show the target temperature. Manual: show the blend knob position.
   if (c.auto) {

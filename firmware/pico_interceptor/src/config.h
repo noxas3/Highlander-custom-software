@@ -55,6 +55,19 @@
 #define PIN_SWC2_ADC         28  /* ADC2: steering wheel buttons 2                                */
 #define VBAT_DIVIDER         5.545f
 
+/* ------------------------------------------------------------ features
+ * ENABLE_CLIMATE: on-screen climate control is SET ASIDE for now (Trae,
+ * 15 Dec 2026). The factory climate panel stays in the dash.
+ *   0 = the board only does power, key, reverse and sensors. The relay is
+ *       never switched in, the panel-side LIN chip sleeps, SET commands are
+ *       refused, and "MODE RUN" is refused. "MODE SNIFF" (listen only)
+ *       still works, in case you want to log the climate bus for later.
+ *   1 = the full climate interceptor, as designed.
+ */
+#ifndef ENABLE_CLIMATE
+#define ENABLE_CLIMATE 0
+#endif
+
 /* ------------------------------------------------------------ LIN */
 #define LIN_BAUD            19200  /* RAV4 precedent; CONFIRM on Hamish when sniffing */
 

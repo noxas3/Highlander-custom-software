@@ -46,3 +46,10 @@ pico_add_extra_outputs(hamish_interceptor)
 
 # Turn on compiler warnings for our own code
 target_compile_options(hamish_interceptor PRIVATE -Wall -Wextra -Wno-unused-parameter)
+
+# On-screen climate control is set aside for now. To build the full climate
+# interceptor later:  cmake .. -DHAMISH_ENABLE_CLIMATE=ON
+option(HAMISH_ENABLE_CLIMATE "Build the climate LIN interceptor" OFF)
+if(HAMISH_ENABLE_CLIMATE)
+    target_compile_definitions(hamish_interceptor PRIVATE ENABLE_CLIMATE=1)
+endif()
