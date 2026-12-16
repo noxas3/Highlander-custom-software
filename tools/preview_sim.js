@@ -37,7 +37,20 @@
     update: { current: "v0.1.0", previous: null, available: null, source: null, status: "idle", message: "" },
   };
 
-  let t = 0, manualGear = false, gear = "P", linger = 0, countdown = 0;
+  // Equalizer presets (same numbers as hamish/settings/equalizer.py)
+  const PRESETS = {
+    "Flat": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "Bass boost": [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+    "Road noise": [3, 3, 1, 0, -1, 0, 1, 2, 3, 2], "Vocal": [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1],
+    "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
+  };
+  const LAYOUT_DEFAULTS = { panel_side: "right", panel_width: "normal", bar_size: "normal",
+                            app_order: ["carplay", "music", "camera", "car", "system"] };
+  S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
+                 bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
+                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", ...structuredClone(LAYOUT_DEFAULTS) };
+
+  // The preview starts parked; "Resume drive loop" starts the pretend drive
+  let t = 0, manualGear = true, gear = "P", linger = 0, countdown = 0;
   const later = (ms, fn) => setTimeout(() => { fn(); push(); }, ms);
 
   // --------------------------------------------------------------- the car
@@ -77,6 +90,9 @@
     // music progress
     const m = S.music;
     if (m.playing) { m.position += dt; if (m.position >= m.duration) play(m.index + 1); }
+
+    // settings lock while moving
+    S.settings.locked = c.online && c.speed_mph > 0;
 
     // key-off countdown
     if (S.power.state === "shutting_down") {
@@ -150,6 +166,21 @@
       case "update.rollback":
         if (S.update.previous) Object.assign(S.update, { current: S.update.previous, previous: S.update.current,
           message: "Went back to the previous version" });
+        break;
+      case "settings.set": {
+        const st = S.settings;
+        if (st.locked) { st.message = "Settings are locked while driving"; break; }
+        st.message = "";
+        if (cmd.key === "eq_preset") { st.eq_preset = cmd.value; st.eq_gains = [...PRESETS[cmd.value]]; }
+        else if (cmd.key === "eq_gains") {
+          st.eq_gains = cmd.value.map((g) => Math.max(-12, Math.min(12, g)));
+          const match = Object.keys(PRESETS).find((p) => PRESETS[p].join() === st.eq_gains.join());
+          st.eq_preset = match || "Custom";
+        } else st[cmd.key] = cmd.value;
+        break;
+      }
+      case "settings.reset_layout":
+        if (!S.settings.locked) Object.assign(S.settings, structuredClone(LAYOUT_DEFAULTS));
         break;
       case "sim.reverse":
         manualGear = true; gear = gear === "R" ? "P" : "R"; S.car.speed_mph = gear === "R" ? 2 : 0; break;

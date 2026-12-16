@@ -119,6 +119,7 @@ function render() {
   renderCar(car, codes);
   renderPower(state.power || {});
   renderUpdate(state.update || {});
+  renderSettings(state.settings || {});
 }
 
 function renderClimate(c) {
@@ -206,6 +207,87 @@ function renderPower(p) {
   if (p.state === "shutting_down" || p.state === "off") $("overlay").dataset.kind = "power";
 }
 
+// ------------------------------------------------------------- settings
+const THEMES = [
+  ["midnight", "Midnight", ["#0b0c0e", "#16181c", "#3e8bff"]],
+  ["graphite", "Graphite", ["#141517", "#202226", "#8ab4f8"]],
+  ["daylight", "Daylight", ["#e9ecf0", "#ffffff", "#1a73e8"]],
+  ["highlander-red", "Highlander red", ["#0b0c0e", "#16181c", "#e5383b"]],
+  ["ocean", "Ocean", ["#06121a", "#0d1e29", "#2ec4b6"]],
+];
+const CHOICES = {
+  panel_side: [["left", "Left"], ["right", "Right"]],
+  panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
+  bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
+};
+const APP_NAMES = { carplay: "CarPlay", music: "Music", camera: "Camera", car: "Car health", system: "Settings" };
+let settingsKey = "";  // only rebuild the settings controls when something changed
+
+function renderSettings(s) {
+  if (!s.theme) return;
+  // Apply theme and layout to the whole screen (these work while driving too)
+  document.body.dataset.skin = s.theme;
+  document.body.classList.toggle("panel-left", s.panel_side === "left");
+  document.body.classList.toggle("panel-narrow", s.panel_width === "narrow");
+  document.body.classList.toggle("panel-wide", s.panel_width === "wide");
+  document.body.classList.toggle("bar-compact", s.bar_size === "compact");
+  document.body.classList.toggle("bar-large", s.bar_size === "large");
+  (s.app_order || []).forEach((app, i) => {
+    const b = document.querySelector(`.apps [data-view="${app}"]`);
+    if (b) b.style.order = i;
+  });
+
+  // Driving lock: grey out every control on the settings screen
+  $("set-lock").classList.toggle("hidden", !s.locked);
+  $("set-fields").disabled = !!s.locked;
+  $("set-message").textContent = s.message || "";
+
+  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_side, s.panel_width, s.bar_size, s.app_order]);
+  if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
+  settingsKey = key;
+
+  $("eq-presets").innerHTML = [...(s.presets || []), "Custom"].map((p) =>
+    `<button data-preset="${p}" class="${p === s.eq_preset ? "on" : ""}" ${p === "Custom" ? "disabled" : ""}>${p}</button>`).join("");
+  $("eq-bands").innerHTML = (s.bands || []).map((label, i) => {
+    const g = s.eq_gains[i];
+    return `<div><b>${g > 0 ? "+" : ""}${g}</b><input type="range" min="-12" max="12" step="1" value="${g}"
+              data-band="${i}" aria-label="${label} Hz"><span>${label}</span></div>`;
+  }).join("");
+
+  $("theme-list").innerHTML = THEMES.map(([id, name, colors]) =>
+    `<button data-theme-id="${id}" class="${id === s.theme ? "on" : ""}">
+       <i>${colors.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${name}</button>`).join("");
+
+  for (const box of document.querySelectorAll(".choice")) {
+    const k = box.dataset.key;
+    box.innerHTML = CHOICES[k].map(([v, label]) =>
+      `<button data-set="${k}" data-value="${v}" class="${s[k] === v ? "on" : ""}">${label}</button>`).join("");
+  }
+  const order = s.app_order || [];
+  $("app-order").innerHTML = order.map((app, i) => `<li><span>${APP_NAMES[app]}</span>
+      <button data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
+      <button data-move="${i}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></li>`).join("");
+}
+
+// Equalizer sliders: send the new value when the finger lifts
+document.addEventListener("change", (event) => {
+  const band = event.target.dataset.band;
+  if (band === undefined) return;
+  const gains = [...(state.settings.eq_gains || [])];
+  gains[Number(band)] = Number(event.target.value);
+  send({ cmd: "settings.set", key: "eq_gains", value: gains });
+  event.target.blur();
+});
+
+// Tell the Pi where the main area is, so the CarPlay window can line up with it
+let lastRect = "";
+new ResizeObserver(() => {
+  const r = $("main").getBoundingClientRect();
+  const rect = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+  const k = JSON.stringify(rect);
+  if (k !== lastRect) { lastRect = k; send({ cmd: "ui.main_rect", ...rect }); }
+}).observe($("main"));
+
 function renderUpdate(u) {
   $("upd-current").textContent = u.current || "-";
   $("upd-previous").textContent = u.previous || "none";
@@ -249,6 +331,22 @@ document.addEventListener("click", (event) => {
   const t = event.target.closest("button, li[data-index]");
   if (!t) return;
   const c = state.climate || {};
+
+  const st = state.settings || {};
+  if (t.dataset.tab) {
+    // Settings tabs only change what's shown, so they work while driving
+    for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active", b === t);
+    for (const p of document.querySelectorAll(".tab-panel")) p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab);
+    return;
+  }
+  if (t.dataset.preset) return send({ cmd: "settings.set", key: "eq_preset", value: t.dataset.preset });
+  if (t.dataset.themeId) return send({ cmd: "settings.set", key: "theme", value: t.dataset.themeId });
+  if (t.dataset.set) return send({ cmd: "settings.set", key: t.dataset.set, value: t.dataset.value });
+  if (t.dataset.move !== undefined) {
+    const order = [...st.app_order], i = Number(t.dataset.move), j = i + Number(t.dataset.dir);
+    [order[i], order[j]] = [order[j], order[i]];
+    return send({ cmd: "settings.set", key: "app_order", value: order });
+  }
 
   if (t.dataset.view) send({ cmd: "view.set", view: t.dataset.view });
   else if (t.dataset.cmd) send({ cmd: t.dataset.cmd });

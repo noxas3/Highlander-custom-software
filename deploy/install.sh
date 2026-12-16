@@ -54,6 +54,12 @@ systemctl enable hamish
 install -d -o pi -g pi /home/pi/.config/labwc
 install -o pi -g pi "$HERE/deploy/labwc/autostart" "$HERE/deploy/labwc/rc.xml" /home/pi/.config/labwc/
 
+# Equalizer: a PipeWire filter that all sound passes through (Settings > Sound)
+install -d -o pi -g pi /home/pi/.config/pipewire/pipewire.conf.d
+(cd "$BASE/current" && "$BASE/venv/bin/python" -m hamish.settings.equalizer) \
+  > /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
+chown pi:pi /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
+
 echo "== 4. allow safe shutdown without a password"
 cat > /etc/sudoers.d/hamish <<'SUDO'
 pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff
@@ -67,6 +73,9 @@ echo
 echo "Add this key to GitHub so the Pi can download updates:"
 echo "  repo Settings > Deploy keys > Add deploy key (leave 'Allow write access' OFF)"
 cat "$BASE/deploy_key.pub"
+echo
+echo "After the first reboot, make the equalizer the default sound output (once):"
+echo "  wpctl status   # find 'Hamish equalizer' under Sinks, then: wpctl set-default <its id>"
 echo
 echo "Done. Next: add deploy/config.txt.snippet to /boot/firmware/config.txt,"
 echo "install LIVI (https://github.com/f-io/LIVI/releases), set its path in"

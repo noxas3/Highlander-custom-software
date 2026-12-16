@@ -86,6 +86,9 @@ class CarPlayConfig:
     # dongle). We start it and place its window over the main screen area.
     enabled: bool = True
     command: list[str] = field(default_factory=lambda: ["livi"])
+    # labwc's settings file. When the screen layout changes, we rewrite the
+    # window rule in it so LIVI's window lines up with the new main area.
+    labwc_rc: str = "~/.config/labwc/rc.xml"
 
 
 @dataclass
@@ -106,6 +109,13 @@ class UpdateConfig:
 
 
 @dataclass
+class SettingsConfig:
+    # Where the driver's settings (equalizer, theme, layout) are saved.
+    # Must be on the writable data area so they survive restarts and updates.
+    path: str = "/opt/hamish/settings.json"
+
+
+@dataclass
 class ServerConfig:
     host: str = "127.0.0.1"
     port: int = 8080
@@ -122,6 +132,7 @@ class Config:
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
     update: UpdateConfig = field(default_factory=UpdateConfig)
+    settings: SettingsConfig = field(default_factory=SettingsConfig)
 
 
 def _apply(target, values: dict) -> None:
@@ -154,4 +165,6 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
 
         if config.update.base_dir == UpdateConfig.base_dir:
             config.update.base_dir = str(Path(tempfile.gettempdir()) / "hamish-sim-install")
+        if config.settings.path == SettingsConfig.path:
+            config.settings.path = str(Path(tempfile.gettempdir()) / "hamish-sim-settings.json")
     return config

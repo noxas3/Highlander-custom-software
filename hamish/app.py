@@ -28,6 +28,8 @@ from .obd.service import ObdService
 from .power.service import PowerService
 from .state import StateStore
 from .update.service import UpdateService
+from .settings.equalizer import PipeWireEqualizer, SimEqualizer
+from .settings.service import SettingsService
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +65,8 @@ class HeadUnit:
             tracks = await asyncio.to_thread(library.scan, c.music.folders)
         self.music = MusicService(c.music, self.store, player, tracks)
 
+        self.settings = SettingsService(self.store, c.settings.path,
+                                        SimEqualizer() if c.simulate else PipeWireEqualizer())
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate)
 
@@ -165,6 +169,13 @@ class HeadUnit:
                 await self.music.previous()
             elif name == "music.volume":
                 await self.music.set_volume(cmd["value"])
+            elif name == "settings.set":
+                self.settings.change(cmd["key"], cmd["value"])
+            elif name == "settings.reset_layout":
+                self.settings.reset_layout()
+            elif name == "ui.main_rect":
+                # The screen reports where its main area is, for the CarPlay window
+                await self.carplay.set_main_rect(cmd["x"], cmd["y"], cmd["w"], cmd["h"])
             elif name == "update.check":
                 await self.update.check()
             elif name == "update.install":

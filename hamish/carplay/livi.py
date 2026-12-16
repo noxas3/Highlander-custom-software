@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+from pathlib import Path
 
 from ..config import CarPlayConfig
 from ..state import StateStore
@@ -66,6 +68,31 @@ class CarPlayManager:
             self.store.update("carplay", running=False)
             await asyncio.sleep(3)
 
+    # ------------------------------------------------------ window position
+    async def set_main_rect(self, x: int, y: int, width: int, height: int) -> None:
+        """
+        The screen tells us where its main area is (it moves when the driver
+        changes the layout in Settings). Rewrite labwc's window rule to match,
+        reload labwc, and restart LIVI so its window opens in the new place.
+        """
+        rect = (int(x), int(y), int(width), int(height))
+        if rect == getattr(self, "_rect", None):
+            return
+        self._rect = rect
+        self.store.update("carplay", rect=list(rect))
+        if self.simulate or not self.config.enabled:
+            return
+        path = Path(os.path.expanduser(self.config.labwc_rc))
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(labwc_rules(*rect))
+            await (await asyncio.create_subprocess_exec("labwc", "--reconfigure")).wait()
+        except OSError as exc:
+            log.warning("Couldn't update the CarPlay window position: %s", exc)
+            return
+        if self._process and self._process.returncode is None:
+            self._process.terminate()  # run() starts it again in the new place
+
     async def _window(self, action: str) -> None:
         """Ask the window manager to focus (show) or minimize (hide) LIVI."""
         if self.simulate:
@@ -86,3 +113,19 @@ class CarPlayManager:
     async def hide(self) -> None:
         await self._window("minimize")
         self.store.update("carplay", visible=False)
+
+
+def labwc_rules(x: int, y: int, width: int, height: int) -> str:
+    """labwc's rc.xml: put LIVI's window exactly over the main area, with no title bar."""
+    return f"""<?xml version="1.0"?>
+<!-- Written by the head unit (hamish/carplay/livi.py) whenever the screen
+     layout changes. Edits here are overwritten. -->
+<labwc_config>
+  <windowRules>
+    <windowRule identifier="{LIVI_APP_ID}*" serverDecoration="no" skipTaskbar="yes">
+      <action name="MoveTo" x="{x}" y="{y}" />
+      <action name="ResizeTo" width="{width}" height="{height}" />
+    </windowRule>
+  </windowRules>
+</labwc_config>
+"""

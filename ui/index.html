@@ -96,23 +96,57 @@
           <ul id="codes-list"></ul>
         </div>
       </section>
-      <!-- System: software version and updates -->
+      <!-- Settings: sound, theme, layout, software. Changes only while parked. -->
       <section id="view-system" class="view">
-        <h2>Software</h2>
-        <div class="sys-rows">
-          <div><label>Installed version</label><span id="upd-current">-</span></div>
-          <div><label>Previous version</label><span id="upd-previous">-</span></div>
-          <div><label>Available</label><span id="upd-available">-</span></div>
+        <div class="set-head">
+          <h2>Settings</h2>
+          <nav class="tabs" id="set-tabs">
+            <button data-tab="sound" class="active">Sound</button>
+            <button data-tab="theme">Theme</button>
+            <button data-tab="layout">Layout</button>
+            <button data-tab="software">Software</button>
+          </nav>
         </div>
-        <p class="upd-message" id="upd-message"></p>
-        <div class="sys-buttons">
-          <button class="pill" data-cmd="update.check" id="upd-check">Check for updates</button>
-          <button class="pill primary" id="upd-install">Install</button>
-          <button class="pill" id="upd-rollback">Go back to previous version</button>
-        </div>
-        <p class="muted small">Updates come from GitHub over Wi-Fi, or from a
-          hamish-update file on a USB stick. They only install while parked. If a new version
-          doesn't start properly, the previous one comes back by itself.</p>
+        <div class="lock hidden" id="set-lock">Settings are locked while driving. Park to change them.</div>
+        <p class="set-message" id="set-message"></p>
+
+        <!-- fieldset disabled = every control inside is greyed out (used while driving) -->
+        <fieldset id="set-fields">
+          <div class="tab-panel" data-panel="sound">
+            <div class="presets" id="eq-presets"></div>
+            <div class="eq" id="eq-bands"></div>
+            <p class="muted small">Applies to all sound: music, CarPlay, navigation and calls.</p>
+          </div>
+
+          <div class="tab-panel hidden" data-panel="theme">
+            <div class="swatches" id="theme-list"></div>
+          </div>
+
+          <div class="tab-panel hidden" data-panel="layout">
+            <div class="set-row"><label>Status panel side</label><div class="choice" data-key="panel_side"></div></div>
+            <div class="set-row"><label>Status panel width</label><div class="choice" data-key="panel_width"></div></div>
+            <div class="set-row"><label>Bottom bar size</label><div class="choice" data-key="bar_size"></div></div>
+            <div class="set-row top"><label>App button order</label><ol class="order" id="app-order"></ol></div>
+            <button class="pill" data-cmd="settings.reset_layout">Reset layout</button>
+          </div>
+
+          <div class="tab-panel hidden" data-panel="software">
+            <div class="sys-rows">
+              <div><label>Installed version</label><span id="upd-current">-</span></div>
+              <div><label>Previous version</label><span id="upd-previous">-</span></div>
+              <div><label>Available</label><span id="upd-available">-</span></div>
+            </div>
+            <p class="upd-message" id="upd-message"></p>
+            <div class="sys-buttons">
+              <button class="pill" data-cmd="update.check" id="upd-check">Check for updates</button>
+              <button class="pill primary" id="upd-install">Install</button>
+              <button class="pill" id="upd-rollback">Go back to previous version</button>
+            </div>
+            <p class="muted small">Updates come from GitHub over Wi-Fi, or from a
+              hamish-update file on a USB stick. They only install while parked. If a new version
+              doesn't start properly, the previous one comes back by itself.</p>
+          </div>
+        </fieldset>
       </section>
     </main>
 
@@ -151,7 +185,7 @@
           <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg></button>
         <button data-view="car" aria-label="Car health">
           <svg viewBox="0 0 24 24"><path d="M18.9 6a1.5 1.5 0 0 0-1.4-1h-11a1.5 1.5 0 0 0-1.4 1L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.1-6zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg></button>
-        <button data-view="system" aria-label="Software and updates">
+        <button data-view="system" aria-label="Settings">
           <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
           <i class="badge hidden" id="upd-badge"></i></button>
       </nav>

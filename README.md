@@ -39,6 +39,12 @@ python -m pytest                              # Python tests
 make -C firmware/pico_interceptor/test        # Pico firmware logic: 61 checks
 ```
 
+Build the one-file browser preview (no Python needed to open it):
+
+```bash
+python tools/build_preview.py dist/preview.html
+```
+
 Take screenshots of every screen (with `python -m hamish --sim` running):
 
 ```bash
@@ -61,6 +67,7 @@ python tools/screenshots.py screenshots/
 | `ui/` | The touchscreen page (HTML, CSS, JavaScript; no build step) |
 | `firmware/pico_interceptor/` | Pico firmware in C (climate LIN interceptor + power control) |
 | `deploy/` | Files to install it on the Pi |
+| `hamish/settings/` | Driver settings: equalizer (PipeWire), colour themes, screen layout; locked while driving |
 | `hamish/update/` | Software updates from GitHub or USB, with automatic rollback |
 | `docs/ARCHITECTURE.md` | How it all fits together, and why |
 | `docs/UPDATES.md` | How updates work, making a release, Pi setup for updates |
