@@ -42,8 +42,8 @@
                                     down (Pi: dtoverlay=gpio-shutdown on its GPIO6)               */
 #define PIN_PI_HALTED        12  /* high = Pi has finished shutting down (Pi: gpio-poweroff GPIO26) */
 #define PIN_PI_OFF           13  /* HIGH = switch Pi + hub + screen regulators OFF                */
-#define PIN_CAM_EN           14  /* high = backup camera 12 V on                                  */
-#define PIN_AMP_ON           15  /* high = amplifier remote-on                                    */
+#define PIN_CAM_EN           14  /* high = backup camera 12 V on (Rev E: relay module, high trigger) */
+#define PIN_AMP_ON           15  /* high = amplifier remote-on (Rev E: relay module, high trigger) */
 #define PIN_LATCH_HOLD       16  /* high right after boot; low as the VERY LAST shutdown step
                                     (lets the whole unit's power latch switch off)                */
 #define PIN_ACC_N            17  /* ACC (key in accessory/on), ACTIVE LOW                         */
@@ -53,10 +53,10 @@
 #define PIN_DASH_DIM         21  /* ILL- tap (dash dimmer, PWM): pin HIGH = dash lamps lit. Must stay on an
                                     ODD pin: the RP2040 can only time a signal on a PWM "B" input */
 #define PIN_LED              25  /* Pico's on-board LED                                           */
-#define PIN_VBAT_ADC         26  /* ADC0: battery volts = pin volts x 5.545                       */
+#define PIN_VBAT_ADC         26  /* ADC0: battery volts = pin volts x 5.0                         */
 #define PIN_SWC1_ADC         27  /* ADC1: steering wheel buttons 1 (calibrate in the car)         */
 #define PIN_SWC2_ADC         28  /* ADC2: steering wheel buttons 2                                */
-#define VBAT_DIVIDER         5.545f
+#define VBAT_DIVIDER         5.0f   /* Rev E: 0-25 V sensor module, 30k/7.5k */
 
 /* ------------------------------------------------------------ features
  * ENABLE_CLIMATE: on-screen climate control is SET ASIDE for now (Trae,

@@ -40,7 +40,8 @@ void sensors_init(void)
     gpio_set_function(PIN_I2C_SDA, GPIO_FUNC_I2C);
     gpio_set_function(PIN_I2C_SCL, GPIO_FUNC_I2C);
 
-    /* Car inputs come through NPN inverters (active low) */
+    /* Car inputs come through PC817 opto boards (Rev E) with bare collector
+       outputs, so the Pico's internal pull-ups are required (active low) */
     input_pullup(PIN_ACC_N);
     input_pullup(PIN_REVERSE_N);
     input_pullup(PIN_IG_N);
@@ -57,9 +58,11 @@ void sensors_init(void)
     gpio_set_function(PIN_DASH_DIM, GPIO_FUNC_PWM);
     gpio_pull_up(PIN_DASH_DIM);
 
-    /* "Pi halted" has a 100k pull-down on the board */
+    /* "Pi halted": wired straight to Pi GPIO26 (Rev E, no board resistors),
+       so the Pico's own pull-down keeps it low while the Pi is booting */
     gpio_init(PIN_PI_HALTED);
     gpio_set_dir(PIN_PI_HALTED, GPIO_IN);
+    gpio_pull_down(PIN_PI_HALTED);
 
     adc_init();
     adc_gpio_init(PIN_VBAT_ADC);
