@@ -102,7 +102,22 @@ body.panel-hidden #status { display: none; }
 .transport { display: flex; gap: 2vw; align-items: center; margin-top: 2vh; }
 .round { width: 8vh; height: 8vh; border-radius: 50%; font-size: 4vh; display: grid; place-items: center; }
 .round.big { width: 11vh; height: 11vh; font-size: 6vh; background: var(--text); color: var(--bg); }
+.music-side { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.music-message:empty { display: none; }
+.sources { margin-bottom: 2.5vh; align-self: flex-start; }
 .library { flex: 1; list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.library li.drive-head { color: var(--muted); font-size: 1.7vh; text-transform: uppercase; letter-spacing: 0.1em;
+  padding: 2vh 1vw 0.8vh; border-bottom: none; }
+.source-panel { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  gap: 2vh; text-align: center; }
+.source-panel p { margin: 0; color: var(--muted); font-size: 2.1vh; max-width: 30vw; }
+.source-panel h3 { margin: 0; font-size: 3vh; font-weight: 500; }
+.radio-freq { font-size: 11vh; font-weight: 200; line-height: 1; }
+.radio-freq small { font-size: 2.6vh; color: var(--muted); margin-left: 0.4em; }
+.radio-row { display: flex; gap: 1.2vw; align-items: center; }
+.presets { display: flex; flex-wrap: wrap; gap: 1vw; justify-content: center; }
+.presets button { padding: 1.4vh 1.4vw; border-radius: 10px; background: var(--panel-2); font-size: 2.2vh; }
+.presets button.on { background: var(--accent); color: #fff; }
 .library li {
   display: flex; justify-content: space-between; padding: 1.8vh 1vw;
   border-bottom: 1px solid var(--line); font-size: 2.2vh;
@@ -415,3 +430,4 @@ button svg, button i, button b { pointer-events: none; }
 #startup-style { font: inherit; font-size: 2vh; padding: 1vh 1vw; border-radius: 10px; background: var(--panel-2);
   color: var(--text); border: 1px solid var(--line); }
 #startup-thumb { height: 5vh; border-radius: 6px; background: #000; }
+.art.small-text { font-size: 7vh; font-weight: 600; letter-spacing: 0.05em; }

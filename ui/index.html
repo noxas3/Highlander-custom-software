@@ -29,6 +29,7 @@
     <button data-sim="sim.reverse">Toggle reverse</button>
     <button data-sim="sim.key">Toggle key</button>
     <button data-sim="sim.lights" id="sim-lights">Headlights</button>
+    <button data-sim="sim.usb">USB stick</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
     <!-- How the pretend car drives. The lit button is the one in use. -->
     <span class="sim-group">Drive:
@@ -67,6 +68,8 @@
       <!-- Offline music player -->
       <section id="view-music" class="view">
         <div class="now-playing">
+          <!-- Music inputs: local songs (SD card + USB), Bluetooth, AUX, radio -->
+          <div class="choice sources" id="music-sources"></div>
           <div class="art" id="music-art">♪</div>
           <div class="np-text">
             <div class="np-title" id="music-title">-</div>
@@ -83,7 +86,13 @@
               <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
           </div>
         </div>
-        <ol class="library" id="music-library"></ol>
+        <div class="music-side">
+          <p class="music-message muted small" id="music-message"></p>
+          <!-- Local: the song list, grouped by USB drive -->
+          <ol class="library" id="music-library"></ol>
+          <!-- Bluetooth / AUX / Radio: that input's own controls -->
+          <div class="source-panel hidden" id="music-panel"></div>
+        </div>
       </section>
 
       <!-- Backup camera, with guide lines drawn on top -->

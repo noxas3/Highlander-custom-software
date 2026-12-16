@@ -21,6 +21,7 @@ async def unit(request, tmp_path):
     # Each test gets its own settings and resume files, so tests don't leak into each other
     config.settings.path = str(tmp_path / "settings.json")
     config.settings.resume_path = str(tmp_path / "resume.json")
+    config.settings.media_root = str(tmp_path / "usb")     # a private pretend USB port
     config.obd.channel = "system-test"
     config.power.shutdown_delay = 1.0
     config.camera.linger_seconds = 0.3
@@ -65,6 +66,56 @@ async def test_screen_learns_which_data_the_car_has(unit):
     assert "trans_f" in unit.store.value("obd", "supported")
     assert "oil_f" in unit.store.value("obd", "unsupported")
     assert unit.store.value("car", "trans_f") is not None
+
+
+async def test_usb_stick_songs_show_up_and_go_away(unit):
+    unit.store.update("ui", view="car")
+    before = len(unit.store.value("music", "library"))
+    await unit.handle_command({"cmd": "sim.usb"})        # plug in
+    await asyncio.sleep(3.6)                             # the music service looks every 3 s
+    library = unit.store.value("music", "library")
+    assert len(library) == before + 4
+    assert library[0]["drive"] == "HAMISH_USB"           # USB songs listed first
+    assert unit.visible_view() == "music"                # "pull that up"
+    await unit.handle_command({"cmd": "music.play", "index": 0})
+    await unit.handle_command({"cmd": "sim.usb"})        # pull it out mid-song
+    await asyncio.sleep(3.6)
+    assert len(unit.store.value("music", "library")) == before
+    assert unit.store.value("music", "playing") is False  # its song stopped
+
+
+async def test_switching_music_inputs(unit):
+    await unit.handle_command({"cmd": "music.play", "index": 1})
+    # Radio: local music pauses, the radio plays, presets are saved
+    await unit.handle_command({"cmd": "music.source", "name": "radio"})
+    assert unit.store.value("music", "playing") is False
+    assert unit.store.value("radio", "playing") is True
+    await unit.handle_command({"cmd": "radio.tune", "freq": 101.0})   # not a US station
+    assert unit.store.value("radio", "freq") == 101.1
+    await unit.handle_command({"cmd": "radio.preset"})
+    await unit.handle_command({"cmd": "radio.step", "dir": 1})
+    assert unit.store.value("radio", "freq") == 101.3
+    await unit.handle_command({"cmd": "music.next"})                  # next preset (wraps round)
+    assert unit.store.value("radio", "freq") == 101.1
+    # AUX: the radio goes quiet
+    await unit.handle_command({"cmd": "music.source", "name": "aux"})
+    assert unit.store.value("radio", "playing") is False
+    assert unit.store.value("aux", "playing") is True
+    # Bluetooth: pair the pretend phone, then it plays and skips
+    await unit.handle_command({"cmd": "music.source", "name": "bluetooth"})
+    assert unit.store.value("aux", "playing") is False
+    await unit.handle_command({"cmd": "bt.pair"})
+    await asyncio.sleep(3.6)
+    assert unit.store.value("bluetooth", "device")
+    assert unit.store.value("bluetooth", "playing") is True
+    title = unit.store.value("bluetooth", "title")
+    await unit.handle_command({"cmd": "music.next"})
+    await asyncio.sleep(0.6)
+    assert unit.store.value("bluetooth", "title") != title
+    # Tapping a song in the library goes back to local music
+    await unit.handle_command({"cmd": "music.play", "index": 0})
+    assert unit.store.value("music", "source") == "local"
+    assert unit.store.value("bluetooth", "playing") is False
 
 
 async def test_headlights_reach_the_screen(unit):

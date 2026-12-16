@@ -1,6 +1,9 @@
 # labwc autostart (~/.config/labwc/autostart): runs when the desktop starts.
 # Opens the touchscreen UI full screen. LIVI (CarPlay) is started by the
 # head unit program itself, so it can be restarted if it crashes.
+# USB sticks: mount them as soon as they're plugged in (no pop-ups)
+udiskie --no-notify --no-tray --no-file-manager &
+
 chromium --kiosk --app=http://127.0.0.1:8080 \
   --ozone-platform=wayland --touch-events=enabled \
   --noerrdialogs --disable-infobars --disable-session-crashed-bubble \

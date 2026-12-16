@@ -168,34 +168,120 @@ function renderClimate(c) {
 }
 
 let libraryRendered = -1; // only rebuild the song list when needed
+// Picture in the big square, per input
+const SOURCE_ART = { local: "♪", bluetooth: "ᛒ", aux: "AUX", radio: "FM" };
+let musicPanelKey = "";
+
 function renderMusic(m) {
-  $("music-title").textContent = m.title || "-";
-  $("music-artist").textContent = m.artist || "-";
-  $("music-pos").textContent = fmtTime(m.position);
-  $("music-dur").textContent = fmtTime(m.duration);
-  $("music-progress").style.width = m.duration ? `${Math.min(100, (m.position / m.duration) * 100)}%` : "0";
+  const source = m.source || "local";
+  // Input buttons along the top (Music / Bluetooth / AUX / Radio)
+  const srcHtml = (m.sources || [["local", "Music"]]).map(([name, label]) =>
+    `<button data-source="${name}" class="${name === source ? "on" : ""}">${label}</button>`).join("");
+  if ($("music-sources").innerHTML !== srcHtml) $("music-sources").innerHTML = srcHtml;
+  $("music-art").textContent = SOURCE_ART[source] || "♪";
+  $("music-art").classList.toggle("small-text", source === "aux" || source === "radio");
+  // Notes like "USB drive MUSIC: 120 songs" fade away after 8 seconds
+  if (m.message !== renderMusic.lastMessage) { renderMusic.lastMessage = m.message; renderMusic.messageAt = Date.now(); }
+  $("music-message").textContent = m.message && Date.now() - renderMusic.messageAt < 8000 ? m.message : "";
+
+  // "Now playing" shows whatever the current input is doing
+  const now = nowPlaying(m, source);
+  $("music-title").textContent = now.title || "-";
+  $("music-artist").textContent = now.artist || "";
+  $("music-pos").textContent = now.duration ? fmtTime(now.position) : "";
+  $("music-dur").textContent = now.duration ? fmtTime(now.duration) : "";
+  $("music-progress").style.width = now.duration ? `${Math.min(100, (now.position / now.duration) * 100)}%` : "0";
   // Only swap the play/pause symbol when it actually changes. Rewriting it
   // on every update (several times a second while a song plays) replaced the
   // shape under the finger mid-tap, so the tap was lost and Pause "did nothing".
-  const icon = m.playing ? "pause" : "play";
+  const icon = now.playing ? "pause" : "play";
   if ($("icon-play").dataset.icon !== icon) {
     $("icon-play").dataset.icon = icon;
-    $("icon-play").innerHTML = m.playing
+    $("icon-play").innerHTML = now.playing
       ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'   // pause symbol
       : '<path d="M8 5v14l11-7z"/>';              // play symbol
   }
   $("vol").textContent = m.volume ?? "--";
 
-  const lib = m.library || [];
-  const key = lib.length * 1000 + (m.index ?? 0);
-  if (key !== libraryRendered) {
-    libraryRendered = key;
-    $("music-library").innerHTML = lib
-      .map((t, i) => `<li data-index="${i}" class="${i === m.index ? "playing" : ""}">
-          <span>${escapeHtml(t.title)}<br><span class="a">${escapeHtml(t.artist)}</span></span>
-          <span class="a">${fmtTime(t.duration)}</span></li>`)
-      .join("");
+  // Right side: the song list for local music, or the input's own controls
+  $("music-library").classList.toggle("hidden", source !== "local");
+  $("music-panel").classList.toggle("hidden", source === "local");
+  if (source === "local") renderLibrary(m);
+  else renderSourcePanel(source);
+}
+
+// Title / artist / progress for the input that's on
+function nowPlaying(m, source) {
+  if (source === "bluetooth") {
+    const b = state.bluetooth || {};
+    if (!b.device) return { title: "No phone connected", artist: "Tap Pair a phone, then pick Hamish in your phone's Bluetooth list" };
+    return { title: b.title || "Bluetooth audio", artist: b.artist || b.device, playing: b.playing,
+             position: b.position, duration: b.duration };
   }
+  if (source === "aux") {
+    const a = state.aux || {};
+    return { title: "AUX input", artist: a.playing ? "Playing from the AUX jack" : "Paused", playing: a.playing };
+  }
+  if (source === "radio") {
+    const r = state.radio || {};
+    return { title: `FM ${(r.freq ?? 0).toFixed(1)}`, artist: r.message || (r.playing ? "On air" : "Paused"),
+             playing: r.playing };
+  }
+  return { title: m.title, artist: m.drive ? `${m.artist} · USB ${m.drive}` : m.artist, playing: m.playing,
+           position: m.position, duration: m.duration };
+}
+
+// The local song list, with a heading for each USB drive and the SD card
+function renderLibrary(m) {
+  const lib = m.library || [];
+  const key = JSON.stringify([lib.length, lib[0] && lib[0].path, m.index]);
+  if (key === libraryRendered) return;
+  libraryRendered = key;
+  let lastDrive = null;
+  const anyUsb = lib.some((t) => t.drive);
+  $("music-library").innerHTML = lib.map((t, i) => {
+    let head = "";
+    if (anyUsb && t.drive !== lastDrive) {
+      lastDrive = t.drive;
+      head = `<li class="drive-head">${t.drive ? `USB: ${escapeHtml(t.drive)}` : "On the Pi"}</li>`;
+    }
+    return `${head}<li data-index="${i}" class="${i === m.index ? "playing" : ""}">
+        <span>${escapeHtml(t.title)}<br><span class="a">${escapeHtml(t.artist)}</span></span>
+        <span class="a">${fmtTime(t.duration)}</span></li>`;
+  }).join("") || `<li class="muted">No songs yet. Plug in a USB stick with music on it.</li>`;
+}
+
+// Bluetooth / AUX / Radio controls (only rebuilt when something changes)
+function renderSourcePanel(source) {
+  const b = state.bluetooth || {}, a = state.aux || {}, r = state.radio || {};
+  const key = JSON.stringify([source, b.device, b.pairing, b.seconds_left, a.playing, r.freq, r.presets, r.playing]);
+  if (key === musicPanelKey) return;
+  musicPanelKey = key;
+  let html = "";
+  if (source === "bluetooth") {
+    html = b.device
+      ? `<h3>Connected: ${escapeHtml(b.device)}</h3><p>Play something on the phone. The buttons here control it.</p>
+         <button class="pill" data-cmd="bt.pair">Pair another phone</button>`
+      : b.pairing
+        ? `<h3>Ready to pair</h3><p>On your phone, open Bluetooth settings and pick <b>Hamish</b>.
+           (${b.seconds_left} s left)</p>`
+        : `<h3>No phone connected</h3><p>A phone you've paired before connects by itself.</p>
+           <button class="pill primary" data-cmd="bt.pair">Pair a phone</button>`;
+  } else if (source === "aux") {
+    html = `<h3>AUX input</h3><p>Plug a phone or music player into the AUX jack. Its sound plays through the car
+            speakers while AUX is selected.</p>`;
+  } else if (source === "radio") {
+    const saved = (r.presets || []).includes(r.freq);
+    html = `<div class="radio-freq">${(r.freq ?? 0).toFixed(1)}<small>FM</small></div>
+      <div class="radio-row">
+        <button class="round" data-radio-step="-1" aria-label="Tune down">◀</button>
+        <button class="pill ${saved ? "primary" : ""}" data-cmd="radio.preset">${saved ? "★ Saved" : "☆ Save station"}</button>
+        <button class="round" data-radio-step="1" aria-label="Tune up">▶</button></div>
+      <div class="presets">${(r.presets || []).map((f) =>
+        `<button data-radio-freq="${f}" class="${f === r.freq ? "on" : ""}">${f.toFixed(1)}</button>`).join("")
+        || `<p>Save up to 6 stations. ⏮ ⏭ jump between them.</p>`}</div>`;
+  }
+  $("music-panel").innerHTML = html;
 }
 
 function renderCar(car, codes) {
@@ -851,6 +937,9 @@ document.addEventListener("click", (event) => {
       [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);
   }
   if (t.id === "theme-new") return openEditor(null);
+  if (t.dataset.source) return send({ cmd: "music.source", name: t.dataset.source });
+  if (t.dataset.radioStep) return send({ cmd: "radio.step", dir: Number(t.dataset.radioStep) });
+  if (t.dataset.radioFreq) return send({ cmd: "radio.tune", freq: Number(t.dataset.radioFreq) });
   if (t.id === "tiles-edit") {
     // Open/close the tile checklist (the fault codes hide while it's open)
     const open = $("tiles-picker").classList.toggle("hidden") === false;

@@ -23,6 +23,11 @@ linger_seconds = 3.0
 
 [music]
 folders = ["/home/pi/Music", "/media"]
+# AUX: PipeWire name of the USB sound card's line-in ("" = default input).
+# List inputs with:  wpctl status
+aux_capture = ""
+# FM radio: set to true once an RTL-SDR USB tuner stick is fitted
+radio_enabled = false
 
 [fuel]
 tank_gallons = 19.2     # 2019 Highlander

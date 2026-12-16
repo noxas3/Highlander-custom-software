@@ -56,20 +56,6 @@ class SimPlayer:
     async def seek(self, seconds: float) -> None:
         self._offset, self._started = seconds, time.monotonic()
 
-    async def resume(self, path: str, position: float, playing: bool) -> bool:
-        """Go back to a song from the last drive. False if it's gone (USB stick removed)."""
-        match = [i for i, t in enumerate(self.tracks) if t.path == path]
-        if not match:
-            return False
-        self.index = match[0]
-        # Start a couple of seconds early so you hear where you were
-        position = max(0.0, float(position) - 2.0)
-        await self.player.load(path, start=position, paused=not playing)
-        self.playing = playing
-        self.store.update("music", position=round(position, 1))
-        self._publish_current()
-        return True
-
     async def set_volume(self, volume: int) -> None:
         self.volume = volume
 
@@ -93,7 +79,7 @@ class MpvPlayer:
     async def start(self) -> None:
         os.makedirs(os.path.dirname(self.socket_path), exist_ok=True)
         self._process = await asyncio.create_subprocess_exec(
-            "mpv", "--idle=yes", "--no-video", "--no-terminal",
+            "mpv", "--idle=yes", "--no-video", "--no-terminal", "--volume=100",   # main volume does the rest
             f"--input-ipc-server={self.socket_path}",
         )
         # Wait (up to 5 s) for mpv to create its socket, then connect
@@ -136,20 +122,6 @@ class MpvPlayer:
     async def seek(self, seconds: float) -> None:
         await self._command("seek", seconds, "absolute")
 
-    async def resume(self, path: str, position: float, playing: bool) -> bool:
-        """Go back to a song from the last drive. False if it's gone (USB stick removed)."""
-        match = [i for i, t in enumerate(self.tracks) if t.path == path]
-        if not match:
-            return False
-        self.index = match[0]
-        # Start a couple of seconds early so you hear where you were
-        position = max(0.0, float(position) - 2.0)
-        await self.player.load(path, start=position, paused=not playing)
-        self.playing = playing
-        self.store.update("music", position=round(position, 1))
-        self._publish_current()
-        return True
-
     async def set_volume(self, volume: int) -> None:
         await self._command("set_property", "volume", volume)
 
@@ -157,9 +129,35 @@ class MpvPlayer:
         return float(await self._command("get_property", "time-pos") or 0.0)
 
 
+# ============================================================ volume
+class WpctlVolume:
+    """The volume knob on screen sets the Pi's MAIN volume (PipeWire's default
+    output), so it turns everything up or down: local music, Bluetooth, AUX,
+    radio and CarPlay alike. mpv itself stays at 100%."""
+
+    async def set_volume(self, volume: int) -> None:
+        proc = await asyncio.create_subprocess_exec(
+            "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{volume / 100:.2f}",
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await proc.wait()
+
+
 # ============================================================ service
+USB_CHECK_SECONDS = 3.0      # how often to look for a USB stick going in or out
+
+
 class MusicService:
-    def __init__(self, config: MusicConfig, store: StateStore, player, tracks: list[Track]) -> None:
+    """
+    The music screen's brain:
+      * the local library (SD card folder + USB sticks), played by mpv
+      * the other inputs (Bluetooth, AUX, radio: see sources.py)
+      * which input is on ("source"), and the play/pause/skip buttons,
+        which go to whichever input is on
+      * watching for USB sticks: plug one in and its songs appear
+    """
+
+    def __init__(self, config: MusicConfig, store: StateStore, player, tracks: list[Track],
+                 sources: dict | None = None, volume=None, scanner=None, list_drives=None) -> None:
         self.config = config
         self.store = store
         self.player = player
@@ -167,6 +165,15 @@ class MusicService:
         self.index = 0
         self.playing = False
         self.ready = asyncio.Event()   # set once the player is running (resume waits for it)
+        # Other inputs by name, e.g. {"bluetooth": BluetoothSource(...)}. Local is built in.
+        self.sources = sources or {}
+        self.source = "local"
+        # Where the volume goes: the main volume on the Pi, the player in the simulator
+        self.volume = volume or player
+        # scanner(drives) -> tracks, and list_drives() -> USB drives (swapped in the simulator)
+        self.scanner = scanner
+        self.list_drives = list_drives
+        self.drives: list[str] | None = None   # None = not scanned yet
         store.update(
             "music",
             library=[t.to_dict() for t in tracks],
@@ -174,6 +181,11 @@ class MusicService:
             playing=False,
             position=0.0,
             volume=60,
+            source="local",
+            # The input buttons along the top of the music screen
+            sources=[["local", "Music"]] + [[name, src.label] for name, src in self.sources.items()],
+            drives=[],
+            message="",
         )
         self._publish_current()
 
@@ -184,16 +196,27 @@ class MusicService:
             index=self.index,
             playing=self.playing,
             title=track.title if track else "No music found",
-            artist=track.artist if track else "Plug in a USB stick",
+            artist=track.artist if track else "Plug in a USB stick with music on it",
             duration=track.duration if track else 0,
+            drive=track.drive if track else "",
         )
 
     async def run(self) -> None:
-        """Every half second: update the progress bar and move to the next song at the end."""
+        """Every half second: update the progress bar and move to the next song at the end.
+        Every few seconds: look for USB sticks going in or out."""
         await self.player.start()
+        if self.scanner and self.list_drives:
+            await self.check_usb()    # first scan, before resume looks for the last song
         self.ready.set()
+        for src in self.sources.values():
+            asyncio.create_task(src.run(), name=f"music-{src.name}")
+        since_usb = 0.0
         while True:
             await asyncio.sleep(0.5)
+            since_usb += 0.5
+            if since_usb >= USB_CHECK_SECONDS and self.scanner and self.list_drives:
+                since_usb = 0.0
+                await self.check_usb()
             if not self.playing or not self.tracks:
                 continue
             position = await self.player.position()
@@ -202,10 +225,91 @@ class MusicService:
             if duration and position >= duration:
                 await self.next()
 
+    # ------------------------------------------------------- USB sticks
+    async def check_usb(self) -> None:
+        """If the USB sticks plugged in changed, scan the library again."""
+        drives = await asyncio.to_thread(self.list_drives)
+        names = [d.name for d in drives]
+        if names == self.drives:
+            return
+        first_scan = self.drives is None
+        added = [n for n in names if n not in (self.drives or [])]
+        self.drives = names
+        # Scanning a big stick takes a while, so do it off the main thread
+        tracks = await asyncio.to_thread(self.scanner, drives)
+        await self.set_library(tracks)
+        self.store.update("music", drives=names)
+        if first_scan:
+            return   # sticks already in at start-up: no announcement
+        on_new = [t for t in tracks if t.drive in added]
+        if on_new:
+            # "pull that up" (Trae): show the stick's songs in Music. Not while
+            # CarPlay or the camera is on screen: just a note then.
+            self.store.update("music", message=f"USB drive {added[0]}: {len(on_new)} songs")
+            await self.set_source("local")
+            if self.store.value("ui", "view") not in ("carplay", "camera"):
+                self.store.update("ui", view="music")
+        elif added:
+            self.store.update("music", message=f"USB drive {added[0]}: no music found")
+        else:
+            self.store.update("music", message="USB drive removed")
+
+    async def set_library(self, tracks: list[Track]) -> None:
+        """Swap in a new song list, staying on the same song if it's still there."""
+        current = self.tracks[self.index].path if self.tracks else None
+        self.tracks = tracks
+        keep = [i for i, t in enumerate(tracks) if t.path == current]
+        if keep:
+            self.index = keep[0]
+        else:
+            # The song that was on is gone (its stick was pulled out): stop
+            if self.playing:
+                await self.player.set_paused(True)
+                self.playing = False
+            self.index = 0
+            self.store.update("music", position=0.0)
+        self.store.update("music", library=[t.to_dict() for t in tracks])
+        self._publish_current()
+
+    # ------------------------------------------------------- key off / on
+    async def go_quiet(self) -> None:
+        """Key-off: silence whatever input is on (it stays picked)."""
+        if self.source == "local":
+            await self.pause()
+        else:
+            await self.sources[self.source].deactivate()
+
+    async def wake_up(self, was_playing: bool) -> None:
+        """Key back on before shutdown: carry on with the same input."""
+        if self.source != "local":
+            await self.sources[self.source].activate()
+        elif was_playing:
+            await self.play()
+
+    # ------------------------------------------------------- inputs
+    async def set_source(self, name: str) -> None:
+        """Switch input: the old one goes quiet, the new one starts.
+        (Local music waits for Play, so a song never blasts out unasked.)"""
+        if name != "local" and name not in self.sources:
+            return
+        if name == self.source:
+            return
+        if self.source == "local":
+            if self.playing:
+                await self.pause()
+        else:
+            await self.sources[self.source].deactivate()
+        self.source = name
+        self.store.update("music", source=name)
+        if name != "local":
+            await self.sources[name].activate()
+
     # ------------------------------------------------- controls from screen
     async def play(self, index: int | None = None) -> None:
         if not self.tracks:
             return
+        if self.source != "local":
+            await self.set_source("local")   # tapping a song switches back to local music
         if index is not None:
             self.index = index % len(self.tracks)
             await self.player.load(self.tracks[self.index].path)
@@ -222,12 +326,18 @@ class MusicService:
         self._publish_current()
 
     async def toggle(self) -> None:
+        if self.source != "local":
+            return await self.sources[self.source].toggle()
         await (self.pause() if self.playing else self.play())
 
     async def next(self) -> None:
+        if self.source != "local":
+            return await self.sources[self.source].next()
         await self.play(self.index + 1)
 
     async def previous(self) -> None:
+        if self.source != "local":
+            return await self.sources[self.source].previous()
         # Like most players: more than 3 s in -> restart this song, else go back one
         if self.store.value("music", "position", 0) > 3:
             await self.player.seek(0)
@@ -251,5 +361,5 @@ class MusicService:
 
     async def set_volume(self, volume: int) -> None:
         volume = max(0, min(100, int(volume)))
-        await self.player.set_volume(volume)
+        await self.volume.set_volume(volume)
         self.store.update("music", volume=volume)

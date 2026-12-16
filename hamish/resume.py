@@ -4,11 +4,13 @@ Pick up where the last drive left off.
 What is remembered (in resume.json, next to settings.json):
   * which screen was open: CarPlay, Music, Car health or Fuel
   * the local song, how far into it, and whether it was playing
+  * which music input was on (local, Bluetooth, AUX or radio)
   * the volume
 
 What happens at the next start:
   * If local music was playing, the same song carries on from the same spot
     (a couple of seconds early so you hear where you were).
+  * If Bluetooth, AUX or the radio was on, that input comes back on.
   * If CarPlay was on screen, the screen opens on CarPlay again. The phone
     itself resumes its own audio when it reconnects.
   * The volume follows Settings > Sound: a fixed startup volume, or the last
@@ -79,6 +81,7 @@ class ResumeService:
             "position": music.get("position", 0.0),
             "playing": bool(music.get("playing")),
             "volume": music.get("volume"),
+            "source": music.get("source", "local"),
         }
 
     def final_save(self) -> None:
@@ -119,6 +122,10 @@ class ResumeService:
         """Once the player is running: set the volume and carry on the last song."""
         await self.music.ready.wait()
         await self.music.set_volume(self.settings.volume_at_start(self.saved.get("volume")))
+        source = self.saved.get("source", "local")
+        if source != "local":
+            await self.music.set_source(source)   # ignored if that input isn't fitted any more
+            return
         path = self.saved.get("track_path")
         if path:
             ok = await self.music.resume(path, self.saved.get("position") or 0.0,
@@ -133,7 +140,8 @@ class ResumeService:
         if section not in ("ui", "music"):
             return
         music = self.store.get("music")
-        key = (self.store.value("ui", "view"), music.get("index"), music.get("playing"), music.get("volume"))
+        key = (self.store.value("ui", "view"), music.get("index"), music.get("playing"), music.get("volume"),
+               music.get("source"))
         if key != self._last_key:
             self._last_key = key
             self._dirty = True

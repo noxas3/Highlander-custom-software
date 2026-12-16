@@ -16,7 +16,13 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 echo "== 1. packages"
 apt-get update
 apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl chromium picotool \
-  plymouth plymouth-themes
+  plymouth plymouth-themes \
+  udiskie \
+  bluez bluez-tools libspa-0.2-bluetooth playerctl \
+  pipewire-bin alsa-utils rtl-sdr
+# udiskie: mounts USB sticks by itself (music + startup picture)
+# bluez*/playerctl: the Pi as a Bluetooth speaker with song info + buttons
+# pipewire-bin (pw-loopback): AUX line-in; rtl-sdr + alsa-utils: optional FM radio
 
 echo "== 2. program files (as the first installed version)"
 # Layout (see hamish/update/layout.py):
@@ -54,6 +60,19 @@ systemctl enable hamish
 # Desktop autostart + LIVI window placement for the "pi" user
 install -d -o pi -g pi /home/pi/.config/labwc
 install -o pi -g pi "$HERE/deploy/labwc/autostart" "$HERE/deploy/labwc/rc.xml" /home/pi/.config/labwc/
+
+# Bluetooth speaker ("Hamish"): phones that paired once reconnect by themselves.
+#   bt-agent answers pairing requests with "yes" (no PIN to type in the car;
+#   the Pi is only visible for 2 minutes after tapping "Pair a phone").
+#   mpris-proxy lets playerctl see the phone's song and send play/pause/skip.
+cp "$HERE/deploy/bt-agent.service" /etc/systemd/system/
+systemctl enable bluetooth bt-agent
+install -d -o pi -g pi /home/pi/.config/systemd/user/default.target.wants
+ln -sf /usr/lib/systemd/user/mpris-proxy.service /home/pi/.config/systemd/user/default.target.wants/
+# Show up as an audio device (A2DP "sink") rather than a keyboard etc.
+sed -i 's/^#\?Class = .*/Class = 0x200414/' /etc/bluetooth/main.conf
+# RTL-SDR radio stick: stop the TV driver grabbing it
+echo "blacklist dvb_usb_rtl28xxu" > /etc/modprobe.d/hamish-rtl-sdr.conf
 
 # Equalizer: a PipeWire filter that all sound passes through (Settings > Sound)
 install -d -o pi -g pi /home/pi/.config/pipewire/pipewire.conf.d

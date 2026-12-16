@@ -1,0 +1,14 @@
+# Answers Bluetooth pairing requests with "yes" so a phone can pair with the
+# Pi without typing a PIN on the car screen. The Pi is only visible to new
+# phones for 2 minutes after "Pair a phone" is tapped (Music > Bluetooth).
+[Unit]
+Description=Hamish Bluetooth pairing agent
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+ExecStart=/usr/bin/bt-agent --capability=NoInputNoOutput
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

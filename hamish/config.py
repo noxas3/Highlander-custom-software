@@ -67,6 +67,10 @@ class MusicConfig:
     folders: list[str] = field(default_factory=lambda: ["/home/pi/Music", "/media"])
     # mpv's control socket (mpv is the program that actually plays audio).
     mpv_socket: str = "/run/hamish/mpv.sock"
+    # AUX input: the PipeWire name of the USB sound card's line-in ("" = default input)
+    aux_capture: str = ""
+    # FM radio needs an RTL-SDR USB tuner stick; switch on once it's fitted
+    radio_enabled: bool = False
 
 
 @dataclass
@@ -208,6 +212,7 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.datalog.nas_settings = str(Path(tempfile.gettempdir()) / "hamish-sim-nas.json")
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
+        config.music.radio_enabled = True   # the pretend car has the optional radio stick
         if config.settings.media_root == SettingsConfig.media_root:
             # Pretend USB drive: put a startup.png in this folder to try it out
             config.settings.media_root = str(Path(tempfile.gettempdir()) / "hamish-sim-usb")

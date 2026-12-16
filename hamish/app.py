@@ -27,7 +27,9 @@ from .datalog.logger import DriveLogger
 from .datalog.nas import NasUploader
 from .fuel.service import FuelService
 from .music import library
-from .music.player import MpvPlayer, MusicService, SimPlayer
+from .music import usb
+from .music.player import MpvPlayer, MusicService, SimPlayer, WpctlVolume
+from .music.sources import AuxSource, BluetoothSource, RadioSource, SimAux, SimBluetooth, SimRadio
 from .obd.service import ObdService
 from .power.service import PowerService
 from .report import DriveReport
@@ -65,13 +67,32 @@ class HeadUnit:
         self.camera_source = TestPatternCamera(c.camera) if c.simulate else FfmpegCamera(c.camera)
         self.carplay = CarPlayManager(c.carplay, self.store, simulate=c.simulate)
 
+        # Music: the local library plus the other inputs (Bluetooth, AUX, optional radio)
+        radio_path = Path(c.settings.path).parent / "radio.json"
+        media = c.settings.media_root
         if c.simulate:
-            player, tracks = SimPlayer(), library.demo_library()
+            player, volume = SimPlayer(), None
+            inputs = [SimBluetooth(self.store), SimAux(self.store)]
+            if c.music.radio_enabled:
+                inputs.append(SimRadio(self.store, radio_path))
+
+            def scanner(drives):
+                # demo songs + made-up songs for each pretend USB stick (sim.usb)
+                return [t for d in drives for t in library.sim_usb_tracks(d.name)] + library.demo_library()
         else:
-            player = MpvPlayer(c.music.mpv_socket)
-            # Scanning a big USB stick takes a while, so do it off the main thread
-            tracks = await asyncio.to_thread(library.scan, c.music.folders)
-        self.music = MusicService(c.music, self.store, player, tracks)
+            player, volume = MpvPlayer(c.music.mpv_socket), WpctlVolume()
+            inputs = [BluetoothSource(self.store), AuxSource(self.store, c.music.aux_capture)]
+            if c.music.radio_enabled:
+                inputs.append(RadioSource(self.store, radio_path))
+
+            def scanner(drives):
+                return library.scan(c.music.folders, drives)
+        # The first scan happens straight away in the music loop (USB check)
+        self.music = MusicService(c.music, self.store, player, [], sources={s.name: s for s in inputs},
+                                  volume=volume, scanner=scanner, list_drives=lambda: usb.list_drives(media))
+        if c.simulate:
+            # Each simulator run starts with the pretend USB stick pulled out
+            (Path(media) / "HAMISH_USB" / ".hamish-sim-drive").unlink(missing_ok=True)
 
         self.settings = SettingsService(self.store, c.settings.path,
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
@@ -142,7 +163,7 @@ class HeadUnit:
         self._was_playing = bool(self.store.value("music", "playing"))
         self.resume.final_save()
         self.fuel.save()
-        asyncio.get_running_loop().create_task(self.music.pause())
+        asyncio.get_running_loop().create_task(self.music.go_quiet())
 
     def _key_on(self) -> None:
         """Key came back on before the shutdown: carry on, as a new drive
@@ -151,14 +172,13 @@ class HeadUnit:
         self.report.reset()
         self.drivelog.begin()
         self.fuel.new_drive()
-        if getattr(self, "_was_playing", False):
-            asyncio.get_running_loop().create_task(self.music.play())
+        asyncio.get_running_loop().create_task(self.music.wake_up(getattr(self, "_was_playing", False)))
 
     def _before_poweroff(self) -> None:
         # Save the last numbers and tell the Pico we're going down
         self.resume.final_save()       # no-op if already saved at key-off
         self.fuel.save()
-        asyncio.get_running_loop().create_task(self.music.pause())
+        asyncio.get_running_loop().create_task(self.music.go_quiet())
         self.climate.send_shutdown()
 
     async def stop(self) -> None:
@@ -217,6 +237,16 @@ class HeadUnit:
                 await self.music.next()
             elif name == "music.prev":
                 await self.music.previous()
+            elif name == "music.source":
+                await self.music.set_source(cmd["name"])
+            elif name == "bt.pair":
+                await self.music.sources["bluetooth"].pair()
+            elif name == "radio.step":
+                await self.music.sources["radio"].step(int(cmd["dir"]))
+            elif name == "radio.tune":
+                await self.music.sources["radio"].tune(float(cmd["freq"]))
+            elif name == "radio.preset":
+                self.music.sources["radio"].toggle_preset()
             elif name == "music.volume":
                 await self.music.set_volume(cmd["value"])
             elif name == "settings.set":
@@ -278,6 +308,15 @@ class HeadUnit:
             w.speed_mph = 2.0 if w.gear == "R" else 0.0
         elif name == "sim.key":
             w.acc_on = not w.acc_on
+        elif name == "sim.usb":
+            # Plug in / pull out a pretend USB stick with a few songs on it
+            drive = Path(self.config.settings.media_root) / "HAMISH_USB"
+            marker = drive / ".hamish-sim-drive"
+            if marker.exists():
+                marker.unlink()
+            else:
+                drive.mkdir(parents=True, exist_ok=True)
+                marker.touch()
         elif name == "sim.lights":
             w.headlights = not w.headlights
         elif name == "sim.defrost_button" and self.sim_pico:

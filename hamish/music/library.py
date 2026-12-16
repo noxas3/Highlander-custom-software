@@ -25,6 +25,7 @@ class Track:
     artist: str = "Unknown artist"
     album: str = ""
     duration: float = 0.0  # seconds
+    drive: str = ""        # USB drive name it's on, or "" for the SD card
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -48,8 +49,13 @@ def read_tags(path: Path) -> Track:
     return track
 
 
-def scan(folders: list[str]) -> list[Track]:
-    """Find every audio file under the given folders, sorted by artist, album, title."""
+def scan(folders: list[str], drives: list | None = None) -> list[Track]:
+    """Find every audio file under the given folders, sorted by artist, album, title.
+
+    drives = the USB drives plugged in (see usb.py), so each song can say
+    which stick it is on."""
+    from .usb import drive_label
+
     tracks: list[Track] = []
     for folder in folders:
         if not os.path.isdir(folder):
@@ -57,9 +63,13 @@ def scan(folders: list[str]) -> list[Track]:
         for root, _dirs, files in os.walk(folder):
             for name in files:
                 path = Path(root) / name
-                if path.suffix.lower() in AUDIO_EXTENSIONS:
-                    tracks.append(read_tags(path))
-    tracks.sort(key=lambda t: (t.artist.lower(), t.album.lower(), t.title.lower()))
+                if path.suffix.lower() in AUDIO_EXTENSIONS and not name.startswith("._"):
+                    # ("._" files are macOS clutter, not songs)
+                    track = read_tags(path)
+                    track.drive = drive_label(path, drives or [])
+                    tracks.append(track)
+    # USB songs first (that's what was just plugged in), then by artist, album, title
+    tracks.sort(key=lambda t: (t.drive == "", t.drive, t.artist.lower(), t.album.lower(), t.title.lower()))
     log.info("Music library: %d tracks", len(tracks))
     return tracks
 
@@ -73,4 +83,12 @@ def demo_library() -> list[Track]:
         ("Sunset Exit", "Analog Weather", 263), ("Cruise Control", "Analog Weather", 221),
     ]
     return [Track(path=f"/sim/{i}.mp3", title=t, artist=a, album="Demo", duration=d)
+            for i, (t, a, d) in enumerate(names)]
+
+
+def sim_usb_tracks(drive: str) -> list[Track]:
+    """Made-up songs on the simulator's pretend USB stick."""
+    names = [("Back Roads", "Hamish Mixtape", 201), ("Tailgate", "Hamish Mixtape", 176),
+             ("Low Gear", "Fuel Stop", 244), ("Highlander", "Fuel Stop", 229)]
+    return [Track(path=f"/sim-usb/{drive}/{i}.mp3", title=t, artist=a, album="USB", duration=d, drive=drive)
             for i, (t, a, d) in enumerate(names)]

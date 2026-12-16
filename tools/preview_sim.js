@@ -39,7 +39,13 @@
     camera: { active: false, reason: "" },
     carplay: { available: false },
     music: { library: LIB, index: 0, playing: false, position: 0, volume: 40,
-             title: LIB[0].title, artist: LIB[0].artist, duration: LIB[0].duration },
+             title: LIB[0].title, artist: LIB[0].artist, duration: LIB[0].duration, drive: "",
+             // Inputs (same as hamish/music/sources.py), with pretend versions here
+             source: "local", sources: [["local", "Music"], ["bluetooth", "Bluetooth"], ["aux", "AUX"], ["radio", "Radio"]],
+             drives: [], message: "" },
+    bluetooth: { device: "", pairing: false, seconds_left: 0, title: "", artist: "", playing: false, position: 0, duration: 0 },
+    aux: { playing: false },
+    radio: { freq: 101.1, presets: [93.1, 101.1, 104.3], playing: false, message: "" },
     power: { state: "on", seconds_left: null },
     ui: { view: "music", simulate: true, sim_drive: "manual" },   // starts parked
     update: { current: "v0.1.0", previous: null, available: null, source: null, status: "idle", message: "" },
@@ -153,6 +159,14 @@
     // music progress
     const m = S.music;
     if (m.playing) { m.position += dt; if (m.position >= m.duration) play(m.index + 1); }
+    // pretend phone: pairs 3 s after "Pair a phone", then plays made-up songs
+    const bt = S.bluetooth;
+    if (bt.pairing) {
+      btPairT += dt; bt.seconds_left = Math.max(0, Math.round(120 - btPairT));
+      if (btPairT >= 3) { Object.assign(bt, { pairing: false, seconds_left: 0, device: "Trae's iPhone (pretend)" });
+                          btSong(0); bt.playing = m.source === "bluetooth"; }
+    }
+    if (bt.playing) { bt.position += dt; if (bt.position >= bt.duration) btSong(btIndex + 1); }
 
     // settings lock while moving
     S.settings.locked = c.online && c.speed_mph > 0;
@@ -244,11 +258,42 @@
   }
 
   function play(i) {
-    const m = S.music, n = LIB.length;
+    const m = S.music, lib = m.library, n = lib.length;
+    if (m.source !== "local") setSource("local");   // tapping a song goes back to local music
     m.index = ((i % n) + n) % n;
-    Object.assign(m, { playing: true, position: 0, title: LIB[m.index].title,
-                       artist: LIB[m.index].artist, duration: LIB[m.index].duration });
+    Object.assign(m, { playing: true, position: 0, title: lib[m.index].title, artist: lib[m.index].artist,
+                       duration: lib[m.index].duration, drive: lib[m.index].drive || "" });
   }
+
+  // ---- music inputs (pretend versions of Bluetooth, AUX and FM radio)
+  let btPairT = 0, btIndex = 0;
+  const BT_SONGS = [["Podcast: Road Trip Stories", "Episode 12", 1800], ["Blue Highway", "The Signals", 213],
+                    ["Paired Up", "Wireless", 187]];
+  function btSong(i) {
+    btIndex = ((i % 3) + 3) % 3;
+    const [title, artist, duration] = BT_SONGS[btIndex];
+    Object.assign(S.bluetooth, { title, artist, duration, position: 0 });
+  }
+  // Switch input: the old one goes quiet, the new one starts (local waits for Play)
+  function setSource(name) {
+    const m = S.music;
+    if (name === m.source) return;
+    if (m.source === "local") m.playing = false;
+    else S[m.source].playing = false;
+    m.source = name;
+    if (name === "bluetooth") S.bluetooth.playing = !!S.bluetooth.device;
+    if (name === "aux" || name === "radio") S[name].playing = true;
+  }
+  // FM: odd tenths from 87.9 to 107.9 (US stations)
+  function clampFreq(f) {
+    let tenths = Math.round(Math.min(107.9, Math.max(87.9, f)) * 10);
+    if (tenths % 2 === 0) tenths += 1;
+    return Math.min(1079, tenths) / 10;
+  }
+  // Pretend USB stick: plugging it in adds its songs at the top of the list
+  const USB_SONGS = [["Back Roads", "Hamish Mixtape", 201], ["Tailgate", "Hamish Mixtape", 176],
+                     ["Low Gear", "Fuel Stop", 244], ["Highlander", "Fuel Stop", 229]]
+    .map(([title, artist, duration]) => ({ title, artist, duration, album: "USB", drive: "HAMISH_USB" }));
 
   // ------------------------------------------------------- screen commands
   function handle(cmd) {
@@ -260,9 +305,48 @@
         else if (S.camera.reason === "manual") S.camera = { active: false, reason: "" };
         break;
       case "music.play": cmd.index === undefined ? (m.playing = true) : play(cmd.index); break;
-      case "music.toggle": m.playing = !m.playing; break;
-      case "music.next": play(m.index + 1); break;
-      case "music.prev": m.position > 3 ? (m.position = 0) : play(m.index - 1); break;
+      // Play/pause/skip go to whichever input is on
+      case "music.toggle":
+        if (m.source === "local") m.playing = !m.playing;
+        else if (m.source !== "bluetooth" || S.bluetooth.device) S[m.source].playing = !S[m.source].playing;
+        break;
+      case "music.next": case "music.prev": {
+        const dir = cmd.cmd === "music.next" ? 1 : -1;
+        if (m.source === "local") dir < 0 && m.position > 3 ? (m.position = 0) : play(m.index + dir);
+        else if (m.source === "bluetooth" && S.bluetooth.device) btSong(btIndex + dir);
+        else if (m.source === "radio" && S.radio.presets.length) {   // next / previous preset
+          const p = S.radio.presets, f = S.radio.freq;
+          const nxt = dir > 0 ? (p.find((x) => x > f) ?? p[0]) : ([...p].reverse().find((x) => x < f) ?? p[p.length - 1]);
+          S.radio.freq = nxt;
+        }
+        break;
+      }
+      case "music.source": setSource(cmd.name); break;
+      case "bt.pair": btPairT = 0; Object.assign(S.bluetooth, { pairing: true, seconds_left: 120 }); break;
+      case "radio.step": {
+        let f = S.radio.freq + 0.2 * (cmd.dir > 0 ? 1 : -1);
+        if (f > 107.91) f = 87.9; else if (f < 87.89) f = 107.9;
+        S.radio.freq = clampFreq(f); break;
+      }
+      case "radio.tune": S.radio.freq = clampFreq(cmd.freq); break;
+      case "radio.preset": {
+        const r = S.radio;
+        if (r.presets.includes(r.freq)) r.presets = r.presets.filter((f) => f !== r.freq);
+        else if (r.presets.length >= 6) r.message = "Up to 6 presets: remove one first";
+        else r.presets = [...r.presets, r.freq].sort((a, b) => a - b);
+        break;
+      }
+      case "sim.usb": {
+        const plugged = m.library.some((t) => t.drive);
+        const current = m.library[m.index];
+        m.library = plugged ? LIB : [...USB_SONGS, ...LIB];
+        m.drives = plugged ? [] : ["HAMISH_USB"];
+        m.message = plugged ? "USB drive removed" : "USB drive HAMISH_USB: 4 songs";
+        const still = m.library.indexOf(current);
+        if (still < 0) { m.playing = false; play(0); m.playing = false; } else m.index = still;
+        if (!plugged) { setSource("local"); if (!["carplay", "camera"].includes(S.ui.view)) S.ui.view = "music"; }
+        break;
+      }
       case "music.volume": m.volume = Math.max(0, Math.min(100, cmd.value)); break;
       case "nas.save": {
         if (S.settings.locked) { S.nas.message = "Settings are locked while driving"; break; }
