@@ -61,6 +61,7 @@ typedef struct {
     bool acc;
     bool reverse;
     bool lights;      /* headlights / parking lights on (radio plug ILL+) */
+    int dim_pct;      /* dash dimmer: % of the time the dash lamps are lit (100 = brightest) */
     bool bypass;      /* relay is in bypass (factory panel in control) */
     bool lin_ok;      /* we heard the A/C amplifier recently */
 } board_inputs_t;

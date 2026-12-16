@@ -31,6 +31,7 @@ from .music import usb
 from .music.player import MpvPlayer, MusicService, SimPlayer, WpctlVolume
 from .music.sources import AuxSource, BluetoothSource, RadioSource, SimAux, SimBluetooth, SimRadio
 from .camera.steering import SteeringReader
+from .display.brightness import BrightnessService, DdcBrightness, SimBrightness
 from .obd.service import ObdService
 from .power.service import PowerService
 from .report import DriveReport
@@ -99,6 +100,8 @@ class HeadUnit:
 
         self.settings = SettingsService(self.store, c.settings.path,
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
+        # Screen brightness: Day / Night / dash dimmer (needs settings + io)
+        self.brightness = BrightnessService(self.store, SimBrightness() if c.simulate else DdcBrightness())
         # The startup picture is kept next to settings.json
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
@@ -117,7 +120,7 @@ class HeadUnit:
         self.store.subscribe(self._on_change)
 
         for coro in (
-            self.obd.run(), self.steering.run(), self.climate.run(), self.climate.heartbeat(),
+            self.obd.run(), self.steering.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(),
             self.drivelog.run(), self.nas.run(),
@@ -324,6 +327,9 @@ class HeadUnit:
             # Turn the pretend steering wheel: left / right by 90 degrees, or centre
             step = {"left": 90, "right": -90}.get((cmd or {}).get("dir"), None)
             w.steer_deg = 0.0 if step is None else max(-540.0, min(540.0, w.steer_deg + step))
+        elif name == "sim.dimmer":
+            # Roll the pretend dash dimmer wheel down a step (wraps back to full)
+            w.dash_dim = 100 if w.dash_dim <= 10 else w.dash_dim - 30
         elif name == "sim.lights":
             w.headlights = not w.headlights
         elif name == "sim.defrost_button" and self.sim_pico:

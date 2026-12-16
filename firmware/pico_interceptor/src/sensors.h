@@ -14,6 +14,10 @@ bool lights_raw(void);       /* parking lights / headlights on    */
 bool defrost_button(void);   /* hidden backup button held          */
 bool pi_halted(void);        /* Pi finished shutting down          */
 float battery_volts(void);
+/* Dash dimmer: call dim_measure_start(), wait DIM_WINDOW_MS, then
+   dim_measure_percent() = % of that time the dash lamps were lit (0-100). */
+void dim_measure_start(void);
+int dim_measure_percent(void);
 void sensors_poll_cabin(float *cabin_f, float *humidity_pct);  /* call about once a second */
 float sensors_vent_f(void);
 

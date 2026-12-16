@@ -81,6 +81,7 @@ function render() {
     delete img.dataset.live;
   }
   renderCamera();
+  renderBrightness();
   $("camera-label").textContent = state.camera && state.camera.reason === "reverse" ? "REVERSE" : "REAR CAMERA";
 
   // ---- CarPlay placeholder text
@@ -307,6 +308,27 @@ function renderCar(car, codes) {
   function row(c, cls, tag) {
     return `<li><span class="code">${c.code}</span><span style="flex:1">${escapeHtml(c.text)}</span><span class="tag ${cls}">${tag}</span></li>`;
   }
+}
+
+// ------------------------------------------------- screen brightness
+function renderBrightness() {
+  const st = state.settings || {}, d = state.display || {}, io = state.io || {};
+  // Simulator: darken the page to show what the backlight would do
+  $("sim-dim").style.opacity = (state.ui || {}).simulate ? (1 - (d.brightness ?? 100) / 100) * 0.85 : 0;
+  if ($("sim-dimmer")) $("sim-dimmer").textContent = `Dash dimmer ${io.dash_dim ?? 100}%`;
+  if ($("bright-pop").classList.contains("hidden")) return;
+  for (const [id, key] of [["br-day", "brightness_day"], ["br-night", "brightness_night"]]) {
+    if (document.activeElement !== $(id)) $(id).value = st[key] ?? 100;
+    $(`${id}-v`).textContent = `${$(id).value}%`;
+  }
+  const follow = st.brightness_follow_dash !== false;
+  const html = [[true, "On"], [false, "Off"]].map(([v, label]) =>
+    `<button data-bright-follow="${v}" class="${follow === v ? "on" : ""}">${label}</button>`).join("");
+  if ($("br-follow").innerHTML !== html) $("br-follow").innerHTML = html;
+  const why = { day: "headlights off, so the Day level",
+                night: "headlights on, so the Night level",
+                dash: `headlights on, Night level set by the dash dimmer (${io.dash_dim}%)` }[d.reason] || "";
+  $("br-now").textContent = `Now ${d.brightness ?? 100}%: ${why}.`;
 }
 
 // ------------------------------------------------- backup camera guide lines
@@ -785,6 +807,19 @@ document.addEventListener("change", (event) => {
   event.target.blur();
 });
 
+// Brightness sliders: show the number while dragging, save when the finger lifts
+document.addEventListener("input", (event) => {
+  if (event.target.id === "br-day" || event.target.id === "br-night") {
+    $(`${event.target.id}-v`).textContent = `${event.target.value}%`;
+  }
+});
+document.addEventListener("change", (event) => {
+  const key = { "br-day": "brightness_day", "br-night": "brightness_night" }[event.target.id];
+  if (!key) return;
+  send({ cmd: "settings.set", key, value: Number(event.target.value) });
+  event.target.blur();
+});
+
 // Camera guide sliders: move the lines live, save when the finger lifts
 document.addEventListener("input", (event) => {
   const m = /^cg-(up|width|shift)$/.exec(event.target.id);
@@ -1032,6 +1067,11 @@ document.addEventListener("click", (event) => {
       [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);
   }
   if (t.id === "theme-new") return openEditor(null);
+  if (t.id === "bright-btn") { $("bright-pop").classList.toggle("hidden"); return renderBrightness(); }
+  if (t.id === "br-done") { $("bright-pop").classList.add("hidden"); return; }
+  if (t.dataset.brightFollow) {
+    return send({ cmd: "settings.set", key: "brightness_follow_dash", value: t.dataset.brightFollow === "true" });
+  }
   if (t.id === "cam-cog") {
     guideDraft = { ...(st.camera_guides || {}) };
     $("cam-settings").classList.remove("hidden");

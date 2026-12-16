@@ -49,6 +49,7 @@ VOLUME_MODES = ("fixed", "last")
 MAX_RESUME_VOLUME = 75
 MAX_STARTUP_TEXT = 20
 
+DRIVING_OK = {"brightness_day", "brightness_night", "brightness_follow_dash"}
 CAMERA_GUIDES = {"show": True, "follow": True, "flip": False, "up": 0, "width": 100, "shift": 0}
 # Allowed range for each guide-line nudge (in % of the screen; width in % of normal)
 GUIDE_LIMITS = {"up": (-30, 30), "width": (60, 140), "shift": (-20, 20)}
@@ -78,6 +79,12 @@ DEFAULTS = {
     # Backup camera guide lines (camera screen > cog): shown or not, bend with
     # the steering wheel or not, and nudges to line them up with Hamish's camera
     "camera_guides": dict(CAMERA_GUIDES),
+    # Screen brightness, % (Settings > Theme). Night = headlights on; with
+    # "follow dash" the night level also goes up and down with the car's
+    # dash dimmer wheel. See hamish/display/brightness.py.
+    "brightness_day": 100,
+    "brightness_night": 60,
+    "brightness_follow_dash": True,
     "panel_items": list(display_items.DEFAULT_PANEL),
 }
 
@@ -169,6 +176,14 @@ class SettingsService:
             if value != "same" and value not in THEMES and value not in [t["id"] for t in custom_themes]:
                 raise ValueError("unknown theme")
             return value
+        if key in ("brightness_day", "brightness_night"):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 5 <= value <= 100:
+                raise ValueError("brightness must be 5-100")
+            return int(value)
+        if key == "brightness_follow_dash":
+            if not isinstance(value, bool):
+                raise ValueError("must be true or false")
+            return value
         if key == "camera_guides":
             if not isinstance(value, dict) or set(value) != set(CAMERA_GUIDES):
                 raise ValueError("camera guide settings incomplete")
@@ -219,7 +234,9 @@ class SettingsService:
     # -------------------------------------------------------------- changes
     def change(self, key: str, value) -> bool:
         """Change one setting from the screen. Returns False if refused."""
-        if self.moving():
+        # Brightness can be changed while driving (it's dark, the screen's too
+        # bright: that can't wait). Everything else waits until parked.
+        if self.moving() and key not in DRIVING_OK:
             self.store.update("settings", message="Settings are locked while driving")
             return False
         try:

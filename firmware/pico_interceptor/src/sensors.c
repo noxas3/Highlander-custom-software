@@ -9,11 +9,19 @@
 #include "config.h"
 #include "hardware/adc.h"
 #include "hardware/gpio.h"
+#include "hardware/clocks.h"
 #include "hardware/i2c.h"
+#include "hardware/pwm.h"
 #include "pico/stdlib.h"
 
 #define SHT41_ADDR 0x44
 #define SHT41_MEASURE_HIGH_PRECISION 0xFD
+
+/* Dash dimmer timing: 125 MHz / 250 = 500 kHz ticks, so a 50 ms window is
+   at most 25,000 ticks (the PWM counter only goes to 65,535) */
+#define DIM_CLKDIV 250.0f
+static unsigned dim_slice;
+static uint32_t dim_started_us;
 
 static float c_to_f(float c) { return c * 9.0f / 5.0f + 32.0f; }
 
@@ -39,6 +47,16 @@ void sensors_init(void)
     input_pullup(PIN_ILL_N);
     input_pullup(PIN_DEFROST_BUTTON);
 
+    /* Dash dimmer (ILL-): the PWM block counts clock ticks only while the
+       pin is high, which measures how much of the time the lamps are lit */
+    dim_slice = pwm_gpio_to_slice_num(PIN_DASH_DIM);
+    pwm_config cfg = pwm_get_default_config();
+    pwm_config_set_clkdiv_mode(&cfg, PWM_DIV_B_HIGH);
+    pwm_config_set_clkdiv(&cfg, DIM_CLKDIV);
+    pwm_init(dim_slice, &cfg, false);
+    gpio_set_function(PIN_DASH_DIM, GPIO_FUNC_PWM);
+    gpio_pull_up(PIN_DASH_DIM);
+
     /* "Pi halted" has a 100k pull-down on the board */
     gpio_init(PIN_PI_HALTED);
     gpio_set_dir(PIN_PI_HALTED, GPIO_IN);
@@ -47,6 +65,26 @@ void sensors_init(void)
     adc_gpio_init(PIN_VBAT_ADC);
     adc_gpio_init(PIN_SWC1_ADC);
     adc_gpio_init(PIN_SWC2_ADC);
+}
+
+/* ---- dash dimmer duty measurement ---- */
+void dim_measure_start(void)
+{
+    pwm_set_enabled(dim_slice, false);
+    pwm_set_counter(dim_slice, 0);
+    dim_started_us = time_us_32();
+    pwm_set_enabled(dim_slice, true);
+}
+
+int dim_measure_percent(void)
+{
+    pwm_set_enabled(dim_slice, false);
+    uint32_t elapsed_us = time_us_32() - dim_started_us;
+    /* Ticks we'd have counted if the pin had been high the whole time */
+    float full = (float)elapsed_us * ((float)clock_get_hz(clk_sys) / DIM_CLKDIV) / 1e6f;
+    if (full <= 0) return 0;
+    int pct = (int)(100.0f * (float)pwm_get_counter(dim_slice) / full + 0.5f);
+    return pct < 0 ? 0 : pct > 100 ? 100 : pct;
 }
 
 bool acc_raw(void)        { return !gpio_get(PIN_ACC_N); }      /* low pin = key on */

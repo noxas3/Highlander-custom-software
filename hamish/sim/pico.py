@@ -101,6 +101,7 @@ class SimulatedPico:
                     "acc": w.acc_on,
                     "reverse": w.gear == "R",
                     "lights": w.headlights,
+                    "dash_dim": w.dash_dim,
                     "bypass": False,
                     "lin": "ok",
                 }

@@ -63,12 +63,13 @@ STATUS_KEYS = {
     "acc": "acc",
     "rev": "reverse",
     "lights": "lights",      # headlights / parking lights (radio plug ILL+), for the night theme
+    "dim": "dash_dim",       # dash dimmer: % of the time the dash lamps are lit (screen brightness)
     "bypass": "bypass",
     "lin": "lin",
 }
 
 BOOL_KEYS = {"ac", "recirc", "rear_defrost", "rear", "acc", "reverse", "lights", "bypass"}
-INT_KEYS = {"fan", "blend"}
+INT_KEYS = {"fan", "blend", "dash_dim"}
 FLOAT_KEYS = {"cabin_f", "humidity_pct", "vent_f"}
 
 

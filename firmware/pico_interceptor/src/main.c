@@ -263,6 +263,9 @@ int main(void)
     bool acc_debounced = acc_raw(), acc_last_raw = acc_debounced, defrost_was_down = false;
     bool lights_debounced = lights_raw(), lights_last_raw = lights_debounced;
     uint32_t lights_changed_at = 0;
+    uint32_t dim_window_at = 0;
+    float dim_smooth = 100.0f;   /* dash dimmer %, smoothed so the screen doesn't flicker */
+    dim_measure_start();
     char line[64], status[200];
 
     while (true) {
@@ -311,6 +314,15 @@ int main(void)
         if (lights_now != lights_last_raw) { lights_last_raw = lights_now; lights_changed_at = t; }
         if (lights_now != lights_debounced && t - lights_changed_at >= LIGHTS_DEBOUNCE_MS) lights_debounced = lights_now;
 
+        /* 6c. Dash dimmer: every 50 ms, read how much of the time the dash
+              lamps were lit, then start the next measurement. Smoothed over
+              about half a second. */
+        if (t - dim_window_at >= DIM_WINDOW_MS) {
+            dim_window_at = t;
+            dim_smooth += 0.1f * ((float)dim_measure_percent() - dim_smooth);
+            dim_measure_start();
+        }
+
         /* 7. Power state machine */
         power_inputs_t pin = {.acc = acc_debounced, .pi_halted = pi_halted()};
         power_outputs_t pout = power_step(&power, &pin, t);
@@ -329,6 +341,7 @@ int main(void)
             inputs.acc = acc_debounced;
             inputs.reverse = reverse_raw();
             inputs.lights = lights_debounced;
+            inputs.dim_pct = (int)(dim_smooth + 0.5f);
             inputs.bypass = !in_line;
             inputs.lin_ok = (t - car_lin.last_frame_ms) < 1000;
             host_format_status(status, sizeof status, run_mode ? &reported : &want, &inputs);

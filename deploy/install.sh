@@ -19,7 +19,8 @@ apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrct
   plymouth plymouth-themes \
   udiskie \
   bluez bluez-tools libspa-0.2-bluetooth playerctl \
-  pipewire-bin alsa-utils rtl-sdr
+  pipewire-bin alsa-utils rtl-sdr \
+  ddcutil
 # udiskie: mounts USB sticks by itself (music + startup picture)
 # bluez*/playerctl: the Pi as a Bluetooth speaker with song info + buttons
 # pipewire-bin (pw-loopback): AUX line-in; rtl-sdr + alsa-utils: optional FM radio
@@ -71,6 +72,9 @@ install -d -o pi -g pi /home/pi/.config/systemd/user/default.target.wants
 ln -sf /usr/lib/systemd/user/mpris-proxy.service /home/pi/.config/systemd/user/default.target.wants/
 # Show up as an audio device (A2DP "sink") rather than a keyboard etc.
 sed -i 's/^#\?Class = .*/Class = 0x200414/' /etc/bluetooth/main.conf
+# Screen brightness over the HDMI cable (DDC/CI): ddcutil needs i2c-dev
+echo i2c-dev > /etc/modules-load.d/hamish-ddc.conf
+usermod -aG i2c pi
 # RTL-SDR radio stick: stop the TV driver grabbing it
 echo "blacklist dvb_usb_rtl28xxu" > /etc/modprobe.d/hamish-rtl-sdr.conf
 

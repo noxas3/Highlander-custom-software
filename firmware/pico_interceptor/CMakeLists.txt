@@ -33,6 +33,7 @@ target_link_libraries(hamish_interceptor
     hardware_uart
     hardware_i2c
     hardware_adc
+    hardware_pwm         # times the dash dimmer signal
     hardware_watchdog
     hardware_sync
 )

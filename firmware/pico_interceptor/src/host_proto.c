@@ -109,8 +109,8 @@ int host_format_status(char *out, size_t out_len, const climate_settings_t *r, c
     /* Temperatures are sent with one decimal: "cabin=72.4" */
     return snprintf(out, out_len,
                     "STATUS fan=%u blend=%u mode=%s ac=%d recirc=%d rdef=%d rear=%d "
-                    "cabin=%.1f hum=%.0f vent=%.1f acc=%d rev=%d lights=%d bypass=%d lin=%s",
+                    "cabin=%.1f hum=%.0f vent=%.1f acc=%d rev=%d lights=%d dim=%d bypass=%d lin=%s",
                     r->fan, r->blend, vent_mode_name(r->mode), r->ac, r->recirc, r->rear_defrost, r->rear,
                     (double)in->cabin_f, (double)in->humidity_pct, (double)in->vent_f,
-                    in->acc, in->reverse, in->lights, in->bypass, in->lin_ok ? "ok" : "lost");
+                    in->acc, in->reverse, in->lights, in->dim_pct, in->bypass, in->lin_ok ? "ok" : "lost");
 }

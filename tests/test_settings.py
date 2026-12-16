@@ -230,3 +230,21 @@ def test_camera_guide_settings(settings):
     assert store.value("settings", "camera_guides")["up"] == 30           # kept inside its range
     assert service.change("camera_guides", {"show": False}) is False      # incomplete
     assert service.change("camera_guides", {**g, "width": "wide"}) is False
+
+
+def test_brightness_can_change_while_driving(settings):
+    service, store, _, _ = settings
+    store.update("car", online=True, speed_mph=45)
+    assert service.change("brightness_night", 30)                     # allowed on the move
+    assert service.change("theme", "ocean") is False                  # other settings still locked
+    assert service.change("brightness_day", 2) is False               # below 5 %
+
+
+def test_brightness_follows_headlights_and_dash_dimmer():
+    from hamish.display.brightness import target_brightness
+    s = {"brightness_day": 100, "brightness_night": 60, "brightness_follow_dash": True}
+    assert target_brightness(s, lights=False, dash_dim=10) == (100, "day")       # dimmer ignored in daylight
+    assert target_brightness(s, lights=True, dash_dim=100) == (60, "dash")
+    assert target_brightness(s, lights=True, dash_dim=0) == (12, "dash")         # 20 % floor, never black
+    assert target_brightness(s, lights=True, dash_dim=None) == (60, "night")     # no dimmer signal
+    assert target_brightness({**s, "brightness_follow_dash": False}, True, 0) == (60, "night")

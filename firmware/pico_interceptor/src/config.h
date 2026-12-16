@@ -50,6 +50,8 @@
 #define PIN_REVERSE_N        18  /* reverse gear, ACTIVE LOW                                      */
 #define PIN_IG_N             19  /* ignition (engine run position), ACTIVE LOW                    */
 #define PIN_ILL_N            20  /* ILL+ tap J4 (radio plug pin to be found with a meter): lights on, ACTIVE LOW */
+#define PIN_DASH_DIM         21  /* ILL- tap (dash dimmer, PWM): pin HIGH = dash lamps lit. Must stay on an
+                                    ODD pin: the RP2040 can only time a signal on a PWM "B" input */
 #define PIN_LED              25  /* Pico's on-board LED                                           */
 #define PIN_VBAT_ADC         26  /* ADC0: battery volts = pin volts x 5.545                       */
 #define PIN_SWC1_ADC         27  /* ADC1: steering wheel buttons 1 (calibrate in the car)         */
@@ -87,6 +89,7 @@
 #define PI_HEARTBEAT_TIMEOUT_MS 3000   /* Pi silent this long = "Pi not running"       */
 #define ACC_DEBOUNCE_MS         500    /* ignore flickers while cranking               */
 #define LIGHTS_DEBOUNCE_MS      1000   /* lights must stay on/off 1 s before the theme changes */
+#define DIM_WINDOW_MS           50     /* measure the dash dimmer signal over 50 ms at a time */
 #define PI_SELF_SHUTDOWN_MS     60000  /* key off: the Pi's own 30 s drive-report countdown should finish
                                           before this. If not, we pull the shutdown-request line low. */
 #define MAX_KEY_OFF_HOLD_MS     900000 /* "Keep showing" (HOLD) can keep the Pi on at most 15 min after

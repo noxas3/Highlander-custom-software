@@ -464,3 +464,16 @@ button svg, button i, button b { pointer-events: none; }
 .cam-settings h3 { margin: 0 0 1vh; }
 .cam-settings input[type=range] { width: 55%; }
 .cam-settings .set-row { padding: 0.8vh 0; }
+
+/* ---- Screen brightness pop-up ---- */
+.bright-btn { margin-left: auto; }
+.bright-btn + .volume { margin-left: 1vw; }
+.bright-btn svg { width: 3.6vh; height: 3.6vh; fill: currentColor; }
+.bright-pop { position: fixed; right: 2vw; bottom: calc(var(--bar-h) + 3vh); width: 40vw; z-index: 15;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 2.5vh 1.6vw;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; gap: 0.6vh; }
+.bright-pop h3 { margin: 0 0 1vh; }
+.bright-pop input[type=range] { flex: 1; margin: 0 1vw; }
+.bright-pop .pill { align-self: flex-end; margin-top: 1vh; }
+.sim-dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 50;
+  transition: opacity 0.6s; }

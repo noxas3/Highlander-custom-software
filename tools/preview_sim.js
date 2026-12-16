@@ -27,7 +27,8 @@
     climate: { enabled: false, link: true, auto: false, setpoint_f: 72, fan: 0, blend: 50, mode: "face",
                ac: false, recirc: false, rear_defrost: false, rear: false, cabin_f: 95, humidity_pct: 55,
                vent_f: 88, bypass: false },
-    io: { acc: true, reverse: false, lights: false },   // lights = headlights on (night theme)
+    io: { acc: true, reverse: false, lights: false, dash_dim: 100 },
+    display: { brightness: 100, reason: "day" },   // same maths as hamish/display/brightness.py   // lights = headlights on (night theme)
     // Settings > Data (NAS). The preview can't reach a real NAS, so it only pretends.
     nas: { enabled: false, server: "", share: "", folder: "Hamish", username: "", has_password: false,
            waiting: 0, busy: false, message: "", last_upload: null },
@@ -71,6 +72,7 @@
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", night_theme: "same", volume_mode: "fixed", startup_volume: 40,
                  startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", startup_seconds: 3, custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS),
                  catalog: HAMISH_CATALOG.items, car_tiles: [...HAMISH_CATALOG.tiles],
+                 brightness_day: 100, brightness_night: 60, brightness_follow_dash: true,
                  camera_guides: { show: true, follow: true, flip: false, up: 0, width: 100, shift: 0 },
                  max_tiles: HAMISH_CATALOG.max_tiles, max_panel: HAMISH_CATALOG.max_panel };
 
@@ -172,6 +174,12 @@
 
     // settings lock while moving
     S.settings.locked = c.online && c.speed_mph > 0;
+    // screen brightness: Day, Night, or Night scaled by the dash dimmer (20 % floor)
+    { const st = S.settings, io = S.io;
+      if (!io.lights) S.display = { brightness: st.brightness_day, reason: "day" };
+      else if (st.brightness_follow_dash) S.display = { brightness: Math.max(5, Math.round(
+        st.brightness_night * (0.2 + 0.8 * io.dash_dim / 100))), reason: "dash" };
+      else S.display = { brightness: st.brightness_night, reason: "night" }; }
 
     // drive report: keep lowest/highest readings while the engine runs
     if (S.power.state === "on" && c.online) {
@@ -407,7 +415,8 @@
         break;
       case "settings.set": {
         const st = S.settings;
-        if (st.locked) { st.message = "Settings are locked while driving"; break; }
+        // brightness works while driving; everything else waits until parked
+        if (st.locked && !cmd.key.startsWith("brightness_")) { st.message = "Settings are locked while driving"; break; }
         st.message = "";
         if (cmd.key === "eq_preset") { st.eq_preset = cmd.value; st.eq_gains = [...PRESETS[cmd.value]]; }
         else if (cmd.key === "eq_gains") {
@@ -449,6 +458,9 @@
         // a simple drawn badge as the picture
         if (S.settings.locked) { S.settings.message = "Settings are locked while driving"; break; }
         S.startup = { has_image: true, version: 1, message: "Loaded startup.png (pretend USB stick)", url: sampleStartupImage() };
+        break;
+      case "sim.dimmer":   // roll the pretend dash dimmer wheel down a step
+        S.io.dash_dim = S.io.dash_dim <= 10 ? 100 : S.io.dash_dim - 30;
         break;
       case "sim.lights":   // pretend the headlights were switched on/off
         S.io.lights = !S.io.lights;

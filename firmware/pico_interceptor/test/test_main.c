@@ -78,7 +78,7 @@ static void test_host_proto(void)
     host_format_status(line, sizeof line, &s, &in);
     CHECK(strstr(line, "STATUS fan=5 blend=100 mode=feet_defrost ac=1") == line);
     CHECK(strstr(line, "cabin=72.4") != NULL);
-    CHECK(strstr(line, "acc=1 rev=0 lights=0 bypass=0 lin=ok") != NULL);
+    CHECK(strstr(line, "acc=1 rev=0 lights=0 dim=0 bypass=0 lin=ok") != NULL);
 }
 
 /* --------------------------------------------------------- button presses */

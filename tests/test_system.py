@@ -132,6 +132,11 @@ async def test_headlights_reach_the_screen(unit):
     await unit.handle_command({"cmd": "sim.lights"})
     await asyncio.sleep(0.5)
     assert unit.store.value("io", "lights") is True
+    # ...and the screen brightness drops to the Night level, scaled by the dash dimmer
+    await unit.handle_command({"cmd": "sim.dimmer"})        # 100 -> 70 %
+    await asyncio.sleep(1.2)
+    assert unit.store.value("display", "reason") == "dash"
+    assert unit.store.value("display", "brightness") == round(60 * (0.2 + 0.8 * 0.7))
 
 
 async def test_key_off_shuts_down_and_key_on_cancels(unit):

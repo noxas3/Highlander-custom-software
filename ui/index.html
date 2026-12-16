@@ -29,6 +29,7 @@
     <button data-sim="sim.reverse">Toggle reverse</button>
     <button data-sim="sim.key">Toggle key</button>
     <button data-sim="sim.lights" id="sim-lights">Headlights</button>
+    <button data-sim="sim.dimmer" id="sim-dimmer">Dash dimmer</button>
     <button data-sim="sim.usb">USB stick</button>
     <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
     <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
@@ -336,6 +337,10 @@
 
       <!-- Volume: always at the right end of the bottom bar, so it's in the same
            place on every screen. The steering wheel buttons also change it. -->
+      <!-- Screen brightness: a sun button by the volume opens the sliders.
+           Kept out of Settings so it still works while driving at night. -->
+      <button class="chev small bright-btn" id="bright-btn" aria-label="Screen brightness">
+        <svg viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 1.5 3h-3zm0 20-1.5-3h3zM2 12l3-1.5v3zm20 0-3 1.5v-3zM4.9 4.9l3.2 1.1-2.1 2.1zm14.2 14.2-3.2-1.1 2.1-2.1zM4.9 19.1 6 15.9l2.1 2.1zM19.1 4.9 18 8.1 15.9 6z"/></svg></button>
       <div class="volume" id="volume">
         <button class="chev small" data-vol="-5" aria-label="Volume down">−</button>
         <div class="vol-level">
@@ -346,6 +351,19 @@
       </div>
     </footer>
   </div>
+
+  <!-- Brightness pop-up (opened by the sun button) -->
+  <div class="bright-pop hidden" id="bright-pop">
+    <h3>Screen brightness</h3>
+    <div class="set-row"><label>Day</label><input type="range" id="br-day" min="5" max="100" step="5"><b id="br-day-v"></b></div>
+    <div class="set-row"><label>Night <small class="muted">(headlights on)</small></label>
+      <input type="range" id="br-night" min="5" max="100" step="5"><b id="br-night-v"></b></div>
+    <div class="set-row"><label>Follow the car's dash dimmer</label><div class="choice" id="br-follow"></div></div>
+    <p class="muted small" id="br-now"></p>
+    <button class="pill primary" id="br-done">Done</button>
+  </div>
+  <!-- Simulator only: darkens the page to show the brightness (the real screen dims its backlight) -->
+  <div class="sim-dim" id="sim-dim"></div>
 
   <!-- Drive report: shown when the key goes off, for 30 s or until "Shut down now".
        "Keep showing" keeps it up (the Pi stays on for at most 15 minutes). -->
