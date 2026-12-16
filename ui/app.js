@@ -250,14 +250,58 @@ function renderFuel(f, online) {
 }
 
 function renderPower(p) {
-  if (p.state === "shutting_down") {
-    showOverlay("Goodbye", `Shutting down in ${p.seconds_left} s.`, []);
-  } else if (p.state === "off") {
+  // Key off: the drive report covers the screen while counting down / kept on
+  const showReport = p.state === "shutting_down" || p.state === "holding";
+  $("report").classList.toggle("hidden", !showReport);
+  if (showReport) renderReport(state.report || {}, p);
+
+  if (p.state === "off") {
     showOverlay("Goodbye", "Shutting down now.", []);
+    $("overlay").dataset.kind = "power";
   } else if ($("overlay").dataset.kind === "power") {
     hideOverlay();
   }
-  if (p.state === "shutting_down" || p.state === "off") $("overlay").dataset.kind = "power";
+}
+
+let reportKey = "";   // only rebuild the lists when the report changes
+function renderReport(r, p) {
+  $("report-timer").textContent = p.state === "holding"
+    ? `Kept on. Turns off by itself after ${p.hold_limit_min || 15} min.`
+    : `Screen turns off in ${p.seconds_left ?? "--"} s`;
+  $("report-keep").classList.toggle("hidden", p.state === "holding");
+
+  const key = JSON.stringify(r);
+  if (key === reportKey) return;
+  reportKey = key;
+  $("report-title").textContent = r.all_ok ? "Drive report: all good" : "Drive report";
+
+  const val = (v) => (v === null || v === undefined ? "--" : v);
+  const minutes = r.moving_minutes >= 60
+    ? [`${Math.floor(r.moving_minutes / 60)}:${String(r.moving_minutes % 60).padStart(2, "0")}`, "h"]
+    : [r.moving_minutes === 0 && r.distance_miles > 0 ? "<1" : val(r.moving_minutes), "min"];
+  const stats = [
+    ["Distance", val(r.distance_miles), "mi"], ["Driving time", ...minutes],
+    ["Average", val(r.average_mpg), "mpg"], ["Fuel used", val(r.fuel_used_gallons), "gal"],
+    ["Range left", val(r.range_miles), "mi"],
+  ];
+  $("report-stats").innerHTML = stats.map(([l, v, u]) =>
+    `<div><label>${l}</label><span>${v}</span><small>${u}</small></div>`).join("");
+
+  // ✓ = stayed in the healthy range all drive, ! = worth a look, – = no reading
+  $("report-checks").innerHTML = (r.checks || []).map((c) => {
+    const cls = c.missing ? "missing" : c.ok ? "" : "warn";
+    const mark = c.missing ? "–" : c.ok ? "✓" : "!";
+    return `<li class="${cls}"><span class="mark">${mark}</span><span class="what">${escapeHtml(c.name)}</span>
+              <span class="seen">${escapeHtml(c.detail)}</span></li>`;
+  }).join("");
+
+  const codes = r.codes || [];
+  $("report-codes").innerHTML = codes.length
+    ? codes.map((c) => `<li><span class="code">${escapeHtml(c.code)}</span>
+         <span style="flex:1">${escapeHtml(c.text)}</span>
+         ${c.new ? '<span class="tag new">New this drive</span>' : ""}
+         <span class="tag ${c.kind}">${c.kind === "stored" ? "Confirmed" : "Pending"}</span></li>`).join("")
+    : `<li><span class="mark">✓</span>No fault codes</li>`;
 }
 
 // ------------------------------------------------------------- settings

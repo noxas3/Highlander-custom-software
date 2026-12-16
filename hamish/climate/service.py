@@ -150,6 +150,10 @@ class ClimateService:
         """Used by the power service just before the Pi turns itself off."""
         self._send("SHUTDOWN")
 
+    def send_hold(self) -> None:
+        """Key is off but the driver chose 'Keep showing': ask the Pico for more time."""
+        self._send("HOLD")
+
     # ===================================================== screen controls
     def set(self, name: str, value, from_driver: bool = True) -> None:
         """

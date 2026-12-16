@@ -142,7 +142,7 @@ async def test_next_drive_picks_up_the_song_and_screen(unit):
     await unit.handle_command({"cmd": "view.set", "view": "car"})
     await unit.music.player.seek(42.0)
     await asyncio.sleep(0.6)                      # let the progress bar catch up
-    unit._before_poweroff()                       # what key-off does just before power-down
+    unit._key_off()                               # what turning the key off does
     await asyncio.sleep(0.1)
     assert unit.store.value("music", "playing") is False   # music stopped for shutdown...
 
@@ -187,3 +187,30 @@ async def test_fuel_page_numbers_come_from_the_car(unit):
     assert f["range_miles"] is not None and f["level_pct"] > 0
     await unit.handle_command({"cmd": "fuel.reset_trip"})
     assert unit.store.value("fuel", "trip_miles") == 0.0
+
+
+async def test_key_off_shows_report_keep_showing_and_shut_down_now(unit):
+    unit.config.power.shutdown_delay = 1.0
+    unit.power.config.max_hold = 30.0
+    await asyncio.sleep(1.5)                                # let the report gather a little
+    await unit.handle_command({"cmd": "sim.key"})          # key off
+    await asyncio.sleep(0.3)
+    assert unit.store.value("report", "ready") is True
+    assert unit.store.value("power", "state") == "shutting_down"
+    await unit.handle_command({"cmd": "power.keep"})       # "Keep showing"
+    await asyncio.sleep(1.5)                                # longer than the countdown
+    assert unit.store.value("power", "state") == "holding"
+    assert unit.sim_pico.holds >= 1                         # asked the Pico for more time
+    await unit.handle_command({"cmd": "power.shutdown_now"})
+    await asyncio.sleep(0.3)
+    assert unit.store.value("power", "state") == "off"
+
+
+async def test_key_back_on_while_holding_carries_on(unit):
+    await unit.handle_command({"cmd": "sim.key"})
+    await asyncio.sleep(0.3)
+    await unit.handle_command({"cmd": "power.keep"})
+    await asyncio.sleep(0.2)
+    await unit.handle_command({"cmd": "sim.key"})          # key back on
+    await asyncio.sleep(0.5)
+    assert unit.store.value("power", "state") == "on"

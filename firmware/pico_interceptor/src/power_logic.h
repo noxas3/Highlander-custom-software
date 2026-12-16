@@ -19,6 +19,12 @@
  *   * Still no "halted" 60 s later -> we cut its power anyway.
  *   * Key comes back on before the Pi halts -> nothing happens, carry on.
  *   * Key comes back on after the Pi halted -> power-cycle the Pi so it boots.
+ *
+ * Keeping the screen on after key off (the drive report's "Keep showing"):
+ *   The Pi sends HOLD every few seconds while the driver wants the screen up.
+ *   Each HOLD restarts the 60 s "Pi forgot" timer, but never past
+ *   MAX_KEY_OFF_HOLD_MS (15 min) after the key went off, so a Pi stuck
+ *   sending HOLD can't flatten the car battery.
  */
 #ifndef HAMISH_POWER_LOGIC_H
 #define HAMISH_POWER_LOGIC_H
@@ -51,6 +57,7 @@ typedef struct {
 typedef struct {
     power_state_t state;
     uint32_t since_ms;   /* when we entered the current state */
+    uint32_t key_off_ms; /* when the key went off (for the HOLD limit) */
 } power_machine_t;
 
 /*
@@ -63,6 +70,9 @@ void power_init(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms);
 
 /* Call often (every loop). Returns the outputs to apply to the pins. */
 power_outputs_t power_step(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms);
+
+/* The Pi asked to stay on a little longer (HOLD). Returns true if granted. */
+bool power_hold(power_machine_t *m, uint32_t now_ms);
 
 const char *power_state_name(power_state_t s);
 

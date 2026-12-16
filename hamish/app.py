@@ -27,6 +27,7 @@ from .music import library
 from .music.player import MpvPlayer, MusicService, SimPlayer
 from .obd.service import ObdService
 from .power.service import PowerService
+from .report import DriveReport
 from .resume import ResumeService
 from .state import StateStore
 from .update.service import UpdateService
@@ -71,7 +72,10 @@ class HeadUnit:
         self.settings = SettingsService(self.store, c.settings.path,
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
-        self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate)
+        self.report = DriveReport(self.store)
+        self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate,
+                                  on_key_off=self._key_off, on_key_on=self._key_on,
+                                  keep_alive=self.climate.send_hold)
 
         # Open on the screen from the last drive. The very first time: CarPlay
         # if it's available, otherwise the music screen.
@@ -83,7 +87,7 @@ class HeadUnit:
         for coro in (
             self.obd.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
-            self.resume.run(), self.fuel.run(),
+            self.resume.run(), self.fuel.run(), self.report.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -112,10 +116,27 @@ class HeadUnit:
 
         return SerialTransport(self.config.climate.port, self.config.climate.baud)
 
-    def _before_poweroff(self) -> None:
-        # Remember what was playing, THEN stop the music (avoids a pop) and
-        # tell the Pico we're going down
+    def _key_off(self) -> None:
+        """Key just went off: show the drive report and pause the music.
+
+        The amp is already off, so music would only play to nobody and lose
+        your place. Remember what was playing FIRST, so the next drive picks
+        it up, then pause."""
+        self.report.build()
+        self._was_playing = bool(self.store.value("music", "playing"))
         self.resume.final_save()
+        self.fuel.save()
+        asyncio.get_running_loop().create_task(self.music.pause())
+
+    def _key_on(self) -> None:
+        """Key came back on before the shutdown: carry on as if nothing happened."""
+        self.resume.unfreeze()
+        if getattr(self, "_was_playing", False):
+            asyncio.get_running_loop().create_task(self.music.play())
+
+    def _before_poweroff(self) -> None:
+        # Save the last numbers and tell the Pico we're going down
+        self.resume.final_save()       # no-op if already saved at key-off
         self.fuel.save()
         asyncio.get_running_loop().create_task(self.music.pause())
         self.climate.send_shutdown()
@@ -195,6 +216,10 @@ class HeadUnit:
                 await self.update.install()
             elif name == "update.rollback":
                 await self.update.roll_back()
+            elif name == "power.keep":
+                self.power.keep_showing()
+            elif name == "power.shutdown_now":
+                self.power.shut_down_now()
             elif name == "fuel.reset_trip":
                 self.fuel.reset_trip()
             elif name == "codes.read":

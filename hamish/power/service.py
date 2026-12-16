@@ -7,11 +7,16 @@ to the SD card can corrupt it, and then the screen doesn't boot next time.
 How it works:
   1. The Pico watches the car's ACC (accessory) wire and reports it in its
      STATUS line, which the climate service copies into store["io"]["acc"].
-  2. Key off -> we start a countdown (3 s by default). The screen shows it.
+  2. Key off -> the screen shows the drive report with a 30 s countdown.
+       * "Keep showing": the countdown stops and the report stays up. We
+         send the Pico "HOLD" every 20 s so it doesn't shut us down, for at
+         most 15 minutes (the Pico enforces that limit too, to protect the
+         car battery). Then it shuts down as normal.
+       * "Shut down now": skip the rest of the wait.
   3. Key back on before the countdown ends -> cancel, nothing happens.
   4. Countdown ends -> tell the Pico "SHUTDOWN", then ask Linux to power off.
-     The Pico waits ~20 s for Linux to finish, then switches the Pi's 5 V
-     regulator off, so the Pi draws nothing while parked.
+     When Linux has finished, the Pico switches the Pi's 5 V regulators
+     off, so the Pi draws nothing while parked.
 
 If the Pico isn't connected we never shut down on our own (we can't know
 where the key is), and the Pico's own timer is the backstop.
@@ -37,10 +42,16 @@ class PowerService:
         store: StateStore,
         before_poweroff: Callable[[], None] = lambda: None,
         simulate: bool = False,
+        on_key_off: Callable[[], None] = lambda: None,
+        on_key_on: Callable[[], None] = lambda: None,
+        keep_alive: Callable[[], None] = lambda: None,
     ) -> None:
         self.config = config
         self.store = store
         self.before_poweroff = before_poweroff  # e.g. stop music, tell the Pico
+        self.on_key_off = on_key_off            # e.g. build the drive report
+        self.on_key_on = on_key_on              # key back on in time: undo on_key_off
+        self.keep_alive = keep_alive            # sends HOLD to the Pico while "Keep showing"
         self.simulate = simulate
         self._countdown: asyncio.Task | None = None
         store.update("power", state="on", seconds_left=None)
@@ -51,14 +62,22 @@ class PowerService:
         if section != "io":
             return
         acc = data.get("acc", True)
-        if not acc and self._countdown is None:
+        if not acc and self._countdown is None and self.store.value("power", "state") == "on":
             log.info("Key off: shutting down in %.0f s unless it comes back on", self.config.shutdown_delay)
+            try:
+                self.on_key_off()
+            except Exception:
+                log.exception("on_key_off hook failed")   # never let it stop a shutdown
             self._countdown = asyncio.get_running_loop().create_task(self._count_down())
         elif acc and self._countdown is not None:
             log.info("Key back on: shutdown cancelled")
             self._countdown.cancel()
             self._countdown = None
             self.store.update("power", state="on", seconds_left=None)
+            try:
+                self.on_key_on()
+            except Exception:
+                log.exception("on_key_on hook failed")
 
     async def _count_down(self) -> None:
         remaining = self.config.shutdown_delay
@@ -67,6 +86,35 @@ class PowerService:
             step = min(1.0, remaining)
             await asyncio.sleep(step)
             remaining -= step
+        await self.power_off()
+
+    # ------------------------------------------------ buttons on the report
+    def keep_showing(self) -> None:
+        """'Keep showing': stop the countdown, keep the screen on (max 15 min)."""
+        if self.store.value("power", "state") != "shutting_down":
+            return
+        if self._countdown:
+            self._countdown.cancel()
+        self._countdown = asyncio.get_running_loop().create_task(self._hold())
+
+    def shut_down_now(self) -> None:
+        """'Shut down now' on the report (only once the key is off)."""
+        if self.store.value("power", "state") not in ("shutting_down", "holding"):
+            return
+        if self._countdown:
+            self._countdown.cancel()
+        self._countdown = asyncio.get_running_loop().create_task(self.power_off())
+
+    async def _hold(self) -> None:
+        limit = self.config.max_hold
+        self.store.update("power", state="holding", seconds_left=None, hold_limit_min=round(limit / 60))
+        held = 0.0
+        while held < limit:
+            self.keep_alive()                  # tell the Pico we still want power
+            step = min(20.0, limit - held)
+            await asyncio.sleep(step)
+            held += step
+        log.info("Kept on for the maximum %.0f min: shutting down", limit / 60)
         await self.power_off()
 
     async def power_off(self) -> None:

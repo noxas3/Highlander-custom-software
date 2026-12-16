@@ -178,6 +178,7 @@ class FuelService:
             instant_mpg=instant,
             drive_mpg=mpg(self.drive_miles, self.drive_gallons),
             drive_miles=round(self.drive_miles, 1),
+            drive_gallons=round(self.drive_gallons, 2),
             trip_mpg=mpg(self.trip_miles, self.trip_gallons),
             trip_miles=round(self.trip_miles, 1),
             average_mpg=round(avg, 1),

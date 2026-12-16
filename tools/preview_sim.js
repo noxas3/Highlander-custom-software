@@ -120,6 +120,14 @@
     // settings lock while moving
     S.settings.locked = c.online && c.speed_mph > 0;
 
+    // drive report: keep lowest/highest readings while the engine runs
+    if (S.power.state === "on" && c.online) {
+      if (c.speed_mph > 0) seen.moving += dt;
+      if (c.rpm > 400) for (const k of ["coolant_f", "battery_v", "intake_f", "rpm", "load_pct"]) {
+        const v = c[k]; seen[k] = seen[k] ? [Math.min(seen[k][0], v), Math.max(seen[k][1], v)] : [v, v];
+      }
+    }
+
     // key-off countdown
     if (S.power.state === "shutting_down") {
       countdown -= dt;
@@ -151,6 +159,32 @@
       gallons_left: Math.round((c.fuel_pct / 100) * TANK * 10) / 10,
       range_miles: Math.max(0, Math.floor((c.fuel_pct / 100) * TANK * avg - 20)),   // hidden 20 mi reserve
     });
+  }
+
+  // ------------------------------------------------------- drive report
+  // Same checks and limits as hamish/report.py
+  const seen = { moving: 0 };
+  const CHECKS = [["coolant_f", "Engine temperature", "°F", null, 230], ["battery_v", "Charging voltage", "V", 12.8, 15],
+                  ["intake_f", "Intake air", "°F", null, 150], ["rpm", "Engine speed", "rpm", null, 6200],
+                  ["load_pct", "Engine load", "%", null, 100]];
+  function buildReport() {
+    const f = S.fuel;
+    const checks = CHECKS.map(([k, name, unit, low, high]) => {
+      if (!seen[k]) return { name, ok: true, detail: "no reading this drive", missing: true };
+      const d = unit === "V" ? 1 : 0, [lo, hi] = seen[k], fx = (v) => v.toFixed(d);
+      const bad = [];
+      if (low !== null && lo < low) bad.push(`went down to ${fx(lo)} ${unit} (low)`);
+      if (high !== null && hi > high) bad.push(`went up to ${fx(hi)} ${unit} (high)`);
+      return { name, ok: !bad.length, detail: bad.join("; ") || (fx(lo) === fx(hi) ? `${fx(hi)} ${unit}` : `${fx(lo)}–${fx(hi)} ${unit}`) };
+    });
+    checks.push({ name: "Car data (OBD)", ok: true, detail: "connected all drive" });
+    checks.push({ name: "Fuel", ok: f.range_miles > 30,
+                  detail: f.range_miles > 0 ? `${f.range_miles} mi range` : "at the reserve: about 20 mi left" });
+    const codes = [...S.codes.stored.map((c) => ({ ...c, kind: "stored", new: false })),
+                   ...S.codes.pending.map((c) => ({ ...c, kind: "pending", new: false }))];
+    S.report = { ready: true, distance_miles: f.drive_miles, moving_minutes: Math.round(seen.moving / 60),
+                 average_mpg: f.drive_mpg, fuel_used_gallons: Math.round(fuelSums.dg * 100) / 100,
+                 range_miles: f.range_miles, checks, codes, all_ok: checks.every((c) => c.ok) && !codes.length };
   }
 
   function targetSpeed() {
@@ -270,8 +304,14 @@
         break;
       case "sim.key":
         S.io.acc = !S.io.acc;
-        if (!S.io.acc) { countdown = 3; S.power = { state: "shutting_down", seconds_left: 3 }; }
+        if (!S.io.acc) { countdown = 30; buildReport(); S.power = { state: "shutting_down", seconds_left: 30 }; }
         else S.power = { state: "on", seconds_left: null };
+        break;
+      case "power.keep":       // "Keep showing" (the real Pi keeps itself on for 15 min max)
+        if (S.power.state === "shutting_down") S.power = { state: "holding", seconds_left: null, hold_limit_min: 15 };
+        break;
+      case "power.shutdown_now":
+        if (S.power.state === "shutting_down" || S.power.state === "holding") S.power = { state: "off", seconds_left: 0 };
         break;
       case "sim.climate":  // preview-only: show the set-aside climate controls
         cl.enabled = !cl.enabled; if (!cl.enabled) cl.auto = false;

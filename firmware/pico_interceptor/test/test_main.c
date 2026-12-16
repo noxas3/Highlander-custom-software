@@ -54,6 +54,7 @@ static void test_host_proto(void)
 {
     climate_settings_t s = {0};
     char err[40];
+    CHECK(host_parse_line("HOLD", &s, err, sizeof err) == CMD_HOLD);
     CHECK(host_parse_line("SET FAN 5", &s, err, sizeof err) == CMD_SET && s.fan == 5);
     CHECK(host_parse_line("SET BLEND 100", &s, err, sizeof err) == CMD_SET && s.blend == 100);
     CHECK(host_parse_line("SET MODE feet_defrost", &s, err, sizeof err) == CMD_SET && s.mode == VENT_FEET_DEFROST);
@@ -192,6 +193,21 @@ static void test_power(void)
     power_init(&m, &off, 0);
     step(&m, false, true, PI_HALT_SETTLE_MS);
     CHECK(m.state == PWR_OFF);
+
+    /* HOLD (drive report "Keep showing"): each one restarts the 60 s timer... */
+    power_init(&m, &on, 0);
+    step(&m, false, false, 1000);                     /* key off at 1 s */
+    CHECK(power_hold(&m, 50000));
+    step(&m, false, false, 50000 + PI_SELF_SHUTDOWN_MS - 1);
+    CHECK(m.state == PWR_KEY_OFF);                   /* would have been REQUESTED without the hold */
+    /* ...but never past 15 minutes after key off */
+    CHECK(power_hold(&m, 1000 + MAX_KEY_OFF_HOLD_MS - 1));
+    CHECK(!power_hold(&m, 1000 + MAX_KEY_OFF_HOLD_MS));
+    step(&m, false, false, 1000 + MAX_KEY_OFF_HOLD_MS - 1 + PI_SELF_SHUTDOWN_MS);
+    CHECK(m.state == PWR_REQUESTED);
+    /* HOLD does nothing with the key on */
+    power_init(&m, &on, 0);
+    CHECK(!power_hold(&m, 10));
 
     /* Timer wrap-around after 49 days doesn't break the timing */
     power_init(&m, &on, 0xFFFFF000u);

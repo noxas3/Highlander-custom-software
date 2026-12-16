@@ -38,6 +38,7 @@ typedef enum {
     CMD_SET,          /* a setting was changed (already applied to the settings struct) */
     CMD_HEARTBEAT,
     CMD_SHUTDOWN,
+    CMD_HOLD,         /* key is off but the driver is reading the screen: stay on a bit longer */
     CMD_MODE_SNIFF,
     CMD_MODE_RUN,
     CMD_ERROR         /* bad command; error text is filled in */

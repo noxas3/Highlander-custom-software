@@ -51,6 +51,9 @@ host_cmd_t host_parse_line(const char *line, climate_settings_t *s, char *err, s
     if (strcmp(word, "SHUTDOWN") == 0) {
         return CMD_SHUTDOWN;
     }
+    if (strcmp(word, "HOLD") == 0) {
+        return CMD_HOLD;
+    }
     if (strcmp(word, "MODE") == 0) {
         char *which = strtok(NULL, " \t\r\n");
         if (which && strcmp(which, "SNIFF") == 0) return CMD_MODE_SNIFF;

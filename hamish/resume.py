@@ -83,9 +83,14 @@ class ResumeService:
 
     def final_save(self) -> None:
         """Key-off: save one last time BEFORE the music is paused for shutdown,
-        so 'it was playing' is what gets remembered."""
+        so 'it was playing' is what gets remembered. Calling it again (just
+        before power-off) changes nothing."""
         self.save_now()
         self._final = True
+
+    def unfreeze(self) -> None:
+        """Key came back on after all: start saving changes again."""
+        self._final = False
 
     def save_now(self) -> None:
         if self._final:

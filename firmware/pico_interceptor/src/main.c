@@ -146,6 +146,10 @@ static void handle_pi_line(const char *line)
     case CMD_SET:       printf("OK\n"); break;
     case CMD_HEARTBEAT: last_pi_heartbeat_ms = now_ms(); break;
     case CMD_SHUTDOWN:  printf("OK\n"); break;  /* informational: we wait for the "halted" pin */
+    case CMD_HOLD:      /* drive report kept on screen after key off */
+        if (power_hold(&power, now_ms())) printf("OK\n");
+        else printf("ERR hold refused (key on, already shutting down, or 15 min limit)\n");
+        break;
     case CMD_MODE_SNIFF: run_mode = false; printf("OK sniff mode: relay released, listening only\n"); break;
     case CMD_MODE_RUN:   run_mode = true;  printf("OK run mode: acting as the climate panel\n"); break;
     case CMD_ERROR:     printf("ERR %s\n", err); break;

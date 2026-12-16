@@ -25,6 +25,7 @@ class SimulatedPico:
         self._lines: asyncio.Queue[str] = asyncio.Queue()
         self._task = asyncio.get_running_loop().create_task(self._status_loop())
         self.shutdown_requested = False   # tests check this after "SHUTDOWN"
+        self.holds = 0                    # how many HOLDs the Pi sent ("Keep showing")
         self.last_heartbeat = 0.0
         self.received: list[str] = []      # every line we were sent (handy in tests)
 
@@ -39,6 +40,10 @@ class SimulatedPico:
             return
         if words[0] == "HB":
             self.last_heartbeat = self.world.t
+            return
+        if words[0] == "HOLD":
+            self.holds += 1
+            self._lines.put_nowait("OK")
             return
         if words[0] == "SHUTDOWN":
             self.shutdown_requested = True

@@ -295,6 +295,36 @@ fieldset:disabled { opacity: 0.4; }
 .climate.offline { opacity: 0.35; }
 
 /* ---------------- Overlay dialogs ---------------- */
+/* ---------------- Drive report (key off) ---------------- */
+#report { position: fixed; inset: 0; z-index: 9; background: var(--bg); padding: 3.5vh 2.5vw;
+  display: flex; flex-direction: column; gap: 2.4vh; }
+body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the key back on) */
+.report-head { display: flex; align-items: baseline; justify-content: space-between; }
+.report-head h2 { margin: 0; font-size: 4vh; font-weight: 500; }
+#report-timer { font-size: 2.2vh; }
+.report-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1vw; }
+.report-stats div { background: var(--panel); border-radius: 12px; padding: 1.8vh 1.2vw; }
+.report-stats label { display: block; color: var(--muted); font-size: 1.8vh; }
+.report-stats span { font-size: 4.2vh; font-weight: 300; }
+.report-stats small { color: var(--muted); font-size: 1.9vh; margin-left: 0.3em; }
+.report-body { flex: 1; display: grid; grid-template-columns: 1.4fr 1fr; gap: 1vw; min-height: 0; }
+.report-card { background: var(--panel); border-radius: 12px; padding: 2vh 1.4vw; overflow-y: auto; }
+.report-card h3 { margin: 0 0 1vh; font-size: 2.2vh; font-weight: 500; color: var(--muted); }
+.report-checks, .report-codes { list-style: none; margin: 0; padding: 0; }
+.report-checks li, .report-codes li { display: flex; align-items: center; gap: 1vw; padding: 1.1vh 0;
+  border-bottom: 1px solid var(--line); font-size: 2.1vh; }
+.report-checks li:last-child, .report-codes li:last-child { border-bottom: 0; }
+.report-body .mark { width: 3.2vh; height: 3.2vh; border-radius: 50%; display: grid; place-items: center;
+  font-size: 2vh; font-weight: 700; flex-shrink: 0; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); }
+.report-body li.warn .mark { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }
+.report-body li.missing .mark { background: var(--panel-2); color: var(--muted); }
+.report-checks .what { flex: 1; }
+.report-checks .seen { color: var(--muted); }
+.report-checks li.warn .seen { color: var(--warn); }
+.report-codes .code { font-weight: 600; }
+.report-codes .tag.new { background: var(--warn-bg); color: var(--warn-ink); }
+.report-buttons { display: flex; justify-content: flex-end; gap: 1vw; }
+.report-buttons .pill { padding: 2vh 2.4vw; font-size: 2.3vh; }
 #overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: grid; place-items: center; z-index: 10; }
 .dialog { background: var(--panel); border-radius: 18px; padding: 4vh 3vw; min-width: 40vw; text-align: center; }
 .dialog h2 { margin: 0 0 1vh; font-weight: 500; font-size: 3.4vh; }

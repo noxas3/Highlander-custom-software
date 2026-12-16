@@ -71,10 +71,12 @@ class MusicConfig:
 
 @dataclass
 class PowerConfig:
-    # After the key goes off, wait this long before shutting down. Kept short
-    # (Trae: key off = done driving); it only rides out a brief flicker of
-    # the key or a quick off/on. Set it longer in the settings file if wanted.
-    shutdown_delay: float = 3.0
+    # After the key goes off, the drive report shows for this long, then the
+    # Pi shuts down (Trae, 15 Dec 2026). "Keep showing" stops the countdown.
+    shutdown_delay: float = 30.0
+    # "Keep showing" keeps the screen on at most this long (seconds) so it
+    # can't flatten the battery. The Pico has the same 15 min limit.
+    max_hold: float = 900.0
     # The command that turns the Pi off. Needs a sudoers rule on the Pi.
     poweroff_command: list[str] = field(
         default_factory=lambda: ["sudo", "systemctl", "poweroff"]

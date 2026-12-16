@@ -10,6 +10,7 @@ static void go(power_machine_t *m, power_state_t s, uint32_t now_ms)
 {
     m->state = s;
     m->since_ms = now_ms;
+    if (s == PWR_KEY_OFF) m->key_off_ms = now_ms;
 }
 
 void power_init(power_machine_t *m, const power_inputs_t *in, uint32_t now_ms)
@@ -69,6 +70,16 @@ power_outputs_t power_step(power_machine_t *m, const power_inputs_t *in, uint32_
         .latch_hold = (m->state != PWR_OFF),
     };
     return out;
+}
+
+bool power_hold(power_machine_t *m, uint32_t now_ms)
+{
+    /* Only while waiting for the Pi after key off, and only up to the limit */
+    if (m->state != PWR_KEY_OFF || now_ms - m->key_off_ms >= MAX_KEY_OFF_HOLD_MS) {
+        return false;
+    }
+    m->since_ms = now_ms;   /* restart the 60 s "Pi forgot to shut down" timer */
+    return true;
 }
 
 const char *power_state_name(power_state_t s)

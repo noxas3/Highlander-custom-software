@@ -30,7 +30,8 @@ reserve_miles = 20      # range shows 0 with about this many miles of fuel left
 default_mpg = 22        # starting guess until Hamish learns its own average
 
 [power]
-shutdown_delay = 3.0      # seconds after key-off before the Pi shuts down
+shutdown_delay = 30.0     # seconds the drive report shows after key-off before shutdown
+max_hold = 900.0          # "Keep showing" keeps the screen on at most this long (15 min)
 
 [carplay]
 enabled = true

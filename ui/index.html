@@ -288,6 +288,30 @@
     </footer>
   </div>
 
+  <!-- Drive report: shown when the key goes off, for 30 s or until "Shut down now".
+       "Keep showing" keeps it up (the Pi stays on for at most 15 minutes). -->
+  <div id="report" class="hidden">
+    <div class="report-head">
+      <h2 id="report-title">Drive report</h2>
+      <span id="report-timer" class="muted"></span>
+    </div>
+    <div class="report-stats" id="report-stats"></div>
+    <div class="report-body">
+      <div class="report-card">
+        <h3>Health check</h3>
+        <ul class="report-checks" id="report-checks"></ul>
+      </div>
+      <div class="report-card">
+        <h3>Fault codes</h3>
+        <ul class="report-codes" id="report-codes"></ul>
+      </div>
+    </div>
+    <div class="report-buttons">
+      <button class="pill" id="report-keep" data-cmd="power.keep">Keep showing</button>
+      <button class="pill primary" data-cmd="power.shutdown_now">Shut down now</button>
+    </div>
+  </div>
+
   <!-- Full-screen messages (key off, confirm dialogs) -->
   <div id="overlay" class="hidden">
     <div class="dialog">
