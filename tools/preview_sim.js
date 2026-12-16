@@ -59,7 +59,7 @@
     "Road noise": [3, 3, 1, 0, -1, 0, 1, 2, 3, 2], "Vocal": [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1],
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
-  const LAYOUT_DEFAULTS = { status_panel: "right", panel_width: "normal", bar_size: "normal",
+  const LAYOUT_DEFAULTS = { status_panel: "right", panel_width: "normal", bar_size: "normal", text_size: "auto",
                             app_order: ["carplay", "music", "camera", "car", "fuel", "system"],
                             panel_items: HAMISH_CATALOG.panel };
   // Which items the pretend car reports (like the Pi asking PID 0x00, 0x20...):

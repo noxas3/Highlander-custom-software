@@ -249,3 +249,17 @@ def test_brightness_follows_headlights_and_dash_dimmer():
     assert target_brightness(s, lights=True, dash_dim=0) == (12, "dash")         # 20 % floor, never black
     assert target_brightness(s, lights=True, dash_dim=None) == (60, "night")     # no dimmer signal
     assert target_brightness({**s, "brightness_follow_dash": False}, True, 0) == (60, "night")
+
+
+async def test_dsi_backlight_file_is_used_when_present(tmp_path):
+    # Pi 7 inch touchscreen: brightness is a file, 0..max_brightness
+    from hamish.display.brightness import DdcBrightness, SysfsBrightness, pick_backend
+    assert isinstance(pick_backend("auto", str(tmp_path / "none")), DdcBrightness)   # HDMI screen
+    screen = tmp_path / "10-0045"
+    screen.mkdir()
+    (screen / "max_brightness").write_text("255\n")
+    (screen / "brightness").write_text("255\n")
+    backend = pick_backend("auto", str(tmp_path))
+    assert isinstance(backend, SysfsBrightness)
+    await backend.set(40)
+    assert (screen / "brightness").read_text() == "102"

@@ -599,6 +599,7 @@ const CHOICES = {
   status_panel: [["hide", "Hide"], ["left", "Left"], ["right", "Right"]],
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
+  text_size: [["auto", "Auto"], ["normal", "Normal"], ["large", "Large"]],
 };
 // Startup screen styles, in the drop-down
 const STARTUP_STYLES = [["animated", "Light beam + name"], ["simple", "Name fades in"], ["glow", "Glowing name"],
@@ -627,6 +628,9 @@ function renderSettings(s) {
   document.body.classList.toggle("panel-wide", s.panel_width === "wide");
   document.body.classList.toggle("bar-compact", s.bar_size === "compact");
   document.body.classList.toggle("bar-large", s.bar_size === "large");
+  // Text size: "auto" makes the small print bigger on small screens (7 inch, 480 px tall)
+  const big = s.text_size === "large" || (s.text_size !== "normal" && window.innerHeight < 600);
+  document.documentElement.style.setProperty("--ts", big ? 1.3 : 1);
   (s.app_order || []).forEach((app, i) => {
     const b = document.querySelector(`.apps [data-view="${app}"]`);
     if (b) b.style.order = i;
@@ -637,7 +641,7 @@ function renderSettings(s) {
   $("set-fields").disabled = !!s.locked;
   $("set-message").textContent = s.message || "";
 
-  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.night_theme, themeSlot, !!(state.io && state.io.lights), s.panel_width, s.bar_size,
+  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.night_theme, themeSlot, !!(state.io && state.io.lights), s.panel_width, s.bar_size, s.text_size,
                               s.app_order, s.startup_style, s.startup_seconds, s.startup_text, s.startup_subtext,
                               state.startup, s.status_panel, s.custom_themes,
                               s.volume_mode, s.startup_volume, s.panel_items, state.obd && state.obd.unsupported]);

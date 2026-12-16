@@ -127,6 +127,14 @@ class SettingsConfig:
 
 
 @dataclass
+class DisplayConfig:
+    # How to set the screen brightness: "auto" (a DSI screen's backlight file
+    # if there is one, e.g. the Pi 7 inch touchscreen, else ddcutil over HDMI
+    # for the Waveshare 10.1 inch), "sysfs" or "ddc"
+    backlight: str = "auto"
+
+
+@dataclass
 class FuelConfig:
     # 2019 Highlander tank size (Toyota spec, all trims), in US gallons
     tank_gallons: float = 19.2
@@ -166,6 +174,7 @@ class Config:
     camera: CameraConfig = field(default_factory=CameraConfig)
     music: MusicConfig = field(default_factory=MusicConfig)
     fuel: FuelConfig = field(default_factory=FuelConfig)
+    display: DisplayConfig = field(default_factory=DisplayConfig)
     datalog: DataLogConfig = field(default_factory=DataLogConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)

@@ -21,6 +21,11 @@ width = 720
 height = 480
 linger_seconds = 3.0
 
+[display]
+# Screen brightness: "auto" = the Pi 7 inch touchscreen's backlight if it's
+# plugged in, otherwise ddcutil over HDMI (Waveshare 10.1 inch)
+backlight = "auto"
+
 [music]
 folders = ["/home/pi/Music", "/media"]
 # AUX: PipeWire name of the USB sound card's line-in ("" = default input).

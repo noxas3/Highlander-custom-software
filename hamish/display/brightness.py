@@ -10,10 +10,15 @@ How bright the screen is:
     Dimmer all the way down still leaves 20 % of the Night level, so the
     screen never goes black.
 
-The Waveshare 10.1DP-CAPLCD screen takes its brightness over the HDMI cable
-(DDC/CI): `ddcutil setvcp 10 <0-100>` (from Waveshare's wiki). ddcutil is
-slow (about half a second a call), so changes are sent at most twice a
-second and small wobbles are ignored.
+Two kinds of screen are handled:
+  * The Waveshare 10.1DP-CAPLCD (the car's screen) takes its brightness over
+    the HDMI cable (DDC/CI): `ddcutil setvcp 10 <0-100>` (from Waveshare's
+    wiki). ddcutil is slow (about half a second a call), so changes are sent
+    at most twice a second and small wobbles are ignored.
+  * The official Raspberry Pi 7 inch touchscreen (Trae's test screen) is on
+    the DSI ribbon, and Linux shows its backlight as a file:
+    /sys/class/backlight/<name>/brightness (0 up to max_brightness).
+`pick_backend()` uses the file if the Pi has one, otherwise ddcutil.
 
 In the simulator there is no screen to dim, so the page darkens itself
 instead (see ui/app.js) and nothing is run.
@@ -23,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 
 from ..state import StateStore
 
@@ -56,6 +62,32 @@ class DdcBrightness:
             await asyncio.wait_for(proc.wait(), 5)
         except asyncio.TimeoutError:
             proc.kill()
+
+
+class SysfsBrightness:
+    """Sets a DSI screen's backlight (e.g. the Pi 7 inch touchscreen) by
+    writing to its /sys/class/backlight file. deploy/install.sh adds a udev
+    rule so the "pi" user is allowed to write it."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.max = int((folder / "max_brightness").read_text().strip() or 255)
+
+    async def set(self, percent: int) -> None:
+        value = max(1, round(self.max * percent / 100))   # 0 would switch it fully off
+        await asyncio.to_thread((self.folder / "brightness").write_text, str(value))
+
+
+def pick_backend(choice: str = "auto", root: str = "/sys/class/backlight"):
+    """"auto": a backlight file if there is one (DSI screen), else ddcutil (HDMI)."""
+    folders = sorted(Path(root).glob("*")) if Path(root).is_dir() else []
+    if choice == "sysfs" or (choice == "auto" and folders):
+        if folders:
+            log.info("Screen brightness: %s", folders[0])
+            return SysfsBrightness(folders[0])
+        log.warning("No backlight found in %s; using ddcutil", root)
+    log.info("Screen brightness: ddcutil (HDMI DDC/CI)")
+    return DdcBrightness()
 
 
 class SimBrightness:

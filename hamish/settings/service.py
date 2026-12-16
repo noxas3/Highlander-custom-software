@@ -49,6 +49,7 @@ VOLUME_MODES = ("fixed", "last")
 MAX_RESUME_VOLUME = 75
 MAX_STARTUP_TEXT = 20
 
+TEXT_SIZES = ("auto", "normal", "large")
 DRIVING_OK = {"brightness_day", "brightness_night", "brightness_follow_dash"}
 CAMERA_GUIDES = {"show": True, "follow": True, "flip": False, "up": 0, "width": 100, "shift": 0}
 # Allowed range for each guide-line nudge (in % of the screen; width in % of normal)
@@ -67,6 +68,8 @@ DEFAULTS = {
     "status_panel": "right",
     "panel_width": "normal",
     "bar_size": "normal",
+    # Small print size: auto = bigger on small screens (the 7 inch test screen)
+    "text_size": "auto",
     "app_order": list(APPS),
     # Startup screen (Settings > Theme). The words can be changed in settings.json.
     "startup_style": "animated",
@@ -211,7 +214,8 @@ class SettingsService:
             if value not in STARTUP_SECONDS:
                 raise ValueError(f"startup length must be one of {STARTUP_SECONDS} seconds")
             return value
-        choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
+        choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES,
+                   "text_size": TEXT_SIZES}
         if key in choices:
             if value not in choices[key]:
                 raise ValueError(f"{key} must be one of {choices[key]}")
@@ -261,7 +265,7 @@ class SettingsService:
 
     def reset_layout(self) -> bool:
         """Put the screen layout back to how it came."""
-        for key in ("status_panel", "panel_width", "bar_size", "app_order", "panel_items"):
+        for key in ("status_panel", "panel_width", "bar_size", "app_order", "panel_items", "text_size"):
             if not self.change(key, DEFAULTS[key]):
                 return False
         return True

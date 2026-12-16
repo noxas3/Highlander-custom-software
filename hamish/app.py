@@ -31,7 +31,7 @@ from .music import usb
 from .music.player import MpvPlayer, MusicService, SimPlayer, WpctlVolume
 from .music.sources import AuxSource, BluetoothSource, RadioSource, SimAux, SimBluetooth, SimRadio
 from .camera.steering import SteeringReader
-from .display.brightness import BrightnessService, DdcBrightness, SimBrightness
+from .display.brightness import BrightnessService, SimBrightness, pick_backend
 from .obd.service import ObdService
 from .power.service import PowerService
 from .report import DriveReport
@@ -101,7 +101,7 @@ class HeadUnit:
         self.settings = SettingsService(self.store, c.settings.path,
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
         # Screen brightness: Day / Night / dash dimmer (needs settings + io)
-        self.brightness = BrightnessService(self.store, SimBrightness() if c.simulate else DdcBrightness())
+        self.brightness = BrightnessService(self.store, SimBrightness() if c.simulate else pick_backend(c.display.backlight))
         # The startup picture is kept next to settings.json
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)

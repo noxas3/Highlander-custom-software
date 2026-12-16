@@ -75,6 +75,9 @@ sed -i 's/^#\?Class = .*/Class = 0x200414/' /etc/bluetooth/main.conf
 # Screen brightness over the HDMI cable (DDC/CI): ddcutil needs i2c-dev
 echo i2c-dev > /etc/modules-load.d/hamish-ddc.conf
 usermod -aG i2c pi
+# Pi 7 inch touchscreen (test screen): let the "pi" user set its backlight
+echo 'SUBSYSTEM=="backlight", RUN+="/bin/chmod 666 /sys/class/backlight/%k/brightness"' \
+  > /etc/udev/rules.d/90-hamish-backlight.rules
 # RTL-SDR radio stick: stop the TV driver grabbing it
 echo "blacklist dvb_usb_rtl28xxu" > /etc/modprobe.d/hamish-rtl-sdr.conf
 
