@@ -27,8 +27,8 @@ from . import equalizer
 log = logging.getLogger(__name__)
 
 THEMES = ("midnight", "graphite", "daylight", "highlander-red", "ocean")
-PANEL_SIDES = ("left", "right")
-STATUS_PANEL = ("show", "hide")       # "hide" gives the main area the full width
+# Status panel: where it sits, or "hide" to give the main area the full width
+STATUS_PANEL = ("hide", "left", "right")
 # Custom themes: the driver mixes their own colours in Settings > Theme.
 # Each one is {"id": "custom-1", "name": "Custom 1", "colors": {slot: "#rrggbb"}}.
 THEME_SLOTS = ("bg", "panel", "accent", "text")   # background, cards/bars, "on" colour, writing
@@ -51,8 +51,7 @@ DEFAULTS = {
     "volume_mode": "fixed",
     "startup_volume": 40,
     "theme": "midnight",
-    "panel_side": "right",
-    "status_panel": "show",
+    "status_panel": "right",
     "panel_width": "normal",
     "bar_size": "normal",
     "app_order": list(APPS),
@@ -87,13 +86,18 @@ class SettingsService:
         except (OSError, ValueError) as exc:
             log.warning("Settings file unreadable (%s); using defaults", exc)
             return values
-        # Custom themes first, so that "theme": "custom-2" can be checked against them
-        keys = sorted(saved, key=lambda k: k != "custom_themes")
+        # Older settings had "status_panel": show/hide plus "panel_side": left/right.
+        # Fold them into the one "status_panel": hide/left/right setting.
+        side = saved.pop("panel_side", None)
+        if saved.get("status_panel") == "show":
+            saved["status_panel"] = side if side in ("left", "right") else "right"
         # A software update can add a new app button (e.g. Fuel). Add any new
         # ones to the end of a saved order instead of throwing the order away.
         order = saved.get("app_order")
         if isinstance(order, list) and set(order) <= set(APPS):
             saved["app_order"] = order + [a for a in APPS if a not in order]
+        # Custom themes first, so that "theme": "custom-2" can be checked against them
+        keys = sorted(saved, key=lambda k: k != "custom_themes")
         for key in keys:
             value = saved[key]
             try:
@@ -142,7 +146,7 @@ class SettingsService:
             if not isinstance(value, list) or len(value) > MAX_CUSTOM_THEMES:
                 raise ValueError(f"up to {MAX_CUSTOM_THEMES} custom themes")
             return [check_custom_theme(t) for t in value]
-        choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
+        choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
         if key in choices:
             if value not in choices[key]:
                 raise ValueError(f"{key} must be one of {choices[key]}")
@@ -190,7 +194,7 @@ class SettingsService:
 
     def reset_layout(self) -> bool:
         """Put the screen layout back to how it came."""
-        for key in ("panel_side", "status_panel", "panel_width", "bar_size", "app_order"):
+        for key in ("status_panel", "panel_width", "bar_size", "app_order"):
             if not self.change(key, DEFAULTS[key]):
                 return False
         return True

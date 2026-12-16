@@ -93,6 +93,7 @@ function render() {
   $("speed").textContent = car.online ? Math.round(car.speed_mph || 0) : "--";
   $("gear").innerHTML = state.io && state.io.reverse ? "P <b>R</b> N D" : "";
   $("rpm-fill").style.width = `${Math.min(100, ((car.rpm || 0) / 6500) * 100)}%`;
+  $("rpm-label").textContent = car.online ? `${Math.round(car.rpm || 0).toLocaleString()} rpm` : "rpm";
   $("st-coolant").textContent = car.online ? `${num(car.coolant_f)}°F` : "--";
   $("st-battery").textContent = car.online ? `${num(car.battery_v, 1)} V` : "--";
   $("st-outside").textContent = car.online ? `${num(car.ambient_f)}°F` : "--";
@@ -236,16 +237,18 @@ function renderFuel(f, online) {
   $("fuel-trip").textContent = f.trip_mpg != null ? `${f.trip_mpg} mpg · ${f.trip_miles} mi` : `-- mpg · ${f.trip_miles ?? 0} mi`;
   $("fuel-avg").textContent = show(f.average_mpg, " mpg");
 
-  // Bar chart: one bar per minute, scaled to the best minute (at least 30 mpg tall)
+  // Bar chart: each bar = average MPG over 10 minutes, the last one still filling
   const chart = f.chart || [];
-  const key = JSON.stringify(chart);
-  if ($("fuel-chart").dataset.key !== key) {        // only redraw when a minute finishes
+  const key = JSON.stringify([chart, f.chart_now]);
+  if ($("fuel-chart").dataset.key !== key) {
     $("fuel-chart").dataset.key = key;
-    const top = Math.max(30, ...chart.filter((v) => v !== null));
-    const bars = chart.map((v) => v === null
-      ? `<div class="gap"></div>`                                  // a minute spent parked
-      : `<div style="height:${(v / top) * 100}%"><span>${Math.round(v)}</span></div>`);
-    while (bars.length < 20) bars.unshift(`<div class="gap"></div>`);   // fill from the right
+    const all = [...chart, f.chart_now ?? null];
+    const top = Math.max(30, ...all.filter((v) => v !== null));
+    const bar = (v, now) => v === null
+      ? `<div class="gap"></div>`                                  // parked the whole 10 minutes
+      : `<div class="${now ? "now" : ""}" style="height:${(v / top) * 100}%"><span>${Math.round(v)}</span></div>`;
+    const bars = [...chart.map((v) => bar(v, false)), bar(f.chart_now ?? null, true)];
+    while (bars.length < 13) bars.unshift(`<div class="gap"></div>`);   // fill from the right
     $("fuel-chart").innerHTML = bars.join("");
   }
 }
@@ -324,8 +327,7 @@ const THEMES = [
 const CHOICES = {
   volume_mode: [["fixed", "Startup volume"], ["last", "Last used"]],
   startup_style: [["animated", "Animated"], ["simple", "Simple"], ["off", "Off"]],
-  status_panel: [["show", "Show"], ["hide", "Hide"]],
-  panel_side: [["left", "Left"], ["right", "Right"]],
+  status_panel: [["hide", "Hide"], ["left", "Left"], ["right", "Right"]],
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
 };
@@ -339,7 +341,7 @@ function renderSettings(s) {
   if (editor && s.locked) closeEditor();   // started driving mid-edit: drop the unsaved colours
   if (!editor) applyTheme(s.theme, s.custom_themes);
   document.body.classList.toggle("panel-hidden", s.status_panel === "hide");
-  document.body.classList.toggle("panel-left", s.panel_side === "left");
+  document.body.classList.toggle("panel-left", s.status_panel === "left");
   document.body.classList.toggle("panel-narrow", s.panel_width === "narrow");
   document.body.classList.toggle("panel-wide", s.panel_width === "wide");
   document.body.classList.toggle("bar-compact", s.bar_size === "compact");
@@ -354,7 +356,7 @@ function renderSettings(s) {
   $("set-fields").disabled = !!s.locked;
   $("set-message").textContent = s.message || "";
 
-  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_side, s.panel_width, s.bar_size,
+  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_width, s.bar_size,
                               s.app_order, s.startup_style, s.status_panel, s.custom_themes,
                               s.volume_mode, s.startup_volume]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
@@ -389,9 +391,11 @@ function renderSettings(s) {
   $("startup-volume-row").classList.toggle("dim", s.volume_mode === "last");
 
   const order = s.app_order || [];
-  $("app-order").innerHTML = order.map((app, i) => `<li><span>${APP_NAMES[app]}</span>
-      <button data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
-      <button data-move="${i}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></li>`).join("");
+  // Left to right, the same way the buttons sit in the bottom bar
+  $("app-order").innerHTML = order.map((app, i) => `<li>
+      <button data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move left">◀</button>
+      <span>${APP_NAMES[app]}</span>
+      <button data-move="${i}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move right">▶</button></li>`).join("");
 }
 
 // ------------------------------------------------------------- custom themes

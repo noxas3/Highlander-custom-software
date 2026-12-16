@@ -32,9 +32,9 @@ def test_defaults_when_no_file(settings):
 def test_changes_are_saved_and_reloaded(settings):
     service, store, eq, path = settings
     assert service.change("theme", "ocean")
-    assert service.change("panel_side", "left")
+    assert service.change("status_panel", "left")
     again = SettingsService(StateStore(), path, SimEqualizer())
-    assert again.values["theme"] == "ocean" and again.values["panel_side"] == "left"
+    assert again.values["theme"] == "ocean" and again.values["status_panel"] == "left"
 
 
 def test_locked_while_driving(settings):
@@ -57,7 +57,7 @@ def test_car_offline_counts_as_parked(settings):
 
 
 @pytest.mark.parametrize("key,value", [
-    ("theme", "neon"), ("panel_side", "middle"), ("app_order", ["music", "car"]),
+    ("theme", "neon"), ("status_panel", "middle"), ("app_order", ["music", "car"]),
     ("app_order", ["music", "music", "car", "camera", "system"]), ("eq_gains", [0] * 3), ("nonsense", 1),
 ])
 def test_bad_values_are_refused(settings, key, value):
@@ -78,10 +78,10 @@ def test_eq_preset_sets_bands_and_slider_makes_custom(settings):
 
 def test_damaged_settings_file_falls_back_to_defaults(tmp_path):
     path = tmp_path / "settings.json"
-    path.write_text(json.dumps({"theme": "ocean", "panel_side": "upside-down"}))
+    path.write_text(json.dumps({"theme": "ocean", "status_panel": "upside-down"}))
     service = SettingsService(StateStore(), path, SimEqualizer())
     assert service.values["theme"] == "ocean"          # good value kept
-    assert service.values["panel_side"] == "right"     # bad value ignored
+    assert service.values["status_panel"] == "right"   # bad value ignored
     path.write_text("{ not json")
     assert SettingsService(StateStore(), path, SimEqualizer()).values == DEFAULTS
 
@@ -117,7 +117,7 @@ def test_status_panel_can_be_hidden_and_reset(settings):
     assert store.value("settings", "status_panel") == "hide"
     assert service.change("status_panel", "sideways") is False
     assert service.reset_layout()
-    assert store.value("settings", "status_panel") == "show"
+    assert store.value("settings", "status_panel") == "right"
 
 
 COLORS = {"bg": "#101010", "panel": "#202020", "accent": "#FF8800", "text": "#ffffff"}
@@ -179,3 +179,12 @@ def test_new_app_buttons_are_added_to_an_old_saved_order(tmp_path):
     path.write_text('{"app_order": ["music", "carplay", "camera", "car", "system"]}')
     service = SettingsService(StateStore(), path, SimEqualizer())
     assert service.values["app_order"] == ["music", "carplay", "camera", "car", "system", "fuel"]
+
+
+def test_old_status_panel_settings_are_folded_into_one(tmp_path):
+    # Before: "status_panel": show/hide and a separate "panel_side"
+    path = tmp_path / "settings.json"
+    path.write_text('{"status_panel": "show", "panel_side": "left"}')
+    assert SettingsService(StateStore(), path, SimEqualizer()).values["status_panel"] == "left"
+    path.write_text('{"status_panel": "hide", "panel_side": "left"}')
+    assert SettingsService(StateStore(), path, SimEqualizer()).values["status_panel"] == "hide"

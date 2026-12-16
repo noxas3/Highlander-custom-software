@@ -24,7 +24,8 @@ What the page shows
   * Range: fuel left x average MPG, MINUS a hidden 20-mile reserve.
     So when the screen says 0 mi there are still about 20 miles of fuel to
     find a gas station (Trae's rule). It never shows below 0.
-  * The last 20 minutes as a small bar chart (MPG per minute).
+  * A bar chart: each bar is the average MPG over 10 minutes of driving,
+    covering the last 2 hours. The bar still being filled shows paler.
 
 The fuel level sender in the tank sloshes about on corners and hills, so the
 level is smoothed over about a minute. A jump of 8% or more while parked is
@@ -50,7 +51,8 @@ GRAMS_PER_GALLON = 2748.0  # weight of one US gallon of gasoline
 TICK = 1.0                 # seconds between updates
 LEVEL_SMOOTHING = 60.0     # seconds: how slowly the shown fuel level follows the sender
 FILL_UP_JUMP = 8.0         # % rise while parked that counts as a fill-up
-CHART_MINUTES = 20
+BAR_SECONDS = 600         # each chart bar = 10 minutes
+CHART_BARS = 12           # 12 bars = the last 2 hours
 SAVE_EVERY = 60.0          # seconds between saves of trip/average numbers
 
 
@@ -86,8 +88,8 @@ class FuelService:
         self.drive_miles = 0.0     # "this drive" always starts at zero
         self.drive_gallons = 0.0
         self.level: float | None = None    # smoothed fuel level, %
-        self.minutes: list[float | None] = []   # MPG for each finished minute (chart)
-        self._minute = [0.0, 0.0, 0.0]          # miles, gallons, seconds in the current minute
+        self.bars: list[float | None] = []      # average MPG of each finished 10 minutes (chart)
+        self._bar = [0.0, 0.0, 0.0]             # miles, gallons, seconds in the bar being filled
         self._since_save = 0.0
         self._publish(instant=None)
 
@@ -161,13 +163,13 @@ class FuelService:
             self.level += (raw - self.level) * min(1.0, dt / LEVEL_SMOOTHING)
 
     def _add_to_chart(self, miles: float, gallons: float, dt: float) -> None:
-        m = self._minute
-        m[0] += miles
-        m[1] += gallons
-        m[2] += dt
-        if m[2] >= 60:
-            self.minutes = (self.minutes + [mpg(m[0], m[1])])[-CHART_MINUTES:]
-            self._minute = [0.0, 0.0, 0.0]
+        b = self._bar
+        b[0] += miles
+        b[1] += gallons
+        b[2] += dt
+        if b[2] >= BAR_SECONDS:
+            self.bars = (self.bars + [mpg(b[0], b[1])])[-CHART_BARS:]
+            self._bar = [0.0, 0.0, 0.0]
 
     def _publish(self, instant: float | None) -> None:
         c = self.config
@@ -186,7 +188,8 @@ class FuelService:
             gallons_left=None if level is None else round(level / 100 * c.tank_gallons, 1),
             range_miles=None if level is None else shown_range(level, c.tank_gallons, avg, c.reserve_miles),
             reserve_miles=c.reserve_miles,
-            chart=list(self.minutes),
+            chart=list(self.bars),
+            chart_now=mpg(self._bar[0], self._bar[1]),   # the 10 minutes being filled right now
         )
 
     # ------------------------------------------------------------- controls

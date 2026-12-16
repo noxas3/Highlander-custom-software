@@ -43,7 +43,8 @@ def test_drive_trip_and_instant_numbers(fuel):
     assert f["drive_mpg"] == pytest.approx(22.0, abs=0.3)
     assert f["drive_miles"] == pytest.approx(6.7, abs=0.1)
     assert f["trip_mpg"] == f["drive_mpg"]
-    assert len(f["chart"]) == 10                  # one bar per minute
+    assert len(f["chart"]) == 1                   # one bar per 10 minutes
+    assert f["chart"][0] == pytest.approx(22.0, abs=0.3)
     drive(service, store, 0, 2.5, 5)              # stopped at a light
     assert store.value("fuel", "instant_mpg") == 0.0
     service.reset_trip()

@@ -35,7 +35,7 @@
     // history so the preview has something to show while parked.
     fuel: { instant_mpg: 0, drive_mpg: null, drive_miles: 0, trip_mpg: 21.8, trip_miles: 142.3,
             average_mpg: 21.6, level_pct: 64, gallons_left: 12.3, range_miles: 245, reserve_miles: 20,
-            chart: [19.4, 22.8, 24.1, 18.2, null, null, 21.7, 23.5, 25.2, 20.9, 17.6, 22.3] },
+            chart: [19.4, 22.8, 24.1, 18.2, null, null, 21.7, 23.5, 25.2, 20.9, 17.6, 22.3], chart_now: null },
     camera: { active: false, reason: "" },
     carplay: { available: false },
     music: { library: LIB, index: 0, playing: false, position: 0, volume: 40,
@@ -51,7 +51,7 @@
     "Road noise": [3, 3, 1, 0, -1, 0, 1, 2, 3, 2], "Vocal": [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1],
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
-  const LAYOUT_DEFAULTS = { panel_side: "right", status_panel: "show", panel_width: "normal", bar_size: "normal",
+  const LAYOUT_DEFAULTS = { status_panel: "right", panel_width: "normal", bar_size: "normal",
                             app_order: ["carplay", "music", "camera", "car", "fuel", "system"] };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
@@ -152,7 +152,9 @@
     z.dm += miles; z.dg += gal; z.tm += miles; z.tg += gal;
     const keep = Math.exp(-miles / 100); z.am = z.am * keep + miles; z.ag = z.ag * keep + gal;
     z.min[0] += miles; z.min[1] += gal; z.min[2] += dt;
-    if (z.min[2] >= 60) { f.chart = [...f.chart, mpg(z.min[0], z.min[1])].slice(-20); z.min = [0, 0, 0]; }
+    // chart: one bar per 10 minutes of driving, last 12 bars (2 hours)
+    if (z.min[2] >= 600) { f.chart = [...f.chart, mpg(z.min[0], z.min[1])].slice(-12); z.min = [0, 0, 0]; }
+    f.chart_now = mpg(z.min[0], z.min[1]);
     const avg = z.am / z.ag;
     Object.assign(f, {
       instant_mpg: c.speed_mph >= 1 ? Math.round(Math.min(99, c.speed_mph / gph) * 10) / 10 : 0,

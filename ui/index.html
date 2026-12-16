@@ -133,7 +133,7 @@
           </div>
         </div>
         <div class="fuel-chart">
-          <label>MPG, last 20 minutes</label>
+          <label>Average MPG every 10 minutes, last 2 hours</label>
           <div class="bars" id="fuel-chart"></div>
         </div>
       </section>
@@ -190,7 +190,6 @@
 
           <div class="tab-panel hidden" data-panel="layout">
             <div class="set-row"><label>Status panel</label><div class="choice" data-key="status_panel"></div></div>
-            <div class="set-row"><label>Status panel side</label><div class="choice" data-key="panel_side"></div></div>
             <div class="set-row"><label>Status panel width</label><div class="choice" data-key="panel_width"></div></div>
             <div class="set-row"><label>Bottom bar size</label><div class="choice" data-key="bar_size"></div></div>
             <div class="set-row top"><label>App button order</label><ol class="order" id="app-order"></ol></div>
@@ -242,7 +241,8 @@
       <div class="clock" id="clock">--:--</div>
       <div class="speed"><span id="speed">--</span><small>mph</small></div>
       <div class="gear" id="gear"></div>
-      <div class="rpm-bar"><div id="rpm-fill"></div></div>
+      <div class="rpm-bar" title="Engine speed"><div id="rpm-fill"></div></div>
+      <div class="rpm-label" id="rpm-label">rpm</div>
       <div class="stats">
         <div><label>Coolant</label><span id="st-coolant">--</span></div>
         <div><label>Battery</label><span id="st-battery">--</span></div>

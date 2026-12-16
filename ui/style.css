@@ -140,6 +140,7 @@ body.panel-hidden #status { display: none; }
 .fuel-chart .bars { flex: 1; display: flex; align-items: flex-end; gap: 0.5vw; border-bottom: 1px solid var(--line); min-height: 8vh; }
 .fuel-chart .bars div { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
 .fuel-chart .bars div.gap { background: transparent; }
+.fuel-chart .bars div.now { opacity: 0.45; }   /* the 10 minutes still being filled */
 .fuel-chart .bars span { position: absolute; top: -2.4vh; left: 0; right: 0; text-align: center; font-size: 1.5vh; color: var(--muted); }
 #view-car { flex-direction: column; padding: 3vh 2.5vw; gap: 3vh; }
 .car-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vw; }
@@ -216,10 +217,10 @@ fieldset:disabled { opacity: 0.4; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 2vw; padding: 1.4vh 0; border-bottom: 1px solid var(--line); font-size: 2vh; }
 .set-row.top { align-items: flex-start; }
 .set-row label { color: var(--muted); }
-.order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6vh; }
-.order li { display: flex; align-items: center; gap: 0.6vw; }
-.order li span { min-width: 9vw; }
-.order button { width: 5vh; height: 4.5vh; font-size: 2vh; }
+.order { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6vw; justify-content: flex-end; }
+.order li { display: flex; align-items: center; gap: 0.4vw; background: var(--panel-2); border-radius: 10px; padding: 0.5vh 0.4vw; }
+.order li span { padding: 0 0.4vw; font-size: 1.9vh; }
+.order button { width: 4.5vh; height: 4.5vh; font-size: 1.8vh; background: var(--panel); }
 #view-system .pill + .pill { margin-left: 0; }
 #view-system > fieldset > .tab-panel > .pill { margin-top: 2vh; }
 
@@ -256,6 +257,7 @@ fieldset:disabled { opacity: 0.4; }
 .gear { font-size: 2.6vh; letter-spacing: 0.6em; color: var(--muted); min-height: 1.2em; }
 .gear b { color: var(--text); }
 .rpm-bar { height: 4px; background: var(--panel-2); border-radius: 2px; }
+.rpm-label { font-size: 1.5vh; color: var(--muted); margin-top: -0.6vh; }   /* says what the bar above is */
 #rpm-fill { height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width 0.25s; }
 .stats { margin-bottom: auto; }
 .stats > div { display: flex; justify-content: space-between; padding: 1vh 0; border-bottom: 1px solid var(--line); font-size: 2.2vh; }
