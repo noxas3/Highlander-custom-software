@@ -24,6 +24,25 @@
   --panel-w: 24vw;        /* status panel width (Settings > Layout) */
 }
 
+/* ---- Fade between themes (e.g. day -> night when the headlights come on) ----
+   Registering the colour variables as real colours lets the browser blend
+   them smoothly instead of jumping. Only the colour variables fade; the
+   layout doesn't move. Switched off while the custom theme editor is open,
+   so the sliders still answer instantly. */
+@property --bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --panel { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --panel-2 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --text { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --on-bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --warn-bg { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --warn-ink { syntax: '<color>'; inherits: true; initial-value: transparent; }
+body { transition: --bg 1.5s ease, --panel 1.5s ease, --panel-2 1.5s ease, --text 1.5s ease, --muted 1.5s ease, --accent 1.5s ease, --line 1.5s ease, --on-bg 1.5s ease, --warn-bg 1.5s ease, --warn-ink 1.5s ease; }
+body.no-fade { transition: none; }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
+
 /* ---------------- colour themes (Settings > Theme) ----------------
    Each theme only swaps the colour variables above. Set on <body data-skin="..."> */
 body[data-skin="graphite"] { --bg:#141517; --panel:#202226; --panel-2:#2c2f35; --accent:#8ab4f8; --line:#30333a; --on-bg:#1f2a3d; }

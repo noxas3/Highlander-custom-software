@@ -662,11 +662,13 @@ function openEditor(id) {
   editor = { id: custom ? id : null, colors: { ...start }, slot: "accent" };
   $("theme-list").classList.add("hidden");
   $("theme-editor").classList.remove("hidden");
+  document.body.classList.add("no-fade");    // sliders change colours instantly
   drawEditor();
 }
 
 function closeEditor() {
   editor = null;
+  document.body.classList.remove("no-fade");
   $("theme-editor").classList.add("hidden");
   $("theme-list").classList.remove("hidden");
   renderSettings(state.settings || {});   // put the saved theme back on screen
