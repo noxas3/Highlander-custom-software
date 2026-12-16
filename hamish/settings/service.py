@@ -38,7 +38,10 @@ HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 PANEL_WIDTHS = ("narrow", "normal", "wide")
 BAR_SIZES = ("compact", "normal", "large")
 APPS = ("carplay", "music", "camera", "car", "fuel", "system")
-STARTUP_STYLES = ("animated", "simple", "off")
+# animated = light beam + name, simple = name fades in, glow = name glows in the
+# theme colour, image = the driver's own picture (hamish/startup_image.py)
+STARTUP_STYLES = ("animated", "simple", "glow", "image", "off")
+STARTUP_SECONDS = (2, 3, 5, 8)   # how long the startup screen shows
 # Volume when the car starts (Settings > Sound):
 #   "fixed" = always start at startup_volume
 #   "last"  = start where you left it, but never louder than MAX_RESUME_VOLUME
@@ -63,6 +66,7 @@ DEFAULTS = {
     "startup_style": "animated",
     "startup_text": "HAMISH",
     "startup_subtext": "the Highlander",
+    "startup_seconds": 3,
     "custom_themes": [],
     # What the Car health tiles and the status panel show (keys from
     # hamish/display_items.py, in the order picked)
@@ -167,6 +171,10 @@ class SettingsService:
             if not isinstance(value, list) or len(value) > MAX_CUSTOM_THEMES:
                 raise ValueError(f"up to {MAX_CUSTOM_THEMES} custom themes")
             return [check_custom_theme(t) for t in value]
+        if key == "startup_seconds":
+            if value not in STARTUP_SECONDS:
+                raise ValueError(f"startup length must be one of {STARTUP_SECONDS} seconds")
+            return value
         choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
         if key in choices:
             if value not in choices[key]:

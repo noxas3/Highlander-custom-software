@@ -402,11 +402,14 @@ const THEMES = [
 ];
 const CHOICES = {
   volume_mode: [["fixed", "Startup volume"], ["last", "Last used"]],
-  startup_style: [["animated", "Animated"], ["simple", "Simple"], ["off", "Off"]],
+  startup_seconds: [[2, "2 s"], [3, "3 s"], [5, "5 s"], [8, "8 s"]],
   status_panel: [["hide", "Hide"], ["left", "Left"], ["right", "Right"]],
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
 };
+// Startup screen styles, in the drop-down
+const STARTUP_STYLES = [["animated", "Light beam + name"], ["simple", "Name fades in"], ["glow", "Glowing name"],
+                        ["image", "Your own picture"], ["off", "Off"]];
 const APP_NAMES = { carplay: "CarPlay", music: "Music", camera: "Camera", car: "Car health", fuel: "Fuel", system: "Settings" };
 let settingsKey = "";  // only rebuild the settings controls when something changed
 // Which theme the Theme tab is choosing: "day" (normal) or "night" (headlights on)
@@ -442,7 +445,8 @@ function renderSettings(s) {
   $("set-message").textContent = s.message || "";
 
   const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.night_theme, themeSlot, !!(state.io && state.io.lights), s.panel_width, s.bar_size,
-                              s.app_order, s.startup_style, s.status_panel, s.custom_themes,
+                              s.app_order, s.startup_style, s.startup_seconds, s.startup_text, s.startup_subtext,
+                              state.startup, s.status_panel, s.custom_themes,
                               s.volume_mode, s.startup_volume, s.panel_items, state.obd && state.obd.unsupported]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
   settingsKey = key;
@@ -480,6 +484,18 @@ function renderSettings(s) {
     box.innerHTML = CHOICES[k].map(([v, label]) =>
       `<button data-set="${k}" data-value="${v}" class="${s[k] === v ? "on" : ""}">${label}</button>`).join("");
   }
+  // Startup screen
+  $("startup-style").innerHTML = STARTUP_STYLES.map(([v, label]) =>
+    `<option value="${v}" ${v === s.startup_style ? "selected" : ""}>${label}</option>`).join("");
+  $("startup-text").textContent = s.startup_text || "(no words)";
+  $("startup-subtext").textContent = s.startup_subtext || "(no second line)";
+  $("startup-words-row").classList.toggle("dim", s.startup_style === "image" || s.startup_style === "off");
+  const pic = state.startup || {};
+  $("startup-thumb").classList.toggle("hidden", !pic.has_image);
+  if (pic.has_image) $("startup-thumb").src = startupImageUrl();
+  $("startup-image-note").textContent = pic.message ||
+    (pic.has_image ? "" : "Put startup.png on a USB stick, plug it in, then tap Load");
+
   // Startup volume: only matters when "Startup volume" is picked; "Last used"
   // starts where you left off (never above 75, so it can't blast you)
   $("startup-volume").value = s.startup_volume ?? 40;
@@ -599,6 +615,12 @@ document.addEventListener("change", (event) => {
   event.target.blur();
 });
 
+// Startup screen drop-down
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "startup-style") return;
+  send({ cmd: "settings.set", key: "startup_style", value: event.target.value });
+});
+
 // Equalizer sliders: send the new value when the finger lifts
 document.addEventListener("change", (event) => {
   const band = event.target.dataset.band;
@@ -706,10 +728,20 @@ function keyboardTap(t) {
 
 // ------------------------------------------------------------- startup screen
 let splashState = "waiting";   // waiting -> playing -> finished (once per boot)
-const SPLASH_MS = { animated: 2500, simple: 1200, off: 0 };
 
-function playSplash(style, text, sub) {
+// The picture's address changes when a new one is loaded, so the browser
+// doesn't keep showing the old one. (The preview passes a data: URL instead.)
+function startupImageUrl() {
+  const pic = state.startup || {};
+  return pic.url || `/startup-image?v=${pic.version || 0}`;
+}
+
+function playSplash(style, text, sub, seconds) {
   const el = $("splash");
+  // No picture loaded yet: fall back to the light beam with the name
+  if (style === "image" && !(state.startup || {}).has_image) style = "animated";
+  if (style === "image") $("splash-img").src = startupImageUrl();
+  el.style.setProperty("--d", seconds || 3);
   $("splash-word").textContent = text || "";
   $("splash-sub").textContent = sub || "";
   el.className = "";
@@ -718,7 +750,7 @@ function playSplash(style, text, sub) {
   el.classList.remove("hidden");
   splashState = "playing";
   clearTimeout(playSplash.timer);
-  playSplash.timer = setTimeout(endSplash, SPLASH_MS[style] ?? 0);
+  playSplash.timer = setTimeout(endSplash, (seconds || 3) * 1000);
 }
 
 function endSplash() {
@@ -734,7 +766,7 @@ function checkSplash() {
   if (splashState !== "waiting" || !state.settings) return;
   const s = state.settings;
   if (s.startup_style === "off") return endSplash();
-  playSplash(s.startup_style, s.startup_text, s.startup_subtext);
+  playSplash(s.startup_style, s.startup_text, s.startup_subtext, s.startup_seconds);
 }
 
 function renderUpdate(u) {
@@ -790,7 +822,8 @@ document.addEventListener("click", (event) => {
   }
   if (t.id === "startup-preview") {
     const s = state.settings || {};
-    return playSplash(s.startup_style === "off" ? "animated" : s.startup_style, s.startup_text, s.startup_subtext);
+    return playSplash(s.startup_style === "off" ? "animated" : s.startup_style, s.startup_text, s.startup_subtext,
+                      s.startup_seconds);
   }
   if (t.dataset.preset) return send({ cmd: "settings.set", key: "eq_preset", value: t.dataset.preset });
   // On-screen keyboard keys
@@ -851,7 +884,18 @@ document.addEventListener("click", (event) => {
     return showOverlay("Delete this theme?", "The screen goes back to Midnight if it was in use.",
       [{ label: "Cancel" }, { label: "Delete", danger: true, action: () => { send({ cmd: "settings.delete_theme", id }); closeEditor(); } }]);
   }
-  if (t.dataset.set) return send({ cmd: "settings.set", key: t.dataset.set, value: t.dataset.value });
+  if (t.id === "startup-load") return send({ cmd: "startup.load_image" });
+  if (t.id === "startup-text" || t.id === "startup-subtext") {
+    // Type the startup words with the on-screen keyboard (20 letters max)
+    const key = t.id === "startup-text" ? "startup_text" : "startup_subtext";
+    return openKeyboard(key === "startup_text" ? "Startup name" : "Second line", st[key] || "", false,
+                        (text) => send({ cmd: "settings.set", key, value: text }));
+  }
+  if (t.dataset.set) {
+    // Numbers (like startup length) go back as numbers, not text
+    const v = t.dataset.set === "startup_seconds" ? Number(t.dataset.value) : t.dataset.value;
+    return send({ cmd: "settings.set", key: t.dataset.set, value: v });
+  }
   if (t.dataset.move !== undefined) {
     const order = [...st.app_order], i = Number(t.dataset.move), j = i + Number(t.dataset.dir);
     [order[i], order[j]] = [order[j], order[i]];

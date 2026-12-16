@@ -118,6 +118,8 @@ class SettingsConfig:
     path: str = "/opt/hamish/settings.json"
     # What was playing / showing at key-off, so the next drive picks up there
     resume_path: str = "/opt/hamish/resume.json"
+    # Where USB drives appear when plugged in (the startup picture is read from here)
+    media_root: str = "/media"
 
 
 @dataclass
@@ -206,6 +208,9 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.datalog.nas_settings = str(Path(tempfile.gettempdir()) / "hamish-sim-nas.json")
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
+        if config.settings.media_root == SettingsConfig.media_root:
+            # Pretend USB drive: put a startup.png in this folder to try it out
+            config.settings.media_root = str(Path(tempfile.gettempdir()) / "hamish-sim-usb")
         if config.settings.resume_path == SettingsConfig.resume_path:
             config.settings.resume_path = str(Path(tempfile.gettempdir()) / "hamish-sim-resume.json")
     return config

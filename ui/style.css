@@ -235,10 +235,24 @@ fieldset:disabled { opacity: 0.4; }
   background: linear-gradient(90deg, transparent, var(--accent), #fff, var(--accent), transparent); opacity: 0; }
 .splash-word { font-size: 11vh; font-weight: 200; letter-spacing: 0.05em; opacity: 0; }
 .splash-sub { font-size: 2.4vh; letter-spacing: 0.6em; color: var(--muted); opacity: 0; margin-top: 1vh; text-transform: uppercase; }
-#splash.animated .splash-light { animation: beam 1.6s ease-out forwards; }
-#splash.animated .splash-word { animation: word 1.6s 0.35s ease-out forwards; }
-#splash.animated .splash-sub { animation: fadein 0.8s 1s ease-out forwards; }
-#splash.simple .splash-word, #splash.simple .splash-sub { animation: fadein 0.5s ease-out forwards; }
+/* --d = how long the startup screen shows, in seconds (Settings > Theme >
+   Startup length). Every animation is stretched to match it. */
+#splash { --d: 3; }
+#splash.animated .splash-light { animation: beam calc(var(--d) * 0.55s) ease-out forwards; }
+#splash.animated .splash-word { animation: word calc(var(--d) * 0.55s) calc(var(--d) * 0.12s) ease-out forwards; }
+#splash.animated .splash-sub { animation: fadein calc(var(--d) * 0.3s) calc(var(--d) * 0.38s) ease-out forwards; }
+#splash.simple .splash-word, #splash.simple .splash-sub { animation: fadein calc(var(--d) * 0.3s) ease-out forwards; }
+/* glow: the name lights up in the theme colour, like a backlit badge */
+#splash.glow .splash-word { animation: glow calc(var(--d) * 0.7s) ease-out forwards; }
+#splash.glow .splash-sub { animation: fadein calc(var(--d) * 0.3s) calc(var(--d) * 0.4s) ease-out forwards; }
+/* image: the driver's own picture fades and grows in slightly */
+.splash-img { display: none; max-width: 70vw; max-height: 60vh; opacity: 0; }
+#splash.image .splash-img { display: block; animation: picture calc(var(--d) * 0.5s) ease-out forwards; }
+#splash.image .splash-word, #splash.image .splash-sub { display: none; }
+@keyframes glow { 0% { opacity: 0; text-shadow: none; }
+                  50% { opacity: 1; text-shadow: 0 0 40px var(--accent), 0 0 80px var(--accent); }
+                  100% { opacity: 1; text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent); } }
+@keyframes picture { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
 @keyframes beam { 0% { width: 0; opacity: 0; } 30% { opacity: 1; } 100% { width: 90vw; opacity: 0.35; } }
 @keyframes word { from { opacity: 0; letter-spacing: -0.1em; filter: blur(8px); }
                   to { opacity: 1; letter-spacing: 0.35em; filter: blur(0); } }
@@ -397,3 +411,7 @@ button svg, button i, button b { pointer-events: none; }
 .checklist button.missing { opacity: 0.5; }
 .tile.missing span { color: var(--muted); }
 .gone { display: none !important; }   /* status panel parts the driver switched off */
+
+#startup-style { font: inherit; font-size: 2vh; padding: 1vh 1vw; border-radius: 10px; background: var(--panel-2);
+  color: var(--text); border: 1px solid var(--line); }
+#startup-thumb { height: 5vh; border-radius: 6px; background: #000; }

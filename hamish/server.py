@@ -83,6 +83,14 @@ def build_app(unit: HeadUnit) -> web.Application:
     app.router.add_get("/", index)
     app.router.add_get("/ws", websocket)
     app.router.add_get("/camera.mjpg", camera_stream)
+    async def startup_image(_request):
+        """The driver's own startup picture (Settings > Theme), if loaded."""
+        path = unit.startup_image.current()
+        if path is None:
+            raise web.HTTPNotFound()
+        return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
+
     app.router.add_get("/api/state", state)
+    app.router.add_get("/startup-image", startup_image)
     app.router.add_static("/ui/", UI_DIR)
     return app

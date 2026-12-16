@@ -44,6 +44,7 @@
        Skipped instantly if the car is in reverse, so the camera is never delayed. -->
   <div id="splash">
     <div class="splash-light"></div>
+    <img class="splash-img" id="splash-img" alt="">
     <div class="splash-word" id="splash-word"></div>
     <div class="splash-sub" id="splash-sub"></div>
   </div>
@@ -193,9 +194,18 @@
                 <button class="pill" id="te-cancel">Cancel</button>
               </div>
             </div>
+            <!-- Startup screen: style (drop-down), the words, how long, and the driver's own picture -->
             <div class="set-row"><label>Startup screen</label>
-              <div class="row-end"><div class="choice" data-key="startup_style"></div>
+              <div class="row-end"><select id="startup-style" aria-label="Startup screen style"></select>
                 <button class="pill" id="startup-preview">Play it</button></div></div>
+            <div class="set-row" id="startup-words-row"><label>Startup words</label>
+              <div class="row-end"><button class="pill" id="startup-text"></button>
+                <button class="pill" id="startup-subtext"></button></div></div>
+            <div class="set-row"><label>Startup length</label><div class="choice" data-key="startup_seconds"></div></div>
+            <div class="set-row" id="startup-image-row"><label>Startup picture</label>
+              <div class="row-end"><img id="startup-thumb" alt="" class="hidden">
+                <span class="muted small" id="startup-image-note"></span>
+                <button class="pill" id="startup-load">Load from USB</button></div></div>
           </div>
 
           <div class="tab-panel hidden" data-panel="layout">

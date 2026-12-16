@@ -62,7 +62,7 @@
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", night_theme: "same", volume_mode: "fixed", startup_volume: 40,
-                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS),
+                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", startup_seconds: 3, custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS),
                  catalog: HAMISH_CATALOG.items, car_tiles: [...HAMISH_CATALOG.tiles],
                  max_tiles: HAMISH_CATALOG.max_tiles, max_panel: HAMISH_CATALOG.max_panel };
 
@@ -70,6 +70,21 @@
   let style = "loop", styleT = 0;   // driving style from the simulator bar
   let t = 0, manualGear = true, gear = "P", linger = 0, countdown = 0;
   const later = (ms, fn) => setTimeout(() => { fn(); push(); }, ms);
+
+  S.startup = { has_image: false, version: 0, message: "" };
+  // A stand-in startup picture for the preview: a plain silver oval badge
+  // with an "H" (the real one is whatever picture the driver loads)
+  function sampleStartupImage() {
+    const c = document.createElement("canvas"); c.width = 600; c.height = 360;
+    const g = c.getContext("2d");
+    const grad = g.createLinearGradient(0, 40, 0, 320);
+    grad.addColorStop(0, "#f4f5f7"); grad.addColorStop(0.5, "#8d939c"); grad.addColorStop(1, "#d9dce1");
+    g.strokeStyle = grad; g.lineWidth = 22;
+    g.beginPath(); g.ellipse(300, 180, 260, 150, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = grad; g.font = "200 210px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText("H", 300, 190);
+    return c.toDataURL("image/png");
+  }
 
   // --------------------------------------------------------------- the car
   function tick(dt) {
@@ -338,6 +353,12 @@
       }
       case "settings.reset_layout":
         if (!S.settings.locked) Object.assign(S.settings, structuredClone(LAYOUT_DEFAULTS));
+        break;
+      case "startup.load_image":
+        // The preview has no USB port: pretend a startup.png was found, and use
+        // a simple drawn badge as the picture
+        if (S.settings.locked) { S.settings.message = "Settings are locked while driving"; break; }
+        S.startup = { has_image: true, version: 1, message: "Loaded startup.png (pretend USB stick)", url: sampleStartupImage() };
         break;
       case "sim.lights":   // pretend the headlights were switched on/off
         S.io.lights = !S.io.lights;

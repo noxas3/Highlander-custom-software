@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 
 from .camera.service import CameraService, FfmpegCamera, TestPatternCamera
 from .carplay.livi import CarPlayManager
@@ -31,6 +32,7 @@ from .obd.service import ObdService
 from .power.service import PowerService
 from .report import DriveReport
 from .resume import ResumeService
+from .startup_image import StartupImage
 from .state import StateStore
 from .update.service import UpdateService
 from .settings.equalizer import PipeWireEqualizer, SimEqualizer
@@ -73,6 +75,8 @@ class HeadUnit:
 
         self.settings = SettingsService(self.store, c.settings.path,
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
+        # The startup picture is kept next to settings.json
+        self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.report = DriveReport(self.store)
         self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
@@ -221,6 +225,11 @@ class HeadUnit:
                 self.settings.save_theme(cmd["colors"], cmd.get("id"), cmd.get("slot", "day"))
             elif name == "settings.delete_theme":
                 self.settings.delete_theme(cmd["id"])
+            elif name == "startup.load_image":
+                if self.settings.moving():   # same driving lock as the other settings
+                    self.store.update("settings", message="Settings are locked while driving")
+                else:
+                    await asyncio.to_thread(self.startup_image.load_from_usb)
             elif name == "settings.reset_layout":
                 self.settings.reset_layout()
             elif name == "ui.main_rect":

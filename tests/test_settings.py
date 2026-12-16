@@ -95,6 +95,10 @@ def test_startup_screen_settings(settings):
     assert service.change("startup_text", "x" * 21) is False             # too long
     assert service.change("startup_text", "bad\ntext") is False          # no control characters
     assert service.change("startup_style", "fireworks") is False
+    assert service.change("startup_style", "glow") and service.change("startup_style", "image")
+    assert store.value("settings", "startup_seconds") == 3
+    assert service.change("startup_seconds", 8)
+    assert service.change("startup_seconds", 60) is False              # only 2, 3, 5 or 8
 
 
 def test_pipewire_config_and_command():
