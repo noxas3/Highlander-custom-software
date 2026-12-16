@@ -30,7 +30,7 @@
     io: { acc: true, reverse: false },
     camera: { active: false, reason: "" },
     carplay: { available: false },
-    music: { library: LIB, index: 0, playing: false, position: 0, volume: 60,
+    music: { library: LIB, index: 0, playing: false, position: 0, volume: 40,
              title: LIB[0].title, artist: LIB[0].artist, duration: LIB[0].duration },
     power: { state: "on", seconds_left: null },
     ui: { view: "music", simulate: true },
@@ -47,7 +47,7 @@
                             app_order: ["carplay", "music", "camera", "car", "system"] };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
-                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight",
+                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", volume_mode: "fixed", startup_volume: 40,
                  startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS) };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive

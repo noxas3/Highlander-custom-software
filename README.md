@@ -39,6 +39,16 @@ python -m pytest                              # Python tests
 make -C firmware/pico_interceptor/test        # Pico firmware logic: 61 checks
 ```
 
+## Picking up where you left off
+
+At key-off the head unit saves what you were doing to `/opt/hamish/resume.json`
+(see `hamish/resume.py`). On the next drive:
+
+* local music that was playing carries on from the same song and spot;
+* if CarPlay was on screen, it opens on CarPlay again (the phone resumes its own audio);
+* the volume is a fixed startup volume or the last one used (capped at 75),
+  chosen in Settings > Sound.
+
 ## Custom startup
 
 Booting shows the HAMISH logo in two steps, so Linux text never appears:

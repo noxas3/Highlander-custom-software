@@ -26,6 +26,7 @@ from .music import library
 from .music.player import MpvPlayer, MusicService, SimPlayer
 from .obd.service import ObdService
 from .power.service import PowerService
+from .resume import ResumeService
 from .state import StateStore
 from .update.service import UpdateService
 from .settings.equalizer import PipeWireEqualizer, SimEqualizer
@@ -70,14 +71,17 @@ class HeadUnit:
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate)
 
-        # Start on CarPlay if available, otherwise on the music screen
-        self.store.update("ui", view="carplay" if self.store.value("carplay", "available") else "music",
-                          simulate=c.simulate)
+        # Open on the screen from the last drive. The very first time: CarPlay
+        # if it's available, otherwise the music screen.
+        self.resume = ResumeService(self.store, c.settings.resume_path, self.music, self.settings)
+        first_time = "carplay" if self.store.value("carplay", "available") else "music"
+        self.store.update("ui", view=self.resume.start_view(first_time), simulate=c.simulate)
         self.store.subscribe(self._on_change)
 
         for coro in (
             self.obd.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
+            self.resume.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -107,7 +111,9 @@ class HeadUnit:
         return SerialTransport(self.config.climate.port, self.config.climate.baud)
 
     def _before_poweroff(self) -> None:
-        # Stop the music (avoids a pop) and tell the Pico we're going down
+        # Remember what was playing, THEN stop the music (avoids a pop) and
+        # tell the Pico we're going down
+        self.resume.final_save()
         asyncio.get_running_loop().create_task(self.music.pause())
         self.climate.send_shutdown()
 

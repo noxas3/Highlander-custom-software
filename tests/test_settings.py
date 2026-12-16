@@ -157,3 +157,17 @@ def test_custom_themes_locked_while_driving(settings):
     store.update("car", online=True, speed_mph=30)
     assert service.save_theme(COLORS) is False
     assert store.value("settings", "custom_themes") == []
+
+
+def test_startup_volume_settings(settings):
+    service, store, _, _ = settings
+    assert service.volume_at_start(80) == 40                  # default: fixed at 40
+    assert service.change("startup_volume", 25)
+    assert service.volume_at_start(80) == 25
+    assert service.change("volume_mode", "last")
+    assert service.volume_at_start(60) == 60
+    assert service.volume_at_start(100) == 75                 # never starts deafening
+    assert service.volume_at_start(None) == 25                # nothing saved yet
+    assert service.change("startup_volume", 150) is False
+    assert service.change("startup_volume", True) is False
+    assert service.change("volume_mode", "loud") is False

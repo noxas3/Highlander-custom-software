@@ -43,8 +43,8 @@ class SimPlayer:
     async def start(self) -> None:
         pass
 
-    async def load(self, path: str) -> None:
-        self.path, self.paused, self._offset, self._started = path, False, 0.0, time.monotonic()
+    async def load(self, path: str, start: float = 0.0, paused: bool = False) -> None:
+        self.path, self.paused, self._offset, self._started = path, paused, start, time.monotonic()
 
     async def set_paused(self, paused: bool) -> None:
         if paused and not self.paused:
@@ -55,6 +55,20 @@ class SimPlayer:
 
     async def seek(self, seconds: float) -> None:
         self._offset, self._started = seconds, time.monotonic()
+
+    async def resume(self, path: str, position: float, playing: bool) -> bool:
+        """Go back to a song from the last drive. False if it's gone (USB stick removed)."""
+        match = [i for i, t in enumerate(self.tracks) if t.path == path]
+        if not match:
+            return False
+        self.index = match[0]
+        # Start a couple of seconds early so you hear where you were
+        position = max(0.0, float(position) - 2.0)
+        await self.player.load(path, start=position, paused=not playing)
+        self.playing = playing
+        self.store.update("music", position=round(position, 1))
+        self._publish_current()
+        return True
 
     async def set_volume(self, volume: int) -> None:
         self.volume = volume
@@ -102,15 +116,39 @@ class MpvPlayer:
                 if reply.get("request_id") == rid:
                     return reply.get("data")
 
-    async def load(self, path: str) -> None:
+    async def load(self, path: str, start: float = 0.0, paused: bool = False) -> None:
+        """Play a file, optionally from `start` seconds in and/or paused."""
+        # Set pause first so a resumed-but-paused song never makes a sound
+        await self._command("set_property", "pause", paused)
         await self._command("loadfile", path, "replace")
-        await self._command("set_property", "pause", False)
+        if start > 0:
+            # mpv opens the file in the background; seeking only works once it
+            # knows the length, so wait for that (up to about 5 s)
+            for _ in range(50):
+                if await self._command("get_property", "duration") is not None:
+                    await self._command("seek", start, "absolute")
+                    break
+                await asyncio.sleep(0.1)
 
     async def set_paused(self, paused: bool) -> None:
         await self._command("set_property", "pause", paused)
 
     async def seek(self, seconds: float) -> None:
         await self._command("seek", seconds, "absolute")
+
+    async def resume(self, path: str, position: float, playing: bool) -> bool:
+        """Go back to a song from the last drive. False if it's gone (USB stick removed)."""
+        match = [i for i, t in enumerate(self.tracks) if t.path == path]
+        if not match:
+            return False
+        self.index = match[0]
+        # Start a couple of seconds early so you hear where you were
+        position = max(0.0, float(position) - 2.0)
+        await self.player.load(path, start=position, paused=not playing)
+        self.playing = playing
+        self.store.update("music", position=round(position, 1))
+        self._publish_current()
+        return True
 
     async def set_volume(self, volume: int) -> None:
         await self._command("set_property", "volume", volume)
@@ -128,6 +166,7 @@ class MusicService:
         self.tracks = tracks
         self.index = 0
         self.playing = False
+        self.ready = asyncio.Event()   # set once the player is running (resume waits for it)
         store.update(
             "music",
             library=[t.to_dict() for t in tracks],
@@ -152,6 +191,7 @@ class MusicService:
     async def run(self) -> None:
         """Every half second: update the progress bar and move to the next song at the end."""
         await self.player.start()
+        self.ready.set()
         while True:
             await asyncio.sleep(0.5)
             if not self.playing or not self.tracks:
@@ -194,6 +234,20 @@ class MusicService:
             self.store.update("music", position=0.0)
         else:
             await self.play(self.index - 1)
+
+    async def resume(self, path: str, position: float, playing: bool) -> bool:
+        """Go back to a song from the last drive. False if it's gone (USB stick removed)."""
+        match = [i for i, t in enumerate(self.tracks) if t.path == path]
+        if not match:
+            return False
+        self.index = match[0]
+        # Start a couple of seconds early so you hear where you were
+        position = max(0.0, float(position) - 2.0)
+        await self.player.load(path, start=position, paused=not playing)
+        self.playing = playing
+        self.store.update("music", position=round(position, 1))
+        self._publish_current()
+        return True
 
     async def set_volume(self, volume: int) -> None:
         volume = max(0, min(100, int(volume)))

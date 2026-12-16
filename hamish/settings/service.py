@@ -38,11 +38,18 @@ PANEL_WIDTHS = ("narrow", "normal", "wide")
 BAR_SIZES = ("compact", "normal", "large")
 APPS = ("carplay", "music", "camera", "car", "system")
 STARTUP_STYLES = ("animated", "simple", "off")
+# Volume when the car starts (Settings > Sound):
+#   "fixed" = always start at startup_volume
+#   "last"  = start where you left it, but never louder than MAX_RESUME_VOLUME
+VOLUME_MODES = ("fixed", "last")
+MAX_RESUME_VOLUME = 75
 MAX_STARTUP_TEXT = 20
 
 DEFAULTS = {
     "eq_preset": "Flat",
     "eq_gains": equalizer.PRESETS["Flat"],
+    "volume_mode": "fixed",
+    "startup_volume": 40,
     "theme": "midnight",
     "panel_side": "right",
     "status_panel": "show",
@@ -118,6 +125,10 @@ class SettingsService:
             if len(text) > MAX_STARTUP_TEXT or not text.isprintable():
                 raise ValueError(f"startup text must be up to {MAX_STARTUP_TEXT} plain characters")
             return text
+        if key == "startup_volume":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
+                raise ValueError("startup volume must be 0-100")
+            return int(value)
         if key == "theme":
             if value not in THEMES and value not in [t["id"] for t in custom_themes]:
                 raise ValueError("unknown theme")
@@ -126,7 +137,7 @@ class SettingsService:
             if not isinstance(value, list) or len(value) > MAX_CUSTOM_THEMES:
                 raise ValueError(f"up to {MAX_CUSTOM_THEMES} custom themes")
             return [check_custom_theme(t) for t in value]
-        choices = {"startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
+        choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
         if key in choices:
             if value not in choices[key]:
                 raise ValueError(f"{key} must be one of {choices[key]}")
@@ -206,6 +217,12 @@ class SettingsService:
         if self.values["theme"] == theme_id and not self.change("theme", DEFAULTS["theme"]):
             return False
         return self.change("custom_themes", themes)
+
+    def volume_at_start(self, last_volume: int | None) -> int:
+        """The volume to start a drive at, following the driver's choice."""
+        if self.values["volume_mode"] == "last" and last_volume is not None:
+            return max(0, min(MAX_RESUME_VOLUME, int(last_volume)))
+        return self.values["startup_volume"]
 
     def _apply_eq(self) -> None:
         error = self.eq.apply(self.values["eq_gains"])

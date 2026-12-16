@@ -217,6 +217,7 @@ const THEMES = [
   ["ocean", "Ocean", ["#06121a", "#0d1e29", "#2ec4b6"]],
 ];
 const CHOICES = {
+  volume_mode: [["fixed", "Startup volume"], ["last", "Last used"]],
   startup_style: [["animated", "Animated"], ["simple", "Simple"], ["off", "Off"]],
   status_panel: [["show", "Show"], ["hide", "Hide"]],
   panel_side: [["left", "Left"], ["right", "Right"]],
@@ -249,7 +250,8 @@ function renderSettings(s) {
   $("set-message").textContent = s.message || "";
 
   const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_side, s.panel_width, s.bar_size,
-                              s.app_order, s.startup_style, s.status_panel, s.custom_themes]);
+                              s.app_order, s.startup_style, s.status_panel, s.custom_themes,
+                              s.volume_mode, s.startup_volume]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
   settingsKey = key;
 
@@ -275,6 +277,12 @@ function renderSettings(s) {
     box.innerHTML = CHOICES[k].map(([v, label]) =>
       `<button data-set="${k}" data-value="${v}" class="${s[k] === v ? "on" : ""}">${label}</button>`).join("");
   }
+  // Startup volume: only matters when "Startup volume" is picked; "Last used"
+  // starts where you left off (never above 75, so it can't blast you)
+  $("startup-volume").value = s.startup_volume ?? 40;
+  $("startup-volume-value").textContent = s.startup_volume ?? 40;
+  $("startup-volume-row").classList.toggle("dim", s.volume_mode === "last");
+
   const order = s.app_order || [];
   $("app-order").innerHTML = order.map((app, i) => `<li><span>${APP_NAMES[app]}</span>
       <button data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
@@ -370,6 +378,16 @@ document.addEventListener("input", (event) => {
   if (!editor || !["te-h", "te-s", "te-l"].includes(event.target.id)) return;
   editor.colors[editor.slot] = hslToHex(+$("te-h").value, +$("te-s").value, +$("te-l").value);
   drawEditor();
+});
+
+// Startup volume slider: show the number while dragging, save when the finger lifts
+document.addEventListener("input", (event) => {
+  if (event.target.id === "startup-volume") $("startup-volume-value").textContent = event.target.value;
+});
+document.addEventListener("change", (event) => {
+  if (event.target.id !== "startup-volume") return;
+  send({ cmd: "settings.set", key: "startup_volume", value: Number(event.target.value) });
+  event.target.blur();
 });
 
 // Equalizer sliders: send the new value when the finger lifts

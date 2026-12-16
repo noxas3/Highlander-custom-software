@@ -176,6 +176,10 @@ fieldset:disabled { opacity: 0.4; }
 .swatches button.on { border-color: var(--accent); }
 .swatches i { display: flex; gap: 4px; margin-bottom: 1vh; }
 .swatches i b { flex: 1; height: 3vh; border-radius: 4px; }
+.set-row.dim { opacity: 0.45; }   /* a row that does nothing with the current choice */
+/* Startup volume slider */
+#startup-volume { width: 28vw; height: 4vh; accent-color: var(--accent); }
+#startup-volume-value { display: inline-block; width: 4vw; text-align: right; font-size: 2.2vh; }
 /* "+ Custom" tile and the custom theme editor */
 .swatches button.add i { justify-content: center; align-items: center; font-style: normal; font-size: 3vh; height: 3vh; color: var(--muted); }
 .theme-editor { margin-top: 1vh; }

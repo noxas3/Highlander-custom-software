@@ -114,6 +114,8 @@ class SettingsConfig:
     # Where the driver's settings (equalizer, theme, layout) are saved.
     # Must be on the writable data area so they survive restarts and updates.
     path: str = "/opt/hamish/settings.json"
+    # What was playing / showing at key-off, so the next drive picks up there
+    resume_path: str = "/opt/hamish/resume.json"
 
 
 @dataclass
@@ -168,4 +170,6 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.update.base_dir = str(Path(tempfile.gettempdir()) / "hamish-sim-install")
         if config.settings.path == SettingsConfig.path:
             config.settings.path = str(Path(tempfile.gettempdir()) / "hamish-sim-settings.json")
+        if config.settings.resume_path == SettingsConfig.resume_path:
+            config.settings.resume_path = str(Path(tempfile.gettempdir()) / "hamish-sim-resume.json")
     return config

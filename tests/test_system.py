@@ -16,8 +16,11 @@ from hamish.server import build_app
 
 
 @pytest.fixture
-async def unit(request):
+async def unit(request, tmp_path):
     config = load_config(simulate=True)
+    # Each test gets its own settings and resume files, so tests don't leak into each other
+    config.settings.path = str(tmp_path / "settings.json")
+    config.settings.resume_path = str(tmp_path / "resume.json")
     config.obd.channel = "system-test"
     config.power.shutdown_delay = 1.0
     config.camera.linger_seconds = 0.3
@@ -130,3 +133,46 @@ async def test_camera_stream_sends_jpegs(unit):
         chunk = await resp.content.read(4096)
         assert b"Content-Type: image/jpeg" in chunk and b"\xff\xd8" in chunk
         resp.close()
+
+
+async def test_next_drive_picks_up_the_song_and_screen(unit):
+    """Play a local song, key off, then start a new head unit with the same files."""
+    await unit.handle_command({"cmd": "music.play", "index": 2})
+    await unit.handle_command({"cmd": "music.volume", "value": 55})
+    await unit.handle_command({"cmd": "view.set", "view": "car"})
+    await unit.music.player.seek(42.0)
+    await asyncio.sleep(0.6)                      # let the progress bar catch up
+    unit._before_poweroff()                       # what key-off does just before power-down
+    await asyncio.sleep(0.1)
+    assert unit.store.value("music", "playing") is False   # music stopped for shutdown...
+
+    saved = json.loads(open(unit.config.settings.resume_path).read())
+    assert saved["playing"] is True and saved["view"] == "car"   # ...but remembered as playing
+
+    again = HeadUnit(unit.config)
+    await again.start()
+    try:
+        await asyncio.sleep(0.5)
+        m = again.store.get("music")
+        assert again.store.value("ui", "view") == "car"
+        assert m["index"] == 2 and m["playing"] is True
+        assert 39 <= m["position"] <= 42              # a couple of seconds early
+        assert m["volume"] == 40                      # default: fixed startup volume
+    finally:
+        await again.stop()
+
+
+async def test_volume_can_follow_the_last_drive(unit):
+    assert unit.settings.change("volume_mode", "last")
+    await unit.handle_command({"cmd": "music.volume", "value": 90})
+    await unit.handle_command({"cmd": "view.set", "view": "carplay"})
+    unit.resume.final_save()
+    again = HeadUnit(unit.config)
+    await again.start()
+    try:
+        await asyncio.sleep(0.3)
+        assert again.store.value("music", "volume") == 75     # last volume, capped for safety
+        assert again.store.value("ui", "view") == "carplay"   # CarPlay was last, so CarPlay again
+        assert again.store.value("music", "playing") is False # local music wasn't playing
+    finally:
+        await again.stop()

@@ -124,6 +124,11 @@
             <div class="presets" id="eq-presets"></div>
             <div class="eq" id="eq-bands"></div>
             <p class="muted small">Applies to all sound: music, CarPlay, navigation and calls.</p>
+            <!-- Volume when the car starts: a fixed level, or the last one used -->
+            <div class="set-row"><label>Volume at start</label><div class="choice" data-key="volume_mode"></div></div>
+            <div class="set-row" id="startup-volume-row"><label>Startup volume</label>
+              <div class="row-end"><input type="range" id="startup-volume" min="0" max="100" step="5" aria-label="Startup volume">
+                <b id="startup-volume-value"></b></div></div>
           </div>
 
           <div class="tab-panel hidden" data-panel="theme">
