@@ -220,3 +220,13 @@ def test_choose_tiles_and_status_panel_rows(settings):
     assert service.change("panel_items", ["clock"] + DEFAULTS["car_tiles"])                 # 8 numbers fit
     assert service.change("panel_items", DEFAULTS["car_tiles"] + ["trans_f"]) is False      # 9 don't
     assert SettingsService(StateStore(), path, SimEqualizer()).values["car_tiles"] == ["trans_f", "speed_mph", "stft_pct"]
+
+
+def test_camera_guide_settings(settings):
+    service, store, _, _ = settings
+    g = store.value("settings", "camera_guides")
+    assert g["show"] and g["follow"] and g["width"] == 100
+    assert service.change("camera_guides", {**g, "up": 99, "flip": True})
+    assert store.value("settings", "camera_guides")["up"] == 30           # kept inside its range
+    assert service.change("camera_guides", {"show": False}) is False      # incomplete
+    assert service.change("camera_guides", {**g, "width": "wide"}) is False

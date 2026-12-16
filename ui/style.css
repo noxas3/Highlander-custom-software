@@ -148,7 +148,7 @@ body.panel-hidden #status { display: none; }
 #view-camera { background: #000; }
 #camera-img { width: 100%; height: 100%; object-fit: cover; }
 .guides { position: absolute; inset: 0; width: 100%; height: 100%; }
-.guides * { fill: none; stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-width: 4px; }
+.guides * { fill: none; vector-effect: non-scaling-stroke; stroke-width: 4px; stroke-linecap: round; }
 .g-red { stroke: #ff3b30; } .g-yellow { stroke: #ffd60a; } .g-green { stroke: #30d158; }
 .camera-label {
   position: absolute; top: 2vh; left: 2vh; padding: 0.6vh 1.2vw; border-radius: 8px;
@@ -450,3 +450,17 @@ button svg, button i, button b { pointer-events: none; }
   color: var(--text); border: 1px solid var(--line); }
 #startup-thumb { height: 5vh; border-radius: 6px; background: #000; }
 .art.small-text { font-size: 7vh; font-weight: 600; letter-spacing: 0.05em; }
+/* Car health scrolls as a whole, so the long "Choose data" list can be reached */
+#view-car { overflow-y: auto; overscroll-behavior: contain; }
+#view-car > * { flex-shrink: 0; }
+
+/* ---- Backup camera settings (cog, top right) ---- */
+.cam-cog { position: absolute; top: 2vh; right: 1.5vw; width: 7vh; height: 7vh; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; }
+.cam-cog svg { width: 4vh; height: 4vh; fill: #fff; }
+.cam-settings { position: absolute; top: 2vh; right: 1.5vw; bottom: 2vh; width: 40%; overflow-y: auto;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border-radius: 14px; padding: 2vh 1.4vw;
+  display: flex; flex-direction: column; gap: 0.6vh; }
+.cam-settings h3 { margin: 0 0 1vh; }
+.cam-settings input[type=range] { width: 55%; }
+.cam-settings .set-row { padding: 0.8vh 0; }

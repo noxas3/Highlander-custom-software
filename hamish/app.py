@@ -30,6 +30,7 @@ from .music import library
 from .music import usb
 from .music.player import MpvPlayer, MusicService, SimPlayer, WpctlVolume
 from .music.sources import AuxSource, BluetoothSource, RadioSource, SimAux, SimBluetooth, SimRadio
+from .camera.steering import SteeringReader
 from .obd.service import ObdService
 from .power.service import PowerService
 from .report import DriveReport
@@ -61,6 +62,8 @@ class HeadUnit:
             self._start_simulator()
 
         self.obd = ObdService(c.obd, self.store)
+        # Listens for the steering angle on the same CAN bus (camera guide lines)
+        self.steering = SteeringReader(self.store, c.obd.interface, c.obd.channel)
         self.fuel = FuelService(c.fuel, self.store)
         self.climate = ClimateService(c.climate, self.store, self._open_climate_transport)
         self.camera = CameraService(c.camera, self.store)
@@ -114,7 +117,7 @@ class HeadUnit:
         self.store.subscribe(self._on_change)
 
         for coro in (
-            self.obd.run(), self.climate.run(), self.climate.heartbeat(),
+            self.obd.run(), self.steering.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(),
             self.drivelog.run(), self.nas.run(),
@@ -292,13 +295,13 @@ class HeadUnit:
             elif name == "codes.clear":
                 await self.obd.clear_codes()
             elif name.startswith("sim.") and self.world is not None:
-                self._sim_command(name)
+                self._sim_command(name, cmd)
             else:
                 log.warning("Unknown command: %s", cmd)
         except (KeyError, ValueError, TypeError) as exc:
             log.warning("Bad command %s: %s", cmd, exc)
 
-    def _sim_command(self, name: str) -> None:
+    def _sim_command(self, name: str, cmd: dict | None = None) -> None:
         """Buttons on the simulator's dev bar, to test things a car would do."""
         w = self.world
         if name == "sim.reverse":
@@ -317,6 +320,10 @@ class HeadUnit:
             else:
                 drive.mkdir(parents=True, exist_ok=True)
                 marker.touch()
+        elif name == "sim.steer":
+            # Turn the pretend steering wheel: left / right by 90 degrees, or centre
+            step = {"left": 90, "right": -90}.get((cmd or {}).get("dir"), None)
+            w.steer_deg = 0.0 if step is None else max(-540.0, min(540.0, w.steer_deg + step))
         elif name == "sim.lights":
             w.headlights = not w.headlights
         elif name == "sim.defrost_button" and self.sim_pico:

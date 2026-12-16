@@ -80,6 +80,7 @@ function render() {
     img.removeAttribute("src");
     delete img.dataset.live;
   }
+  renderCamera();
   $("camera-label").textContent = state.camera && state.camera.reason === "reverse" ? "REVERSE" : "REAR CAMERA";
 
   // ---- CarPlay placeholder text
@@ -306,6 +307,87 @@ function renderCar(car, codes) {
   function row(c, cls, tag) {
     return `<li><span class="code">${c.code}</span><span style="flex:1">${escapeHtml(c.text)}</span><span class="tag ${cls}">${tag}</span></li>`;
   }
+}
+
+// ------------------------------------------------- backup camera guide lines
+// Hamish's size (2019 Highlander), in metres
+const WHEELBASE = 2.79, HALF_WIDTH = 0.95, REAR_OVERHANG = 1.0, STEERING_RATIO = 16;
+// Distance marks behind the bumper: red / yellow / green, like most cars
+const MARKS = [[0.5, "g-red"], [1.0, "g-yellow"], [2.0, "g-green"]], LINE_END = 3.0;
+let guideDraft = null;      // while the camera settings are open: unsaved slider values
+let guidesKey = "";
+
+// Ground point (x = metres right of centre, z = metres behind the bumper)
+// -> screen point in the 0..100 drawing. A simple perspective tuned to look
+// like a typical wide-angle backup camera; the settings nudge it to match.
+function project(x, z, g) {
+  const depth = z + 1.5;                           // keeps near lines from shooting off screen
+  return [50 + g.shift + (44 * g.width / 100) * x / depth, 40 + g.up + 90 / depth];
+}
+
+// Where each rear corner goes when reversing a distance s with the wheel at
+// `steerDeg`. The rear axle drives round a circle of radius wheelbase/tan(wheel angle).
+function trackPoint(s, side, curve) {
+  let x, y, heading;
+  if (Math.abs(curve) < 1e-4) { x = 0; y = s; heading = 0; }
+  else { heading = curve * s; x = (1 - Math.cos(heading)) / curve; y = Math.sin(heading) / curve; }
+  // side = -1 left corner, +1 right corner, at right angles to the direction of travel
+  return [x + side * HALF_WIDTH * Math.cos(heading), y - side * HALF_WIDTH * Math.sin(heading) - REAR_OVERHANG];
+}
+
+function drawGuides(g, steerDeg) {
+  const svg = $("guides");
+  if (!g.show) { svg.innerHTML = ""; return; }
+  // Wheel angle = steering wheel angle / steering ratio. Reversing with the
+  // wheel turned left swings the back of the car to the left of the picture
+  // (backup cameras show a mirror image); "flip" swaps that if it's wrong.
+  const wheel = (g.follow ? steerDeg : 0) / STEERING_RATIO * Math.PI / 180;
+  const curve = (g.flip ? -1 : 1) * -Math.tan(wheel) / WHEELBASE;
+  const toScreen = (p) => project(p[0], p[1], g).map((n) => n.toFixed(2)).join(",");
+  let html = "";
+  for (const side of [-1, 1]) {
+    // Each side line is coloured in pieces: red up to 0.5 m, yellow to 1 m, green after
+    let from = 0;   // metres behind the bumper where this piece starts
+    for (const [upto, cls] of [[0.5, "g-red"], [1.0, "g-yellow"], [LINE_END, "g-green"]]) {
+      const pts = [];
+      for (let z = from; z <= upto + 1e-6; z += 0.1) pts.push(toScreen(trackPoint(z + REAR_OVERHANG, side, curve)));
+      html += `<polyline points="${pts.join(" ")}" class="${cls}"/>`;
+      from = upto;
+    }
+  }
+  // Cross lines at each distance mark
+  for (const [d, cls] of MARKS) {
+    html += `<polyline points="${toScreen(trackPoint(d + REAR_OVERHANG, -1, curve))} ${toScreen(trackPoint(d + REAR_OVERHANG, 1, curve))}" class="${cls}"/>`;
+  }
+  svg.innerHTML = html;
+}
+
+function renderCamera() {
+  const st = state.settings || {};
+  const g = guideDraft || st.camera_guides || { show: true, follow: true, flip: false, up: 0, width: 100, shift: 0 };
+  const steer = state.steering || {};
+  const key = JSON.stringify([g, steer.angle_deg, steer.seen]);
+  if (key !== guidesKey) { guidesKey = key; drawGuides(g, steer.seen ? steer.angle_deg : 0); }
+  if ($("cam-settings").classList.contains("hidden")) return;
+  // Settings panel
+  const onOff = (id, k) => {
+    const html = [[true, "On"], [false, "Off"]].map(([v, label]) =>
+      `<button data-guide="${k}" data-value="${v}" class="${g[k] === v ? "on" : ""}">${label}</button>`).join("");
+    if ($(id).innerHTML !== html) $(id).innerHTML = html;
+  };
+  onOff("cg-show", "show"); onOff("cg-follow", "follow"); onOff("cg-flip", "flip");
+  for (const k of ["up", "width", "shift"]) if (document.activeElement !== $(`cg-${k}`)) $(`cg-${k}`).value = g[k];
+  $("cg-steer").textContent = steer.seen
+    ? `Steering wheel: ${Math.abs(Math.round(steer.angle_deg))}° ${steer.angle_deg > 0 ? "left" : steer.angle_deg < 0 ? "right" : ""}`
+    : "No steering signal from the car yet, so the lines stay straight.";
+  $("cg-lock").textContent = st.locked ? "Settings are locked while moving. Stop to adjust." : "";
+  $("cam-settings").querySelectorAll("button, input").forEach((el) => {
+    if (el.id !== "cg-done") el.disabled = !!st.locked;
+  });
+}
+
+function saveGuides() {
+  if (guideDraft) send({ cmd: "settings.set", key: "camera_guides", value: guideDraft });
 }
 
 // ------------------------------------------------- data catalog and checklists
@@ -703,6 +785,17 @@ document.addEventListener("change", (event) => {
   event.target.blur();
 });
 
+// Camera guide sliders: move the lines live, save when the finger lifts
+document.addEventListener("input", (event) => {
+  const m = /^cg-(up|width|shift)$/.exec(event.target.id);
+  if (!m || !guideDraft) return;
+  guideDraft = { ...guideDraft, [m[1]]: Number(event.target.value) };
+  renderCamera();
+});
+document.addEventListener("change", (event) => {
+  if (/^cg-(up|width|shift)$/.test(event.target.id)) { saveGuides(); event.target.blur(); }
+});
+
 // Startup screen drop-down
 document.addEventListener("change", (event) => {
   if (event.target.id !== "startup-style") return;
@@ -939,6 +1032,20 @@ document.addEventListener("click", (event) => {
       [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);
   }
   if (t.id === "theme-new") return openEditor(null);
+  if (t.id === "cam-cog") {
+    guideDraft = { ...(st.camera_guides || {}) };
+    $("cam-settings").classList.remove("hidden");
+    return renderCamera();
+  }
+  if (t.id === "cg-done") { guideDraft = null; $("cam-settings").classList.add("hidden"); return renderCamera(); }
+  if (t.id === "cg-reset") {
+    guideDraft = { show: true, follow: true, flip: false, up: 0, width: 100, shift: 0 };
+    saveGuides(); return renderCamera();
+  }
+  if (t.dataset.guide) {
+    guideDraft = { ...(guideDraft || st.camera_guides), [t.dataset.guide]: t.dataset.value === "true" };
+    saveGuides(); return renderCamera();
+  }
   if (t.dataset.source) return send({ cmd: "music.source", name: t.dataset.source });
   if (t.dataset.radioStep) return send({ cmd: "radio.step", dir: Number(t.dataset.radioStep) });
   if (t.dataset.radioFreq) return send({ cmd: "radio.tune", freq: Number(t.dataset.radioFreq) });
@@ -995,7 +1102,7 @@ document.addEventListener("click", (event) => {
 
   if (t.dataset.view) send({ cmd: "view.set", view: t.dataset.view });
   else if (t.dataset.cmd) send({ cmd: t.dataset.cmd });
-  else if (t.dataset.sim) send({ cmd: t.dataset.sim });
+  else if (t.dataset.sim) send({ cmd: t.dataset.sim, ...(t.dataset.dir ? { dir: t.dataset.dir } : {}) });
   else if (t.dataset.index !== undefined) send({ cmd: "music.play", index: Number(t.dataset.index) });
   else if (t.dataset.fan) send({ cmd: "climate.set", name: "fan", value: (c.fan || 0) + Number(t.dataset.fan) });
   else if (t.dataset.vol) send({ cmd: "music.volume", value: ((state.music || {}).volume || 0) + Number(t.dataset.vol) });
@@ -1028,7 +1135,7 @@ document.addEventListener("click", (event) => {
     // Ask first: clearing codes also resets the emissions readiness checks
     showOverlay(
       "Clear fault codes?",
-      "This turns off the check engine light and resets emissions readiness. Only do this after fixing the problem. The engine should be off with the key on.",
+      "This turns off the check engine light and resets emissions readiness. Only do this after fixing the problem. If the car refuses, try again with the engine off and the key on.",
       [{ label: "Cancel" }, { label: "Clear codes", danger: true, action: () => send({ cmd: "codes.clear" }) }]
     );
   }

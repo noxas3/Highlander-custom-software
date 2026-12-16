@@ -49,6 +49,10 @@ VOLUME_MODES = ("fixed", "last")
 MAX_RESUME_VOLUME = 75
 MAX_STARTUP_TEXT = 20
 
+CAMERA_GUIDES = {"show": True, "follow": True, "flip": False, "up": 0, "width": 100, "shift": 0}
+# Allowed range for each guide-line nudge (in % of the screen; width in % of normal)
+GUIDE_LIMITS = {"up": (-30, 30), "width": (60, 140), "shift": (-20, 20)}
+
 DEFAULTS = {
     "eq_preset": "Flat",
     "eq_gains": equalizer.PRESETS["Flat"],
@@ -71,6 +75,9 @@ DEFAULTS = {
     # What the Car health tiles and the status panel show (keys from
     # hamish/display_items.py, in the order picked)
     "car_tiles": list(display_items.DEFAULT_TILES),
+    # Backup camera guide lines (camera screen > cog): shown or not, bend with
+    # the steering wheel or not, and nudges to line them up with Hamish's camera
+    "camera_guides": dict(CAMERA_GUIDES),
     "panel_items": list(display_items.DEFAULT_PANEL),
 }
 
@@ -162,6 +169,19 @@ class SettingsService:
             if value != "same" and value not in THEMES and value not in [t["id"] for t in custom_themes]:
                 raise ValueError("unknown theme")
             return value
+        if key == "camera_guides":
+            if not isinstance(value, dict) or set(value) != set(CAMERA_GUIDES):
+                raise ValueError("camera guide settings incomplete")
+            clean = {}
+            for k, v in value.items():
+                if k in GUIDE_LIMITS:
+                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+                        raise ValueError(f"{k} must be a number")
+                    lo, hi = GUIDE_LIMITS[k]
+                    clean[k] = max(lo, min(hi, round(v)))
+                else:
+                    clean[k] = bool(v)
+            return clean
         if key == "car_tiles":
             return display_items.check_list(value, display_items.ITEM_KEYS, display_items.MAX_TILES)
         if key == "panel_items":

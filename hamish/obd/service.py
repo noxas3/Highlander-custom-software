@@ -211,11 +211,9 @@ class ObdService:
         if self.client is None:
             self.store.update("codes", message="OBD offline, can't clear codes")
             return
-        # Safety: the car will normally refuse while the engine is running,
-        # but we also refuse while moving so it can't happen by a stray tap.
-        if (self.store.value("car", "speed_mph") or 0) > 0:
-            self.store.update("codes", message="Stop the car before clearing codes")
-            return
+        # Allowed while driving too (Trae). The screen asks "are you sure?"
+        # first, so a stray tap can't do it. If the car itself says no (some
+        # engine computers refuse while running), the message says so.
         ok = False
         try:
             ok = await self.client.clear_codes()
@@ -224,4 +222,5 @@ class ObdService:
         # Re-read so the screen shows what the car now reports, then say
         # what happened (after the re-read, so the message isn't overwritten).
         await self.refresh_codes()
-        self.store.update("codes", message="Codes cleared" if ok else "The car refused to clear codes")
+        self.store.update("codes", message="Codes cleared" if ok else
+                          "The car refused to clear codes (try again with the engine off, key on)")

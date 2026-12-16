@@ -30,6 +30,8 @@
     <button data-sim="sim.key">Toggle key</button>
     <button data-sim="sim.lights" id="sim-lights">Headlights</button>
     <button data-sim="sim.usb">USB stick</button>
+    <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
+    <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
     <!-- How the pretend car drives. The lit button is the one in use. -->
     <span class="sim-group">Drive:
@@ -98,14 +100,25 @@
       <!-- Backup camera, with guide lines drawn on top -->
       <section id="view-camera" class="view">
         <img id="camera-img" alt="Backup camera">
-        <svg class="guides" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <!-- Adjust these lines to match Hamish once the camera is fitted -->
-          <polyline points="22,100 36,55" class="g-red"/>
-          <polyline points="78,100 64,55" class="g-red"/>
-          <line x1="27" y1="85" x2="73" y2="85" class="g-red"/>
-          <line x1="31" y1="72" x2="69" y2="72" class="g-yellow"/>
-          <line x1="34" y1="62" x2="66" y2="62" class="g-green"/>
-        </svg>
+        <!-- Guide lines, drawn by app.js (drawGuides): they bend with the
+             steering wheel and can be nudged in the camera settings -->
+        <svg class="guides" id="guides" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <button class="cam-cog" id="cam-cog" aria-label="Camera settings">
+          <svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+        <!-- Camera settings: line the guides up with Hamish's real camera -->
+        <div class="cam-settings hidden" id="cam-settings">
+          <h3>Guide lines</h3>
+          <div class="set-row"><label>Show lines</label><div class="choice" id="cg-show"></div></div>
+          <div class="set-row"><label>Bend with steering</label><div class="choice" id="cg-follow"></div></div>
+          <div class="set-row"><label>Up / down</label><input type="range" id="cg-up" min="-30" max="30" step="1"></div>
+          <div class="set-row"><label>Width</label><input type="range" id="cg-width" min="60" max="140" step="1"></div>
+          <div class="set-row"><label>Left / right</label><input type="range" id="cg-shift" min="-20" max="20" step="1"></div>
+          <div class="set-row"><label>Bends the wrong way?</label><div class="choice" id="cg-flip"></div></div>
+          <p class="muted small" id="cg-steer"></p>
+          <p class="muted small" id="cg-lock"></p>
+          <div class="te-buttons"><button class="pill" id="cg-reset">Reset</button>
+            <button class="pill primary" id="cg-done">Done</button></div>
+        </div>
         <div class="camera-label" id="camera-label">REVERSE</div>
       </section>
 

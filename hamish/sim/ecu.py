@@ -18,6 +18,7 @@ import time
 import can
 
 from ..obd import isotp
+from ..camera.steering import STEERING_ID, encode_angle
 from ..obd.pids import encode_dtc, encode_supported
 from .world import World, f_to_c
 
@@ -53,8 +54,15 @@ class SimulatedEcu:
 
     # ------------------------------------------------------------ main loop
     def _run(self) -> None:
+        next_steer = 0.0
         while not self._stop.is_set():
-            msg = self.bus.recv(timeout=0.1)
+            # Like the real car's steering sensor: broadcast the angle on 0x025
+            # (20 times a second here, the real one is faster)
+            if time.monotonic() >= next_steer and self.world.acc_on:
+                next_steer = time.monotonic() + 0.05
+                self.bus.send(can.Message(arbitration_id=STEERING_ID, data=encode_angle(self.world.steer_deg),
+                                          is_extended_id=False))
+            msg = self.bus.recv(timeout=0.02)
             if msg is None or msg.arbitration_id not in REQUEST_IDS:
                 continue
             data = bytes(msg.data)
@@ -115,8 +123,9 @@ class SimulatedEcu:
             return bytes([service + 0x40, len(codes)]) + body
 
         if service == 0x04:
-            if w.speed_mph > 0:
-                # 0x22 = "conditions not correct" (car is moving)
+            # The pretend car clears codes even while driving. (A real engine
+            # computer may answer 7F 04 22 = "conditions not correct" instead.)
+            if w.refuse_clear:
                 return bytes([0x7F, 0x04, 0x22])
             w.stored_codes.clear()
             w.pending_codes.clear()

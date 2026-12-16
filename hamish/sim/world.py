@@ -63,6 +63,7 @@ class World:
     coolant_f: float = 60.0        # starts cold
     ambient_f: float = 88.0        # a hot day, so the A/C has work to do
     battery_v: float = 12.6
+    steer_deg: float = 0.0         # steering wheel angle, + = turned left (sim buttons)
     trans_f: float = 75.0          # transmission fluid: warms slower than coolant
     throttle_pct: float = 0.0
     fuel_pct: float = 64.0
@@ -76,6 +77,7 @@ class World:
     style_t: float = 0.0           # seconds since the current style was picked
 
     # ---- fault codes the pretend car has stored
+    refuse_clear: bool = False     # tests: act like an engine computer that says no
     stored_codes: list[str] = field(default_factory=lambda: ["P0455"])
     pending_codes: list[str] = field(default_factory=lambda: ["P0128"])
 

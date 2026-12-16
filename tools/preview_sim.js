@@ -45,6 +45,7 @@
              drives: [], message: "" },
     bluetooth: { device: "", pairing: false, seconds_left: 0, title: "", artist: "", playing: false, position: 0, duration: 0 },
     aux: { playing: false },
+    steering: { angle_deg: 0, seen: true },   // the pretend car's steering wheel (+ = left)
     radio: { freq: 101.1, presets: [93.1, 101.1, 104.3], playing: false, message: "" },
     power: { state: "on", seconds_left: null },
     ui: { view: "music", simulate: true, sim_drive: "manual" },   // starts parked
@@ -70,6 +71,7 @@
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", night_theme: "same", volume_mode: "fixed", startup_volume: 40,
                  startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", startup_seconds: 3, custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS),
                  catalog: HAMISH_CATALOG.items, car_tiles: [...HAMISH_CATALOG.tiles],
+                 camera_guides: { show: true, follow: true, flip: false, up: 0, width: 100, shift: 0 },
                  max_tiles: HAMISH_CATALOG.max_tiles, max_panel: HAMISH_CATALOG.max_panel };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive
@@ -322,6 +324,11 @@
         break;
       }
       case "music.source": setSource(cmd.name); break;
+      case "sim.steer": {   // turn the pretend steering wheel 90 degrees, up to 1.5 turns
+        const step = { left: 90, right: -90 }[cmd.dir] || 0;
+        S.steering.angle_deg = Math.max(-540, Math.min(540, S.steering.angle_deg + step));
+        break;
+      }
       case "bt.pair": btPairT = 0; Object.assign(S.bluetooth, { pairing: true, seconds_left: 120 }); break;
       case "radio.step": {
         let f = S.radio.freq + 0.2 * (cmd.dir > 0 ? 1 : -1);
@@ -368,7 +375,6 @@
         S.codes.busy = true; later(800, () => Object.assign(S.codes, { busy: false, message: "Checked just now" }));
         break;
       case "codes.clear":
-        if (S.car.speed_mph > 0) { S.codes.message = "Stop the car before clearing codes"; break; }
         Object.assign(S.codes, { stored: [], pending: [], mil: false, message: "Codes cleared" });
         break;
       case "climate.set":

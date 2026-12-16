@@ -118,6 +118,14 @@ async def test_switching_music_inputs(unit):
     assert unit.store.value("bluetooth", "playing") is False
 
 
+async def test_steering_wheel_reaches_the_camera_lines(unit):
+    # The pretend car broadcasts its steering angle on CAN ID 0x025, like a Toyota
+    await unit.handle_command({"cmd": "sim.steer", "dir": "left"})
+    await asyncio.sleep(0.8)
+    assert unit.store.value("steering", "seen") is True
+    assert unit.store.value("steering", "angle_deg") == 90.0
+
+
 async def test_headlights_reach_the_screen(unit):
     # The Pico's lights= field ends up in io.lights, which picks the night theme
     assert unit.store.value("io", "lights") is False

@@ -104,11 +104,12 @@ async def test_read_many_codes_uses_multi_frame(car):
     assert mil and count == 5
 
 
-async def test_clear_codes_refused_while_moving_then_allowed(car):
+async def test_clear_codes_while_driving_and_when_the_car_refuses(car):
     world, client = car
-    assert await client.clear_codes() is False   # moving at 31 mph
-    world.speed_mph = 0
-    assert await client.clear_codes() is True
+    world.refuse_clear = True                    # an engine computer that says no
+    assert await client.clear_codes() is False
+    world.refuse_clear = False
+    assert await client.clear_codes() is True    # works at 31 mph (Trae: allowed while driving)
     assert (await client.read_codes())["stored"] == []
 
 
@@ -134,3 +135,10 @@ async def test_toyota_transmission_temp(car):
     assert value == pytest.approx(176.0, abs=0.5)
     with pytest.raises(ObdError):  # nothing answers at 0x701 in the sim car
         await client.read_enhanced(TRANS_TEMP, 0x701)
+
+
+# ---------------------------------------------------- steering angle (0x025)
+@pytest.mark.parametrize("deg", [0.0, 1.5, -1.5, 90.0, -540.0, 540.0])
+def test_steering_angle_round_trip(deg):
+    from hamish.camera.steering import decode_angle, encode_angle
+    assert decode_angle(encode_angle(deg)) == deg
