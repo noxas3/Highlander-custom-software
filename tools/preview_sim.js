@@ -69,7 +69,7 @@
             supported: HAMISH_CATALOG.items.filter((i) => i.source === "car" && !NOT_ON_CAR.includes(i.key)).map((i) => i.key) };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
-                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", night_theme: "same", volume_mode: "fixed", startup_volume: 40,
+                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "daylight", night_theme: "midnight", volume_mode: "fixed", startup_volume: 40,
                  startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", startup_seconds: 3, custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS),
                  catalog: HAMISH_CATALOG.items, car_tiles: [...HAMISH_CATALOG.tiles],
                  brightness_day: 100, brightness_night: 60, brightness_follow_dash: true,
@@ -446,8 +446,8 @@
         const st = S.settings;
         if (st.locked) { st.message = "Settings are locked while driving"; break; }
         st.custom_themes = st.custom_themes.filter((x) => x.id !== cmd.id);
-        if (st.theme === cmd.id) st.theme = "midnight";
-        if (st.night_theme === cmd.id) st.night_theme = "same";
+        if (st.theme === cmd.id) st.theme = "daylight";
+        if (st.night_theme === cmd.id) st.night_theme = "midnight";
         break;
       }
       case "settings.reset_layout":

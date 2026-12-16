@@ -24,7 +24,7 @@ def settings(tmp_path):
 
 def test_defaults_when_no_file(settings):
     service, store, eq, _ = settings
-    assert store.value("settings", "theme") == "midnight"
+    assert store.value("settings", "theme") == "daylight"
     assert store.value("settings", "app_order") == DEFAULTS["app_order"]
     assert eq.gains == [0] * 10
 
@@ -41,12 +41,12 @@ def test_locked_while_driving(settings):
     service, store, eq, _ = settings
     store.update("car", speed_mph=35)
     assert store.value("settings", "locked") is True
-    assert service.change("theme", "daylight") is False
-    assert store.value("settings", "theme") == "midnight"
+    assert service.change("theme", "ocean") is False
+    assert store.value("settings", "theme") == "daylight"
     assert "locked" in store.value("settings", "message")
     store.update("car", speed_mph=0)
     assert store.value("settings", "locked") is False
-    assert service.change("theme", "daylight") is True
+    assert service.change("theme", "ocean") is True
 
 
 def test_car_offline_counts_as_parked(settings):
@@ -152,7 +152,7 @@ def test_custom_theme_delete_and_bad_colours(settings):
     assert service.save_theme({"bg": "#000000"}) is False               # missing colours
     assert service.change("theme", "custom-9") is False                 # no such theme
     assert service.delete_theme("custom-1")
-    assert store.value("settings", "theme") == "midnight"               # was in use, so back to default
+    assert store.value("settings", "theme") == "daylight"               # was in use, so back to default
     assert store.value("settings", "custom_themes") == []
 
 
@@ -196,19 +196,20 @@ def test_old_status_panel_settings_are_folded_into_one(tmp_path):
 
 def test_night_theme_for_headlights(settings):
     service, store, _, path = settings
-    # Default: night follows the day theme
-    assert store.value("settings", "night_theme") == "same"
+    # Default: dark Midnight at night (the day default is the bright Daylight)
+    assert store.value("settings", "night_theme") == "midnight"
+    assert service.change("night_theme", "same")
     assert service.change("night_theme", "graphite")
     assert service.change("night_theme", "no-such-theme") is False
     # Saving a custom theme from the Night slot sets the night theme, not the day one
     assert service.save_theme(COLORS, slot="night")
     assert store.value("settings", "night_theme") == "custom-1"
-    assert store.value("settings", "theme") == "midnight"
+    assert store.value("settings", "theme") == "daylight"
     # Survives a restart
     assert SettingsService(StateStore(), path, SimEqualizer()).values["night_theme"] == "custom-1"
-    # Deleting it puts night back to "same as day"
+    # Deleting it puts night back to the default
     assert service.delete_theme("custom-1")
-    assert store.value("settings", "night_theme") == "same"
+    assert store.value("settings", "night_theme") == "midnight"
 
 
 def test_choose_tiles_and_status_panel_rows(settings):

@@ -59,10 +59,11 @@ DEFAULTS = {
     "eq_gains": equalizer.PRESETS["Flat"],
     "volume_mode": "fixed",
     "startup_volume": 40,
-    "theme": "midnight",
+    "theme": "daylight",    # Trae, 16 Dec 2026: light theme by day
     # Theme used while the headlights are on (the Pico reads the radio plug's
-    # ILL+ wire). "same" = keep the day theme at night too.
-    "night_theme": "same",
+    # ILL+ wire). "same" = keep the day theme at night too. Defaults to the
+    # dark Midnight theme so the bright day theme doesn't glare at night.
+    "night_theme": "midnight",
     "status_panel": "right",
     "panel_width": "normal",
     "bar_size": "normal",
@@ -291,8 +292,8 @@ class SettingsService:
         return self.change("custom_themes", themes) and self.change(key, new_id)
 
     def delete_theme(self, theme_id: str) -> bool:
-        """Remove a custom theme. If it was in use, go back to Midnight
-        (day) or "same as day" (night)."""
+        """Remove a custom theme. If it was in use, go back to the
+        default (Daylight by day, Midnight at night)."""
         themes = [t for t in self.values["custom_themes"] if t["id"] != theme_id]
         if self.values["theme"] == theme_id and not self.change("theme", DEFAULTS["theme"]):
             return False

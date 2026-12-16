@@ -1119,7 +1119,7 @@ document.addEventListener("click", (event) => {
   }
   if (t.id === "te-delete") {
     const id = editor.id;
-    return showOverlay("Delete this theme?", "The screen goes back to Midnight if it was in use.",
+    return showOverlay("Delete this theme?", "The screen goes back to the default theme if it was in use.",
       [{ label: "Cancel" }, { label: "Delete", danger: true, action: () => { send({ cmd: "settings.delete_theme", id }); closeEditor(); } }]);
   }
   if (t.id === "startup-load") return send({ cmd: "startup.load_image" });
