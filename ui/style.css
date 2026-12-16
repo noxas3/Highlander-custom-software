@@ -122,6 +122,25 @@ body.panel-hidden #status { display: none; }
 }
 
 /* ---------------- Car health ---------------- */
+/* ---------------- Fuel page ---------------- */
+#view-fuel { flex-direction: column; padding: 3vh 2.5vw; gap: 2.4vh; }
+.fuel-top { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2vw; }
+.fuel-card { background: var(--panel-2); border-radius: 12px; padding: 2.2vh 1.6vw; display: flex; flex-direction: column; gap: 1.2vh; }
+.fuel-card > label, .fuel-chart > label { color: var(--muted); font-size: 1.9vh; }
+.big-num span { font-size: 9vh; font-weight: 300; line-height: 1; }
+.big-num small { font-size: 2.6vh; color: var(--muted); margin-left: 0.4em; }
+#range-card.low .big-num span { color: var(--warn); }   /* 30 mi or less */
+.fuel-gauge { height: 1.4vh; border-radius: 1vh; background: var(--panel); overflow: hidden; }
+.fuel-gauge i { display: block; height: 100%; background: var(--accent); }
+#range-card.low .fuel-gauge i { background: var(--warn); }
+.fuel-left { font-size: 2.2vh; }
+.fuel-rows > div { font-size: 2.1vh; padding: 1vh 0; }
+.fuel-card .pill { align-self: flex-start; background: var(--panel); }
+.fuel-chart { flex: 1; display: flex; flex-direction: column; gap: 1vh; min-height: 0; }
+.fuel-chart .bars { flex: 1; display: flex; align-items: flex-end; gap: 0.5vw; border-bottom: 1px solid var(--line); min-height: 8vh; }
+.fuel-chart .bars div { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
+.fuel-chart .bars div.gap { background: transparent; }
+.fuel-chart .bars span { position: absolute; top: -2.4vh; left: 0; right: 0; text-align: center; font-size: 1.5vh; color: var(--muted); }
 #view-car { flex-direction: column; padding: 3vh 2.5vw; gap: 3vh; }
 .car-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vw; }
 .tile { background: var(--panel-2); border-radius: 12px; padding: 2vh 1.2vw; }

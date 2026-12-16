@@ -28,6 +28,11 @@
                ac: false, recirc: false, rear_defrost: false, rear: false, cabin_f: 95, humidity_pct: 55,
                vent_f: 88, bypass: false },
     io: { acc: true, reverse: false },
+    // Fuel page (same maths as hamish/fuel/service.py). Starts with a pretend
+    // history so the preview has something to show while parked.
+    fuel: { instant_mpg: 0, drive_mpg: null, drive_miles: 0, trip_mpg: 21.8, trip_miles: 142.3,
+            average_mpg: 21.6, level_pct: 64, gallons_left: 12.3, range_miles: 245, reserve_miles: 20,
+            chart: [19.4, 22.8, 24.1, 18.2, null, null, 21.7, 23.5, 25.2, 20.9, 17.6, 22.3] },
     camera: { active: false, reason: "" },
     carplay: { available: false },
     music: { library: LIB, index: 0, playing: false, position: 0, volume: 40,
@@ -44,7 +49,7 @@
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
   const LAYOUT_DEFAULTS = { panel_side: "right", status_panel: "show", panel_width: "normal", bar_size: "normal",
-                            app_order: ["carplay", "music", "camera", "car", "system"] };
+                            app_order: ["carplay", "music", "camera", "car", "fuel", "system"] };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", volume_mode: "fixed", startup_volume: 40,
@@ -72,6 +77,7 @@
     c.coolant_f += (195 - c.coolant_f) * 0.005 * dt;
     c.throttle_pct = Math.round(Math.min(100, c.speed_mph * 0.8 + (c.speed_mph ? 8 : 0)));
     c.load_pct = Math.round(Math.min(100, c.throttle_pct * 1.2 + 15));
+    fuelStep(dt);
 
     // reverse -> camera, and it lingers 3 s after
     const rev = gear === "R";
@@ -101,6 +107,31 @@
       S.power.seconds_left = Math.max(0, Math.round(countdown));
       if (countdown <= 0) S.power = { state: "off", seconds_left: 0 };
     }
+  }
+
+  // ---------------------------------------------------------------- fuel
+  const TANK = 19.2, fuelSums = { dm: 0, dg: 0, tm: 142.3, tg: 142.3 / 21.8, am: 100, ag: 100 / 21.6, min: [0, 0, 0] };
+  const mpg = (m, g) => (g > 0.001 && m > 0.05 ? Math.round((m / g) * 10) / 10 : null);
+  function fuelStep(dt) {
+    const c = S.car, f = S.fuel, z = fuelSums;
+    if (!c.online) return;
+    const maf = 2.5 + 0.45 * c.throttle_pct;                 // pretend air flow, g/s
+    const gph = (maf * 3600) / (14.7 * 2748);
+    const miles = (c.speed_mph * dt) / 3600, gal = (gph * dt) / 3600;
+    c.fuel_pct = Math.max(0, c.fuel_pct - (gal / TANK) * 100);
+    z.dm += miles; z.dg += gal; z.tm += miles; z.tg += gal;
+    const keep = Math.exp(-miles / 100); z.am = z.am * keep + miles; z.ag = z.ag * keep + gal;
+    z.min[0] += miles; z.min[1] += gal; z.min[2] += dt;
+    if (z.min[2] >= 60) { f.chart = [...f.chart, mpg(z.min[0], z.min[1])].slice(-20); z.min = [0, 0, 0]; }
+    const avg = z.am / z.ag;
+    Object.assign(f, {
+      instant_mpg: c.speed_mph >= 1 ? Math.round(Math.min(99, c.speed_mph / gph) * 10) / 10 : 0,
+      drive_mpg: mpg(z.dm, z.dg), drive_miles: Math.round(z.dm * 10) / 10,
+      trip_mpg: mpg(z.tm, z.tg), trip_miles: Math.round(z.tm * 10) / 10,
+      average_mpg: Math.round(avg * 10) / 10, level_pct: c.fuel_pct,
+      gallons_left: Math.round((c.fuel_pct / 100) * TANK * 10) / 10,
+      range_miles: Math.max(0, Math.floor((c.fuel_pct / 100) * TANK * avg - 20)),   // hidden 20 mi reserve
+    });
   }
 
   function autoStep() {
@@ -133,6 +164,7 @@
       case "music.next": play(m.index + 1); break;
       case "music.prev": m.position > 3 ? (m.position = 0) : play(m.index - 1); break;
       case "music.volume": m.volume = Math.max(0, Math.min(100, cmd.value)); break;
+      case "fuel.reset_trip": fuelSums.tm = 0; fuelSums.tg = 0; S.fuel.trip_miles = 0; S.fuel.trip_mpg = null; break;
       case "codes.read":
         S.codes.busy = true; later(800, () => Object.assign(S.codes, { busy: false, message: "Checked just now" }));
         break;

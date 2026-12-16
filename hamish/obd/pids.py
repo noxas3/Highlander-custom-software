@@ -56,8 +56,12 @@ LIVE_PIDS: list[Pid] = [
     Pid(0x0F, "intake_f", "Intake air", "F", 1, lambda d: _c_to_f(d[0] - 40), every=8),
     # Throttle position = A * 100 / 255 (%)
     Pid(0x11, "throttle_pct", "Throttle", "%", 1, lambda d: round(d[0] * 100 / 255), every=2),
-    # Fuel level = A * 100 / 255 (%)
-    Pid(0x2F, "fuel_pct", "Fuel", "%", 1, lambda d: round(d[0] * 100 / 255), every=16),
+    # Fuel level = A * 100 / 255 (%). Kept to one decimal: the range estimate uses it.
+    Pid(0x2F, "fuel_pct", "Fuel", "%", 1, lambda d: round(d[0] * 100 / 255, 1), every=16),
+    # Mass air flow = (256*A + B) / 100 grams of air per second.
+    # The engine burns 1 g of fuel per 14.7 g of air, so this tells us how
+    # much fuel is being used right now (see hamish/fuel/service.py).
+    Pid(0x10, "maf_gps", "Air flow", "g/s", 2, lambda d: (d[0] * 256 + d[1]) / 100),
     # Engine load = A * 100 / 255 (%)
     Pid(0x04, "load_pct", "Engine load", "%", 1, lambda d: round(d[0] * 100 / 255), every=2),
 ]

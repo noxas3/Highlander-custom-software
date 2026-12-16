@@ -176,3 +176,14 @@ async def test_volume_can_follow_the_last_drive(unit):
         assert again.store.value("music", "playing") is False # local music wasn't playing
     finally:
         await again.stop()
+
+
+async def test_fuel_page_numbers_come_from_the_car(unit):
+    unit.world.loop_drive_cycle = False
+    unit.world.gear, unit.world.speed_mph, unit.world.throttle_pct = "D", 40.0, 40.0
+    await asyncio.sleep(2.5)
+    f = unit.store.get("fuel")
+    assert f["instant_mpg"] == pytest.approx(22, abs=2)
+    assert f["range_miles"] is not None and f["level_pct"] > 0
+    await unit.handle_command({"cmd": "fuel.reset_trip"})
+    assert unit.store.value("fuel", "trip_miles") == 0.0

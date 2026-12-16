@@ -119,6 +119,22 @@ class SettingsConfig:
 
 
 @dataclass
+class FuelConfig:
+    # 2019 Highlander tank size (Toyota spec, all trims), in US gallons
+    tank_gallons: float = 19.2
+    # Hidden reserve: the range shown is this many miles LESS than the real
+    # estimate, so "0 mi" still leaves about 20 miles to find a gas station.
+    reserve_miles: float = 20.0
+    # Starting guess for the average, until Hamish has driven enough to learn
+    # its own (roughly the EPA combined figure for the V6)
+    default_mpg: float = 22.0
+    # The average used for range covers roughly the last this-many miles
+    average_over_miles: float = 100.0
+    # Saved trip and average numbers (must be on the writable data area)
+    path: str = "/opt/hamish/fuel.json"
+
+
+@dataclass
 class ServerConfig:
     host: str = "127.0.0.1"
     port: int = 8080
@@ -131,6 +147,7 @@ class Config:
     climate: ClimateConfig = field(default_factory=ClimateConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
     music: MusicConfig = field(default_factory=MusicConfig)
+    fuel: FuelConfig = field(default_factory=FuelConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
@@ -170,6 +187,8 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.update.base_dir = str(Path(tempfile.gettempdir()) / "hamish-sim-install")
         if config.settings.path == SettingsConfig.path:
             config.settings.path = str(Path(tempfile.gettempdir()) / "hamish-sim-settings.json")
+        if config.fuel.path == FuelConfig.path:
+            config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         if config.settings.resume_path == SettingsConfig.resume_path:
             config.settings.resume_path = str(Path(tempfile.gettempdir()) / "hamish-sim-resume.json")
     return config

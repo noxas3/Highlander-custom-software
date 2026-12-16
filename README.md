@@ -49,6 +49,14 @@ At key-off the head unit saves what you were doing to `/opt/hamish/resume.json`
 * the volume is a fixed startup volume or the last one used (capped at 75),
   chosen in Settings > Sound.
 
+## Fuel page
+
+Instant, this-drive, trip and average MPG, worked out from the car's speed and
+air-flow readings (`hamish/fuel/service.py`), plus a 20-minute chart. The
+estimated range uses the ~100-mile average and **keeps a hidden 20-mile
+reserve**: when it shows 0 mi there are still about 20 miles of fuel left.
+Tank size, reserve and starting MPG are in the `[fuel]` section of the config.
+
 ## Custom startup
 
 Booting shows the HAMISH logo in two steps, so Linux text never appears:

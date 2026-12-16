@@ -118,6 +118,9 @@ class SimulatedEcu:
         if pid == 0x42:  # module voltage in mV
             mv = round(w.battery_v * 1000)
             return bytes([mv >> 8, mv & 0xFF])
+        if pid == 0x10:  # mass air flow, g/s * 100, two bytes
+            raw = round(w.maf_gps * 100)
+            return bytes([raw >> 8 & 0xFF, raw & 0xFF])
         if pid in (0x11, 0x2F, 0x04):  # percentages scaled to 0..255
             pct = {0x11: w.throttle_pct, 0x2F: w.fuel_pct, 0x04: min(100, w.throttle_pct * 1.2 + 15)}[pid]
             return bytes([round(pct * 255 / 100)])

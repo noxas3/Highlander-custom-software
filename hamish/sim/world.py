@@ -55,6 +55,8 @@ class World:
     battery_v: float = 12.6
     throttle_pct: float = 0.0
     fuel_pct: float = 64.0
+    maf_gps: float = 0.0           # mass air flow, grams of air per second
+    tank_gallons: float = 19.2
     gear: str = "P"                # P, R, N, D
     acc_on: bool = True            # key in accessory/on
     loop_drive_cycle: bool = True  # set False in tests to control things by hand
@@ -103,10 +105,17 @@ class World:
             # coolant warms toward 195 F like a real thermostat
             self.coolant_f += (195 - self.coolant_f) * 0.005 * dt
             self.battery_v = 14.1  # alternator charging
+            # Air flow: ~2.5 g/s at idle, more with throttle. Tuned so steady
+            # town driving gives about 22 MPG, like the real V6.
+            self.maf_gps = 2.5 + 0.45 * self.throttle_pct
+            # Burn the matching fuel out of the tank (14.7 g air per g fuel)
+            gallons = self.maf_gps * dt / (14.7 * 2748.0)
+            self.fuel_pct = max(0.0, self.fuel_pct - gallons / self.tank_gallons * 100)
         else:
             self.rpm = 0
             self.coolant_f += (self.ambient_f - self.coolant_f) * 0.001 * dt
             self.battery_v = 12.5
+            self.maf_gps = 0.0
 
     def _cabin(self, dt: float) -> None:
         c = self.climate

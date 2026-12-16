@@ -36,7 +36,7 @@ MAX_CUSTOM_THEMES = 8
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 PANEL_WIDTHS = ("narrow", "normal", "wide")
 BAR_SIZES = ("compact", "normal", "large")
-APPS = ("carplay", "music", "camera", "car", "system")
+APPS = ("carplay", "music", "camera", "car", "fuel", "system")
 STARTUP_STYLES = ("animated", "simple", "off")
 # Volume when the car starts (Settings > Sound):
 #   "fixed" = always start at startup_volume
@@ -89,6 +89,11 @@ class SettingsService:
             return values
         # Custom themes first, so that "theme": "custom-2" can be checked against them
         keys = sorted(saved, key=lambda k: k != "custom_themes")
+        # A software update can add a new app button (e.g. Fuel). Add any new
+        # ones to the end of a saved order instead of throwing the order away.
+        order = saved.get("app_order")
+        if isinstance(order, list) and set(order) <= set(APPS):
+            saved["app_order"] = order + [a for a in APPS if a not in order]
         for key in keys:
             value = saved[key]
             try:

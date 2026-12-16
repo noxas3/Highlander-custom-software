@@ -24,6 +24,11 @@ linger_seconds = 3.0
 [music]
 folders = ["/home/pi/Music", "/media"]
 
+[fuel]
+tank_gallons = 19.2     # 2019 Highlander
+reserve_miles = 20      # range shows 0 with about this many miles of fuel left
+default_mpg = 22        # starting guess until Hamish learns its own average
+
 [power]
 shutdown_delay = 3.0      # seconds after key-off before the Pi shuts down
 

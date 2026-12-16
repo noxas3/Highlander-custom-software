@@ -22,6 +22,7 @@ from .camera.service import CameraService, FfmpegCamera, TestPatternCamera
 from .carplay.livi import CarPlayManager
 from .climate.service import ClimateService
 from .config import Config
+from .fuel.service import FuelService
 from .music import library
 from .music.player import MpvPlayer, MusicService, SimPlayer
 from .obd.service import ObdService
@@ -34,7 +35,7 @@ from .settings.service import SettingsService
 
 log = logging.getLogger(__name__)
 
-VIEWS = ("carplay", "music", "camera", "car", "system")
+VIEWS = ("carplay", "music", "camera", "car", "fuel", "system")
 
 
 class HeadUnit:
@@ -53,6 +54,7 @@ class HeadUnit:
             self._start_simulator()
 
         self.obd = ObdService(c.obd, self.store)
+        self.fuel = FuelService(c.fuel, self.store)
         self.climate = ClimateService(c.climate, self.store, self._open_climate_transport)
         self.camera = CameraService(c.camera, self.store)
         self.camera_source = TestPatternCamera(c.camera) if c.simulate else FfmpegCamera(c.camera)
@@ -81,7 +83,7 @@ class HeadUnit:
         for coro in (
             self.obd.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
-            self.resume.run(),
+            self.resume.run(), self.fuel.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -114,6 +116,7 @@ class HeadUnit:
         # Remember what was playing, THEN stop the music (avoids a pop) and
         # tell the Pico we're going down
         self.resume.final_save()
+        self.fuel.save()
         asyncio.get_running_loop().create_task(self.music.pause())
         self.climate.send_shutdown()
 
@@ -192,6 +195,8 @@ class HeadUnit:
                 await self.update.install()
             elif name == "update.rollback":
                 await self.update.roll_back()
+            elif name == "fuel.reset_trip":
+                self.fuel.reset_trip()
             elif name == "codes.read":
                 await self.obd.refresh_codes()
             elif name == "codes.clear":

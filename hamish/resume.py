@@ -2,7 +2,7 @@
 Pick up where the last drive left off.
 
 What is remembered (in resume.json, next to settings.json):
-  * which screen was open: CarPlay, Music or Car health
+  * which screen was open: CarPlay, Music, Car health or Fuel
   * the local song, how far into it, and whether it was playing
   * the volume
 
@@ -38,7 +38,7 @@ log = logging.getLogger(__name__)
 
 # Screens worth coming back to. Camera and Settings are never restored:
 # the camera comes on by itself in reverse, and Settings is a one-off visit.
-RESUMABLE_VIEWS = ("carplay", "music", "car")
+RESUMABLE_VIEWS = ("carplay", "music", "car", "fuel")
 SAVE_DELAY = 2.0          # seconds to wait after a change before saving
 PLAYING_SAVE_EVERY = 15.0  # seconds between saves while a song plays
 

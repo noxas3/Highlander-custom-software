@@ -171,3 +171,11 @@ def test_startup_volume_settings(settings):
     assert service.change("startup_volume", 150) is False
     assert service.change("startup_volume", True) is False
     assert service.change("volume_mode", "loud") is False
+
+
+def test_new_app_buttons_are_added_to_an_old_saved_order(tmp_path):
+    # A settings file from before the Fuel page existed
+    path = tmp_path / "settings.json"
+    path.write_text('{"app_order": ["music", "carplay", "camera", "car", "system"]}')
+    service = SettingsService(StateStore(), path, SimEqualizer())
+    assert service.values["app_order"] == ["music", "carplay", "camera", "car", "system", "fuel"]

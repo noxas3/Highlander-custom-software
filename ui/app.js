@@ -95,6 +95,8 @@ function render() {
   $("st-outside").textContent = car.online ? `${num(car.ambient_f)}°F` : "--";
   $("st-inside").textContent = climate.cabin_f !== undefined ? `${num(climate.cabin_f)}°F` : "--";
   $("st-fuel").textContent = car.online ? `${num(car.fuel_pct)}%` : "--";
+  const fuel = state.fuel || {};
+  $("st-range").textContent = car.online && fuel.range_miles != null ? `${fuel.range_miles} mi` : "--";
 
   const stored = codes.stored || [];
   const light = $("engine-light");
@@ -112,11 +114,18 @@ function render() {
     // With climate set aside, the Pico still reports the key and reverse gear
     warnings.push("Pico offline: no reverse or key-off signal");
   }
+  // Range already has the 20 mi reserve taken off, so "0 mi" = about 20 mi left
+  if (car.online && fuel.range_miles != null && fuel.range_miles <= 30) {
+    warnings.push(fuel.range_miles === 0
+      ? `Fuel reserve: about ${fuel.reserve_miles} mi left. Find a gas station.`
+      : `Low fuel: ${fuel.range_miles} mi before the reserve`);
+  }
   $("warnings").innerHTML = warnings.map((w) => `<div>${w}</div>`).join("");
 
   renderClimate(climate);
   renderMusic(music);
   renderCar(car, codes);
+  renderFuel(fuel, car.online);
   renderPower(state.power || {});
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
@@ -208,6 +217,35 @@ function renderCar(car, codes) {
   }
 }
 
+function renderFuel(f, online) {
+  const show = (v, unit = "") => (online && v !== null && v !== undefined ? `${v}${unit}` : "--");
+  $("fuel-range").textContent = show(f.range_miles);
+  $("range-card").classList.toggle("low", online && f.range_miles != null && f.range_miles <= 30);
+  $("fuel-gauge-fill").style.width = `${online ? f.level_pct || 0 : 0}%`;
+  $("fuel-left").textContent = online && f.level_pct != null
+    ? `${Math.round(f.level_pct)}% · ${f.gallons_left} gal in the tank` : "--";
+  $("fuel-reserve").textContent =
+    `Keeps a hidden ${f.reserve_miles ?? 20} mi reserve: at 0 mi you can still drive about ${f.reserve_miles ?? 20} mi. ` +
+    `Uses your average of ${f.average_mpg ?? "--"} mpg.`;
+  $("fuel-instant").textContent = show(f.instant_mpg);
+  $("fuel-drive").textContent = f.drive_mpg != null ? `${f.drive_mpg} mpg · ${f.drive_miles} mi` : `-- mpg · ${f.drive_miles ?? 0} mi`;
+  $("fuel-trip").textContent = f.trip_mpg != null ? `${f.trip_mpg} mpg · ${f.trip_miles} mi` : `-- mpg · ${f.trip_miles ?? 0} mi`;
+  $("fuel-avg").textContent = show(f.average_mpg, " mpg");
+
+  // Bar chart: one bar per minute, scaled to the best minute (at least 30 mpg tall)
+  const chart = f.chart || [];
+  const key = JSON.stringify(chart);
+  if ($("fuel-chart").dataset.key !== key) {        // only redraw when a minute finishes
+    $("fuel-chart").dataset.key = key;
+    const top = Math.max(30, ...chart.filter((v) => v !== null));
+    const bars = chart.map((v) => v === null
+      ? `<div class="gap"></div>`                                  // a minute spent parked
+      : `<div style="height:${(v / top) * 100}%"><span>${Math.round(v)}</span></div>`);
+    while (bars.length < 20) bars.unshift(`<div class="gap"></div>`);   // fill from the right
+    $("fuel-chart").innerHTML = bars.join("");
+  }
+}
+
 function renderPower(p) {
   if (p.state === "shutting_down") {
     showOverlay("Goodbye", `Shutting down in ${p.seconds_left} s.`, []);
@@ -235,7 +273,7 @@ const CHOICES = {
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
 };
-const APP_NAMES = { carplay: "CarPlay", music: "Music", camera: "Camera", car: "Car health", system: "Settings" };
+const APP_NAMES = { carplay: "CarPlay", music: "Music", camera: "Camera", car: "Car health", fuel: "Fuel", system: "Settings" };
 let settingsKey = "";  // only rebuild the settings controls when something changed
 
 function renderSettings(s) {
@@ -509,6 +547,10 @@ document.addEventListener("click", (event) => {
     return playSplash(s.startup_style === "off" ? "animated" : s.startup_style, s.startup_text, s.startup_subtext);
   }
   if (t.dataset.preset) return send({ cmd: "settings.set", key: "eq_preset", value: t.dataset.preset });
+  if (t.id === "fuel-reset") {
+    return showOverlay("Reset the trip?", "Trip miles and MPG go back to zero. The average and range are not affected.",
+      [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);
+  }
   if (t.id === "theme-new") return openEditor(null);
   if (t.dataset.themeId) {
     // Tap a custom theme that's already on = edit it; otherwise switch to it
