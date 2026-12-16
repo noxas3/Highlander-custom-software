@@ -44,7 +44,7 @@ DEFAULTS = {
     # Startup screen (Settings > Theme). The words can be changed in settings.json.
     "startup_style": "animated",
     "startup_text": "HAMISH",
-    "startup_subtext": "Highlander",
+    "startup_subtext": "the Highlander",
 }
 
 

@@ -48,7 +48,7 @@
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight",
-                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "Highlander", ...structuredClone(LAYOUT_DEFAULTS) };
+                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", ...structuredClone(LAYOUT_DEFAULTS) };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive
   let t = 0, manualGear = true, gear = "P", linger = 0, countdown = 0;

@@ -3,7 +3,7 @@ Draw the boot logo that the Pi shows while Linux starts (before the screen
 app is ready), so the start-up looks the same from power-on to the main screen.
 
     python tools/make_boot_logo.py deploy/plymouth/hamish/logo.png
-    python tools/make_boot_logo.py logo.png --text "HAMISH" --sub "Highlander"
+    python tools/make_boot_logo.py logo.png --text "HAMISH" --sub "the Highlander"
 
 The image is white thin letters with a soft blue beam, on transparent
 background (Plymouth puts it on black).
@@ -66,7 +66,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--text", default="HAMISH")
-    ap.add_argument("--sub", default="Highlander")
+    ap.add_argument("--sub", default="the Highlander")
     args = ap.parse_args()
     make(args.text, args.sub).save(args.out)
     print("Wrote", args.out)
