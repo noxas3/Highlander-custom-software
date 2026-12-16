@@ -338,6 +338,11 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 .report-checks li, .report-codes li { display: flex; align-items: center; gap: 1vw; padding: 1.1vh 0;
   border-bottom: 1px solid var(--line); font-size: 2.1vh; }
 .report-checks li:last-child, .report-codes li:last-child { border-bottom: 0; }
+/* Lines fade in one at a time, 0.25 s apart, when the report appears */
+.report-checks li, .report-codes li { opacity: 0; animation: report-line 0.5s ease-out forwards;
+  animation-delay: calc(0.3s + var(--i, 0) * 0.25s); }
+@keyframes report-line { from { opacity: 0; transform: translateY(1vh); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .report-checks li, .report-codes li { animation: none; opacity: 1; } }
 .report-body .mark { width: 3.2vh; height: 3.2vh; border-radius: 50%; display: grid; place-items: center;
   font-size: 2vh; font-weight: 700; flex-shrink: 0; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); }
 .report-body li.warn .mark { background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn); }

@@ -295,20 +295,22 @@ function renderReport(r, p) {
     `<div><label>${l}</label><span>${v}</span><small>${u}</small></div>`).join("");
 
   // ✓ = stayed in the healthy range all drive, ! = worth a look, – = no reading
-  $("report-checks").innerHTML = (r.checks || []).map((c) => {
+  // Each line fades in one after another (--i = its place in the list)
+  $("report-checks").innerHTML = (r.checks || []).map((c, i) => {
     const cls = c.missing ? "missing" : c.ok ? "" : "warn";
     const mark = c.missing ? "–" : c.ok ? "✓" : "!";
-    return `<li class="${cls}"><span class="mark">${mark}</span><span class="what">${escapeHtml(c.name)}</span>
+    return `<li class="${cls}" style="--i:${i}"><span class="mark">${mark}</span><span class="what">${escapeHtml(c.name)}</span>
               <span class="seen">${escapeHtml(c.detail)}</span></li>`;
   }).join("");
 
   const codes = r.codes || [];
   $("report-codes").innerHTML = codes.length
-    ? codes.map((c) => `<li><span class="code">${escapeHtml(c.code)}</span>
+    // the fault codes follow on after the health check lines
+    ? codes.map((c, i) => `<li style="--i:${(r.checks || []).length + i}"><span class="code">${escapeHtml(c.code)}</span>
          <span style="flex:1">${escapeHtml(c.text)}</span>
          ${c.new ? '<span class="tag new">New this drive</span>' : ""}
          <span class="tag ${c.kind}">${c.kind === "stored" ? "Confirmed" : "Pending"}</span></li>`).join("")
-    : `<li><span class="mark">✓</span>No fault codes</li>`;
+    : `<li style="--i:${(r.checks || []).length}"><span class="mark">✓</span>No fault codes</li>`;
 }
 
 // ------------------------------------------------------------- settings
