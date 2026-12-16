@@ -51,6 +51,9 @@ DEFAULTS = {
     "volume_mode": "fixed",
     "startup_volume": 40,
     "theme": "midnight",
+    # Theme used while the headlights are on (the Pico reads the radio plug's
+    # ILL+ wire). "same" = keep the day theme at night too.
+    "night_theme": "same",
     "status_panel": "right",
     "panel_width": "normal",
     "bar_size": "normal",
@@ -142,6 +145,11 @@ class SettingsService:
             if value not in THEMES and value not in [t["id"] for t in custom_themes]:
                 raise ValueError("unknown theme")
             return value
+        if key == "night_theme":
+            # Night can also be "same" (= follow the day theme)
+            if value != "same" and value not in THEMES and value not in [t["id"] for t in custom_themes]:
+                raise ValueError("unknown theme")
+            return value
         if key == "custom_themes":
             if not isinstance(value, list) or len(value) > MAX_CUSTOM_THEMES:
                 raise ValueError(f"up to {MAX_CUSTOM_THEMES} custom themes")
@@ -200,8 +208,11 @@ class SettingsService:
         return True
 
     # -------------------------------------------------------- custom themes
-    def save_theme(self, colors: dict, theme_id: str | None = None) -> bool:
+    def save_theme(self, colors: dict, theme_id: str | None = None, slot: str = "day") -> bool:
         """Save a custom theme and switch to it.
+
+        slot says which theme it becomes: "day" (the normal theme) or
+        "night" (used while the headlights are on).
 
         With theme_id of an existing custom theme, that one is overwritten
         ("Save"); without, a new one is added ("Save as new") and named
@@ -218,12 +229,16 @@ class SettingsService:
             new_id = f"custom-{n}"
             themes.append({"id": new_id, "name": f"Custom {n}", "colors": colors})
         # change() does the driving lock and the colour checks
-        return self.change("custom_themes", themes) and self.change("theme", new_id)
+        key = "night_theme" if slot == "night" else "theme"
+        return self.change("custom_themes", themes) and self.change(key, new_id)
 
     def delete_theme(self, theme_id: str) -> bool:
-        """Remove a custom theme. If it was in use, go back to Midnight."""
+        """Remove a custom theme. If it was in use, go back to Midnight
+        (day) or "same as day" (night)."""
         themes = [t for t in self.values["custom_themes"] if t["id"] != theme_id]
         if self.values["theme"] == theme_id and not self.change("theme", DEFAULTS["theme"]):
+            return False
+        if self.values["night_theme"] == theme_id and not self.change("night_theme", DEFAULTS["night_theme"]):
             return False
         return self.change("custom_themes", themes)
 

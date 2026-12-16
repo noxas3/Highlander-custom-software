@@ -69,6 +69,7 @@ class World:
     tank_gallons: float = 19.2
     gear: str = "P"                # P, R, N, D
     acc_on: bool = True            # key in accessory/on
+    headlights: bool = False       # simulator button: lights on = night theme
     loop_drive_cycle: bool = True  # set False in tests to control things by hand
     drive_style: str = "loop"      # loop, slow, moderate, fast or stop (see top of file)
     style_t: float = 0.0           # seconds since the current style was picked

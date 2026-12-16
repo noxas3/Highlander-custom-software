@@ -188,3 +188,20 @@ def test_old_status_panel_settings_are_folded_into_one(tmp_path):
     assert SettingsService(StateStore(), path, SimEqualizer()).values["status_panel"] == "left"
     path.write_text('{"status_panel": "hide", "panel_side": "left"}')
     assert SettingsService(StateStore(), path, SimEqualizer()).values["status_panel"] == "hide"
+
+
+def test_night_theme_for_headlights(settings):
+    service, store, _, path = settings
+    # Default: night follows the day theme
+    assert store.value("settings", "night_theme") == "same"
+    assert service.change("night_theme", "graphite")
+    assert service.change("night_theme", "no-such-theme") is False
+    # Saving a custom theme from the Night slot sets the night theme, not the day one
+    assert service.save_theme(COLORS, slot="night")
+    assert store.value("settings", "night_theme") == "custom-1"
+    assert store.value("settings", "theme") == "midnight"
+    # Survives a restart
+    assert SettingsService(StateStore(), path, SimEqualizer()).values["night_theme"] == "custom-1"
+    # Deleting it puts night back to "same as day"
+    assert service.delete_theme("custom-1")
+    assert store.value("settings", "night_theme") == "same"

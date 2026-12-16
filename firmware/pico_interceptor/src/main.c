@@ -261,6 +261,8 @@ int main(void)
 
     uint32_t last_status = 0, last_sensor = 0, last_relay_us = 0, acc_changed_at = 0, relay_on_since = 0;
     bool acc_debounced = acc_raw(), acc_last_raw = acc_debounced, defrost_was_down = false;
+    bool lights_debounced = lights_raw(), lights_last_raw = lights_debounced;
+    uint32_t lights_changed_at = 0;
     char line[64], status[200];
 
     while (true) {
@@ -304,6 +306,11 @@ int main(void)
         if (acc_now != acc_last_raw) { acc_last_raw = acc_now; acc_changed_at = t; }
         if (acc_now != acc_debounced && t - acc_changed_at >= ACC_DEBOUNCE_MS) acc_debounced = acc_now;
 
+        /* 6b. Headlights, debounced so a flash of the lights doesn't flip the theme */
+        bool lights_now = lights_raw();
+        if (lights_now != lights_last_raw) { lights_last_raw = lights_now; lights_changed_at = t; }
+        if (lights_now != lights_debounced && t - lights_changed_at >= LIGHTS_DEBOUNCE_MS) lights_debounced = lights_now;
+
         /* 7. Power state machine */
         power_inputs_t pin = {.acc = acc_debounced, .pi_halted = pi_halted()};
         power_outputs_t pout = power_step(&power, &pin, t);
@@ -321,6 +328,7 @@ int main(void)
             last_status = t;
             inputs.acc = acc_debounced;
             inputs.reverse = reverse_raw();
+            inputs.lights = lights_debounced;
             inputs.bypass = !in_line;
             inputs.lin_ok = (t - car_lin.last_frame_ms) < 1000;
             host_format_status(status, sizeof status, run_mode ? &reported : &want, &inputs);

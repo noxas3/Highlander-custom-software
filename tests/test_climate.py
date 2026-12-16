@@ -47,10 +47,11 @@ def test_parses_the_exact_line_the_pico_firmware_prints():
     # Copied from host_format_status() in firmware/pico_interceptor/src/host_proto.c,
     # with the extra fields main.c adds. "nan" = vent probe not fitted.
     line = ("STATUS fan=5 blend=100 mode=feet_defrost ac=1 recirc=0 rdef=1 rear=0 "
-            "cabin=72.4 hum=41 vent=nan acc=1 rev=0 bypass=0 lin=ok vbat=14.1 pwr=running")
+            "cabin=72.4 hum=41 vent=nan acc=1 rev=0 lights=1 bypass=0 lin=ok vbat=14.1 pwr=running")
     v = protocol.parse_line(line).values
     assert v["fan"] == 5 and v["mode"] == "feet_defrost" and v["rear_defrost"] is True
     assert v["cabin_f"] == 72.4 and "vent_f" not in v and v["lin"] == "ok"
+    assert v["lights"] is True   # headlights on (radio plug ILL+), picks the night theme
 
 
 def test_auto_works_without_a_vent_probe():

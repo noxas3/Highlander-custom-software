@@ -28,6 +28,7 @@
     <span>SIMULATOR</span>
     <button data-sim="sim.reverse">Toggle reverse</button>
     <button data-sim="sim.key">Toggle key</button>
+    <button data-sim="sim.lights" id="sim-lights">Headlights</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
     <!-- How the pretend car drives. The lit button is the one in use. -->
     <span class="sim-group">Drive:
@@ -166,6 +167,9 @@
           </div>
 
           <div class="tab-panel hidden" data-panel="theme">
+            <!-- Day theme, and a night theme used while the headlights are on -->
+            <div class="set-row"><label>Theme for</label><div class="choice" id="theme-slot"></div></div>
+            <p class="muted small" id="theme-slot-note"></p>
             <div class="swatches" id="theme-list"></div>
             <!-- Custom theme editor: pick a part of the screen, then move the
                  colour sliders. The whole screen previews it as you go. -->

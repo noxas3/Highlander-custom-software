@@ -91,6 +91,8 @@ function render() {
 
   // ---- status panel
   $("speed").textContent = car.online ? Math.round(car.speed_mph || 0) : "--";
+  // Simulator bar: light up the Headlights button while the pretend lights are on
+  if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
   $("gear").innerHTML = state.io && state.io.reverse ? "P <b>R</b> N D" : "";
   $("rpm-fill").style.width = `${Math.min(100, ((car.rpm || 0) / 6500) * 100)}%`;
   $("rpm-label").textContent = car.online ? `${Math.round(car.rpm || 0).toLocaleString()} rpm` : "rpm";
@@ -333,13 +335,22 @@ const CHOICES = {
 };
 const APP_NAMES = { carplay: "CarPlay", music: "Music", camera: "Camera", car: "Car health", fuel: "Fuel", system: "Settings" };
 let settingsKey = "";  // only rebuild the settings controls when something changed
+// Which theme the Theme tab is choosing: "day" (normal) or "night" (headlights on)
+let themeSlot = "day";
+
+// The theme to show right now: the night theme while the headlights are on
+// (the Pico reports the radio plug's ILL+ wire as io.lights), else the day one.
+function currentThemeId(s) {
+  const night = state.io && state.io.lights && s.night_theme && s.night_theme !== "same";
+  return night ? s.night_theme : s.theme;
+}
 
 function renderSettings(s) {
   if (!s.theme) return;
   // Apply theme and layout to the whole screen (these work while driving too).
   // While the custom theme editor is open, it controls the colours instead.
   if (editor && s.locked) closeEditor();   // started driving mid-edit: drop the unsaved colours
-  if (!editor) applyTheme(s.theme, s.custom_themes);
+  if (!editor) applyTheme(currentThemeId(s), s.custom_themes);
   document.body.classList.toggle("panel-hidden", s.status_panel === "hide");
   document.body.classList.toggle("panel-left", s.status_panel === "left");
   document.body.classList.toggle("panel-narrow", s.panel_width === "narrow");
@@ -356,7 +367,7 @@ function renderSettings(s) {
   $("set-fields").disabled = !!s.locked;
   $("set-message").textContent = s.message || "";
 
-  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_width, s.bar_size,
+  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.night_theme, themeSlot, !!(state.io && state.io.lights), s.panel_width, s.bar_size,
                               s.app_order, s.startup_style, s.status_panel, s.custom_themes,
                               s.volume_mode, s.startup_volume]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
@@ -370,13 +381,24 @@ function renderSettings(s) {
               data-band="${i}" aria-label="${label} Hz"><span>${label}</span></div>`;
   }).join("");
 
+  // Day / Night picker: which slot the swatches below choose for
+  $("theme-slot").innerHTML = [["day", "Day"], ["night", "Night (headlights on)"]].map(([v, label]) =>
+    `<button data-theme-slot="${v}" class="${themeSlot === v ? "on" : ""}">${label}</button>`).join("");
+  const lightsOn = !!(state.io && state.io.lights);
+  $("theme-slot-note").textContent = s.night_theme === "same"
+    ? "Night uses the day theme. Pick a night theme to switch when the headlights come on."
+    : `Headlights are ${lightsOn ? "on, so the night theme is showing" : "off, so the day theme is showing"}.`;
+
   // Built-in themes, then the driver's saved custom themes, then "+ Custom".
+  // In the Night slot there is also "Same as day" at the front.
   // Tapping a custom theme that is already on opens it in the editor.
+  const active = themeSlot === "night" ? s.night_theme : s.theme;
   const customs = (s.custom_themes || []).map((t) => [t.id, t.name, [t.colors.bg, t.colors.panel, t.colors.accent]]);
-  $("theme-list").innerHTML = [...THEMES, ...customs].map(([id, name, colors]) =>
-    `<button data-theme-id="${id}" class="${id === s.theme ? "on" : ""}">
-       <i>${colors.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${escapeHtml(name)}${
-         id === s.theme && id.startsWith("custom-") ? " <small class='muted'>(tap to edit)</small>" : ""}</button>`).join("")
+  const same = themeSlot === "night" ? [["same", "Same as day", []]] : [];
+  $("theme-list").innerHTML = [...same, ...THEMES, ...customs].map(([id, name, colors]) =>
+    `<button data-theme-id="${id}" class="${id === active ? "on" : ""}">
+       <i>${colors.length ? colors.map((c) => `<b style="background:${c}"></b>`).join("") : "="}</i>${escapeHtml(name)}${
+         id === active && id.startsWith("custom-") ? " <small class='muted'>(tap to edit)</small>" : ""}</button>`).join("")
     + `<button class="add" id="theme-new"><i>+</i>Custom</button>`;
 
   for (const box of document.querySelectorAll(".choice[data-key]")) {
@@ -456,7 +478,9 @@ function openEditor(id) {
   const s = state.settings || {};
   const custom = (s.custom_themes || []).find((t) => t.id === id);
   // Start from the custom theme being edited, or from the theme that's on now
-  const start = custom ? custom.colors : THEME_BASE[s.theme] || THEME_BASE.midnight;
+  const slotTheme = themeSlot === "night" && s.night_theme !== "same" ? s.night_theme : s.theme;
+  const slotCustom = (s.custom_themes || []).find((t) => t.id === slotTheme);
+  const start = custom ? custom.colors : slotCustom ? slotCustom.colors : THEME_BASE[slotTheme] || THEME_BASE.midnight;
   editor = { id: custom ? id : null, colors: { ...start }, slot: "accent" };
   $("theme-list").classList.add("hidden");
   $("theme-editor").classList.remove("hidden");
@@ -718,16 +742,19 @@ document.addEventListener("click", (event) => {
       [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);
   }
   if (t.id === "theme-new") return openEditor(null);
+  if (t.dataset.themeSlot) { themeSlot = t.dataset.themeSlot; return renderSettings(st); }
   if (t.dataset.themeId) {
-    // Tap a custom theme that's already on = edit it; otherwise switch to it
-    if (t.dataset.themeId === st.theme && t.dataset.themeId.startsWith("custom-")) return openEditor(st.theme);
-    return send({ cmd: "settings.set", key: "theme", value: t.dataset.themeId });
+    // Tap a custom theme that's already on = edit it; otherwise switch to it.
+    // The Day/Night picker says which setting it changes.
+    const key = themeSlot === "night" ? "night_theme" : "theme";
+    if (t.dataset.themeId === st[key] && t.dataset.themeId.startsWith("custom-")) return openEditor(st[key]);
+    return send({ cmd: "settings.set", key, value: t.dataset.themeId });
   }
   if (t.dataset.slot) { editor.slot = t.dataset.slot; return drawEditor(); }
   if (t.id === "te-cancel") return closeEditor();
   if (t.id === "te-save" || t.id === "te-save-new") {
     const id = t.id === "te-save" ? editor.id : null;   // null = add as a new theme
-    send({ cmd: "settings.save_theme", colors: editor.colors, ...(id ? { id } : {}) });
+    send({ cmd: "settings.save_theme", colors: editor.colors, slot: themeSlot, ...(id ? { id } : {}) });
     return closeEditor();
   }
   if (t.id === "te-delete") {

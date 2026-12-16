@@ -60,6 +60,7 @@ typedef struct {
     float vent_f;
     bool acc;
     bool reverse;
+    bool lights;      /* headlights / parking lights on (radio plug ILL+) */
     bool bypass;      /* relay is in bypass (factory panel in control) */
     bool lin_ok;      /* we heard the A/C amplifier recently */
 } board_inputs_t;

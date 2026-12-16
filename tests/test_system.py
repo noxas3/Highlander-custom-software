@@ -55,6 +55,14 @@ async def test_reverse_shows_camera_then_returns(unit):
     assert unit.visible_view() == "music"
 
 
+async def test_headlights_reach_the_screen(unit):
+    # The Pico's lights= field ends up in io.lights, which picks the night theme
+    assert unit.store.value("io", "lights") is False
+    await unit.handle_command({"cmd": "sim.lights"})
+    await asyncio.sleep(0.5)
+    assert unit.store.value("io", "lights") is True
+
+
 async def test_key_off_shuts_down_and_key_on_cancels(unit):
     await unit.handle_command({"cmd": "sim.key"})          # key off
     await asyncio.sleep(0.5)

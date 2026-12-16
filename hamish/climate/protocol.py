@@ -21,7 +21,7 @@ Pi -> Pico
 
 Pico -> Pi
 ----------
-  STATUS fan=3 blend=55 mode=face ac=1 recirc=0 rdef=0 rear=0 cabin=72.4 hum=41 vent=55.1 acc=1 rev=0 bypass=0 lin=ok
+  STATUS fan=3 blend=55 mode=face ac=1 recirc=0 rdef=0 rear=0 cabin=72.4 hum=41 vent=55.1 acc=1 rev=0 lights=0 bypass=0 lin=ok
        sent 5 times a second. The climate values are what the car's A/C
        computer REPORTS, not what we asked for, so the screen never lies.
   EVENT DEFROST_BUTTON the hidden backup defrost button was pressed
@@ -62,11 +62,12 @@ STATUS_KEYS = {
     "vent": "vent_f",
     "acc": "acc",
     "rev": "reverse",
+    "lights": "lights",      # headlights / parking lights (radio plug ILL+), for the night theme
     "bypass": "bypass",
     "lin": "lin",
 }
 
-BOOL_KEYS = {"ac", "recirc", "rear_defrost", "rear", "acc", "reverse", "bypass"}
+BOOL_KEYS = {"ac", "recirc", "rear_defrost", "rear", "acc", "reverse", "lights", "bypass"}
 INT_KEYS = {"fan", "blend"}
 FLOAT_KEYS = {"cabin_f", "humidity_pct", "vent_f"}
 

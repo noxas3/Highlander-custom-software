@@ -36,6 +36,7 @@ void sensors_init(void)
     input_pullup(PIN_ACC_N);
     input_pullup(PIN_REVERSE_N);
     input_pullup(PIN_IG_N);
+    input_pullup(PIN_ILL_N);
     input_pullup(PIN_DEFROST_BUTTON);
 
     /* "Pi halted" has a 100k pull-down on the board */
@@ -50,6 +51,7 @@ void sensors_init(void)
 
 bool acc_raw(void)        { return !gpio_get(PIN_ACC_N); }      /* low pin = key on */
 bool reverse_raw(void)    { return !gpio_get(PIN_REVERSE_N); }
+bool lights_raw(void)     { return !gpio_get(PIN_ILL_N); }      /* low pin = lights on */
 bool defrost_button(void) { return !gpio_get(PIN_DEFROST_BUTTON); }
 bool pi_halted(void)      { return gpio_get(PIN_PI_HALTED); }
 

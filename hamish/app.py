@@ -218,7 +218,7 @@ class HeadUnit:
             elif name == "settings.set":
                 self.settings.change(cmd["key"], cmd["value"])
             elif name == "settings.save_theme":
-                self.settings.save_theme(cmd["colors"], cmd.get("id"))
+                self.settings.save_theme(cmd["colors"], cmd.get("id"), cmd.get("slot", "day"))
             elif name == "settings.delete_theme":
                 self.settings.delete_theme(cmd["id"])
             elif name == "settings.reset_layout":
@@ -269,6 +269,8 @@ class HeadUnit:
             w.speed_mph = 2.0 if w.gear == "R" else 0.0
         elif name == "sim.key":
             w.acc_on = not w.acc_on
+        elif name == "sim.lights":
+            w.headlights = not w.headlights
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):

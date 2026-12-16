@@ -100,6 +100,7 @@ class SimulatedPico:
                     "vent_f": w.vent_f,
                     "acc": w.acc_on,
                     "reverse": w.gear == "R",
+                    "lights": w.headlights,
                     "bypass": False,
                     "lin": "ok",
                 }

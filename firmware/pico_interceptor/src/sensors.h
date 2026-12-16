@@ -10,6 +10,7 @@
 void sensors_init(void);
 bool acc_raw(void);          /* key in ACC/ON (not debounced)     */
 bool reverse_raw(void);      /* reverse gear                      */
+bool lights_raw(void);       /* parking lights / headlights on    */
 bool defrost_button(void);   /* hidden backup button held          */
 bool pi_halted(void);        /* Pi finished shutting down          */
 float battery_volts(void);

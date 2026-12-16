@@ -27,7 +27,7 @@
     climate: { enabled: false, link: true, auto: false, setpoint_f: 72, fan: 0, blend: 50, mode: "face",
                ac: false, recirc: false, rear_defrost: false, rear: false, cabin_f: 95, humidity_pct: 55,
                vent_f: 88, bypass: false },
-    io: { acc: true, reverse: false },
+    io: { acc: true, reverse: false, lights: false },   // lights = headlights on (night theme)
     // Settings > Data (NAS). The preview can't reach a real NAS, so it only pretends.
     nas: { enabled: false, server: "", share: "", folder: "Hamish", username: "", has_password: false,
            waiting: 0, busy: false, message: "", last_upload: null },
@@ -55,7 +55,7 @@
                             app_order: ["carplay", "music", "camera", "car", "fuel", "system"] };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
-                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", volume_mode: "fixed", startup_volume: 40,
+                 eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", night_theme: "same", volume_mode: "fixed", startup_volume: 40,
                  startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS) };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive
@@ -297,11 +297,12 @@
         const st = S.settings;
         if (st.locked) { st.message = "Settings are locked while driving"; break; }
         const old = st.custom_themes.find((x) => x.id === cmd.id);
-        if (old) { old.colors = { ...cmd.colors }; st.theme = old.id; break; }
+        const slotKey = cmd.slot === "night" ? "night_theme" : "theme";   // Day or Night slot
+        if (old) { old.colors = { ...cmd.colors }; st[slotKey] = old.id; break; }
         let n = 1; while (st.custom_themes.some((x) => x.id === `custom-${n}`)) n++;
         if (n > 8) { st.message = "up to 8 custom themes"; break; }
         st.custom_themes = [...st.custom_themes, { id: `custom-${n}`, name: `Custom ${n}`, colors: { ...cmd.colors } }];
-        st.theme = `custom-${n}`;
+        st[slotKey] = `custom-${n}`;
         break;
       }
       case "settings.delete_theme": {
@@ -309,10 +310,14 @@
         if (st.locked) { st.message = "Settings are locked while driving"; break; }
         st.custom_themes = st.custom_themes.filter((x) => x.id !== cmd.id);
         if (st.theme === cmd.id) st.theme = "midnight";
+        if (st.night_theme === cmd.id) st.night_theme = "same";
         break;
       }
       case "settings.reset_layout":
         if (!S.settings.locked) Object.assign(S.settings, structuredClone(LAYOUT_DEFAULTS));
+        break;
+      case "sim.lights":   // pretend the headlights were switched on/off
+        S.io.lights = !S.io.lights;
         break;
       case "sim.reverse":
         manualGear = true; S.ui.sim_drive = "manual"; gear = gear === "R" ? "P" : "R"; S.car.speed_mph = gear === "R" ? 2 : 0; break;
