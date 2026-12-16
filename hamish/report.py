@@ -42,13 +42,17 @@ ENGINE_RUNNING_RPM = 400
 class DriveReport:
     def __init__(self, store: StateStore) -> None:
         self.store = store
+        self.reset()
+
+    def reset(self) -> None:
+        """Start a fresh report (start-up, or the key came back on after a report)."""
         self.started = time.monotonic()
         self.seen: dict[str, list[float]] = {}   # key -> [lowest, highest]
         self.samples = 0                          # readings taken
         self.offline_samples = 0                  # ...of which the car wasn't answering
         self.moving_s = 0.0
         self.codes_at_start: set[str] | None = None
-        store.update("report", ready=False)
+        self.store.update("report", ready=False)
 
     # ------------------------------------------------------------ recording
     def sample(self, dt: float) -> None:

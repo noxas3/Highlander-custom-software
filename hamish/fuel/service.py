@@ -190,6 +190,11 @@ class FuelService:
         )
 
     # ------------------------------------------------------------- controls
+    def new_drive(self) -> None:
+        """The key came back on after a drive report: "this drive" starts again."""
+        self.drive_miles = self.drive_gallons = 0.0
+        self._publish(self.store.value("fuel", "instant_mpg"))
+
     def reset_trip(self) -> None:
         self.trip_miles = self.trip_gallons = 0.0
         self.save()

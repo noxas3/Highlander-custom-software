@@ -59,6 +59,21 @@ estimated range uses the ~100-mile average and **keeps a hidden 20-mile
 reserve**: when it shows 0 mi there are still about 20 miles of fuel left.
 Tank size, reserve and starting MPG are in the `[fuel]` section of the config.
 
+## Drive report and NAS upload
+
+Key off shows a drive report for 30 s (distance, MPG, a health check of
+every OBD reading against healthy limits, fault codes). "Keep showing" holds
+it up to 15 min; "Shut down now" skips the wait. See `hamish/report.py`.
+
+Every drive is also saved as a text file (`hamish/datalog/logger.py`): the
+report at the top, then the readings once a second, tab-separated. Files
+are sent to a home NAS over SMB automatically whenever it can be reached
+(usually in the driveway on home Wi-Fi), set up in **Settings > Data**:
+server (IP or name, optional `:port`), share, folder, user and password.
+The Pi needs your home Wi-Fi set up once (`sudo raspi-config` > Network).
+The last 50 sent files stay on the Pi; unsent ones wait in
+`/opt/hamish/drives/outbox/`.
+
 ## Custom startup
 
 Booting shows the HAMISH logo in two steps, so Linux text never appears:

@@ -129,6 +129,7 @@ function render() {
   renderMusic(music);
   renderCar(car, codes);
   renderFuel(fuel, car.online);
+  renderNas(state.nas || {});
   renderPower(state.power || {});
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
@@ -368,7 +369,7 @@ function renderSettings(s) {
          id === s.theme && id.startsWith("custom-") ? " <small class='muted'>(tap to edit)</small>" : ""}</button>`).join("")
     + `<button class="add" id="theme-new"><i>+</i>Custom</button>`;
 
-  for (const box of document.querySelectorAll(".choice")) {
+  for (const box of document.querySelectorAll(".choice[data-key]")) {
     const k = box.dataset.key;
     box.innerHTML = CHOICES[k].map(([v, label]) =>
       `<button data-set="${k}" data-value="${v}" class="${s[k] === v ? "on" : ""}">${label}</button>`).join("");
@@ -505,6 +506,92 @@ new ResizeObserver(() => {
   if (k !== lastRect) { lastRect = k; send({ cmd: "ui.main_rect", ...rect }); }
 }).observe($("main"));
 
+// ------------------------------------------------------------- NAS (Settings > Data)
+const NAS_FIELDS = [
+  ["server", "Server", "e.g. 192.168.1.20 or nas.local"], ["share", "Share", "the shared folder, e.g. car"],
+  ["folder", "Folder", "optional, e.g. Hamish/drives"], ["username", "User name", "a NAS account"],
+  ["password", "Password", ""],
+];
+let nasDraft = null;   // what's being typed in, before Save (null = show what's saved)
+let nasKey = "";       // only redraw the fields when something changed (keeps taps reliable)
+
+function renderNas(n) {
+  if (n.server === undefined) return;
+  const d = nasDraft || {};
+  $("nas-message").textContent = n.busy ? "Working..." : n.message || "";
+  $("nas-waiting").textContent = n.waiting ?? "-";
+  $("nas-last").textContent = n.last_upload ? n.last_upload.replace("T", " ") : "not yet";
+  $("nas-test").disabled = !!n.busy;
+  const key = JSON.stringify([n.enabled, n.server, n.share, n.folder, n.username, n.has_password, nasDraft]);
+  if (key === nasKey) return;
+  nasKey = key;
+  for (const b of document.querySelectorAll("[data-nas-enabled]")) {
+    const on = (d.enabled ?? n.enabled) ? "1" : "0";
+    b.classList.toggle("on", b.dataset.nasEnabled === on);
+  }
+  $("nas-fields").innerHTML = NAS_FIELDS.map(([key, label, hint]) => {
+    let shown;
+    if (key === "password") shown = d.password ? "•".repeat(d.password.length) : n.has_password ? "••••••• (saved)" : "";
+    else shown = d[key] ?? n[key];
+    return `<button data-nas-field="${key}"><label>${label}</label>
+              <span class="${shown ? "" : "empty"}">${escapeHtml(shown || hint || "not set")}</span></button>`;
+  }).join("");
+  $("nas-save").disabled = !nasDraft;
+}
+
+// ------------------------------------------------------------- on-screen keyboard
+// A simple touch keyboard: letters, digits and the symbols server names and
+// folders need. Done saves the text, Cancel leaves it as it was.
+const KB_ROWS = {
+  abc: ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm.-_/"],   // . - _ / here too: IPs and folders
+  sym: ["1234567890", "-_./\\:@", "!#$%&*+=?", "()[]{}~'"],
+};
+let kb = null;   // { text, secret, shift, mode, done }
+
+function openKeyboard(label, text, secret, done) {
+  kb = { text: text || "", secret, shift: false, mode: "abc", done };
+  $("kb-label").textContent = label;
+  $("keyboard").classList.remove("hidden");
+  drawKeyboard();
+}
+
+function drawKeyboard() {
+  $("kb-input").textContent = kb.secret ? "•".repeat(kb.text.length) : kb.text;
+  const key = (ch) => {
+    const c = kb.shift ? ch.toUpperCase() : ch;
+    return `<button data-kb="${escapeHtml(c)}">${escapeHtml(c)}</button>`;
+  };
+  const rows = KB_ROWS[kb.mode].map((r) => `<div class="kb-row">${[...r].map(key).join("")}</div>`);
+  rows.push(`<div class="kb-row">
+      <button class="wide ${kb.shift ? "on" : ""}" data-kb-act="shift">⇧ Shift</button>
+      <button class="wide" data-kb-act="mode">${kb.mode === "abc" ? "#+=" : "abc"}</button>
+      <button class="space" data-kb=" ">space</button>
+      <button class="wide" data-kb-act="back">⌫</button>
+      <button class="wide" data-kb-act="cancel">Cancel</button>
+      <button class="wide done" data-kb-act="done">Done</button></div>`);
+  $("kb-keys").innerHTML = rows.join("");
+}
+
+function keyboardTap(t) {
+  if (t.dataset.kb !== undefined) {
+    kb.text += t.dataset.kb;
+    kb.shift = false;                      // one capital, like a phone
+  } else {
+    const act = t.dataset.kbAct;
+    if (act === "shift") kb.shift = !kb.shift;
+    else if (act === "mode") kb.mode = kb.mode === "abc" ? "sym" : "abc";
+    else if (act === "back") kb.text = kb.text.slice(0, -1);
+    else {
+      const k = kb;
+      kb = null;
+      $("keyboard").classList.add("hidden");
+      if (act === "done") k.done(k.text);
+      return;
+    }
+  }
+  drawKeyboard();
+}
+
 // ------------------------------------------------------------- startup screen
 let splashState = "waiting";   // waiting -> playing -> finished (once per boot)
 const SPLASH_MS = { animated: 2500, simple: 1200, off: 0 };
@@ -594,6 +681,26 @@ document.addEventListener("click", (event) => {
     return playSplash(s.startup_style === "off" ? "animated" : s.startup_style, s.startup_text, s.startup_subtext);
   }
   if (t.dataset.preset) return send({ cmd: "settings.set", key: "eq_preset", value: t.dataset.preset });
+  // On-screen keyboard keys
+  if (t.dataset.kb !== undefined || t.dataset.kbAct) return keyboardTap(t);
+  // Settings > Data: tap a field to type it, On/Off, Save
+  if (t.dataset.nasField) {
+    const key = t.dataset.nasField, [, label] = NAS_FIELDS.find(([k]) => k === key);
+    const n = state.nas || {}, current = (nasDraft || {})[key] ?? (key === "password" ? "" : n[key]);
+    return openKeyboard(label, current, key === "password", (text) => {
+      nasDraft = { ...(nasDraft || {}), [key]: text };
+      renderNas(n);
+    });
+  }
+  if (t.dataset.nasEnabled !== undefined) {
+    nasDraft = { ...(nasDraft || {}), enabled: t.dataset.nasEnabled === "1" };
+    return renderNas(state.nas || {});
+  }
+  if (t.id === "nas-save" && nasDraft) {
+    send({ cmd: "nas.save", values: nasDraft });
+    nasDraft = null;
+    return;
+  }
   if (t.id === "fuel-reset") {
     return showOverlay("Reset the trip?", "Trip miles and MPG go back to zero. The average and range are not affected.",
       [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);

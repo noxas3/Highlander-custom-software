@@ -137,6 +137,16 @@ class FuelConfig:
 
 
 @dataclass
+class DataLogConfig:
+    # Every drive is saved as a text file here (outbox/ until it reaches the
+    # NAS, then sent/). Must be on the writable data area.
+    folder: str = "/opt/hamish/drives"
+    keep_sent: int = 50          # how many already-uploaded drives to keep on the Pi
+    # NAS server, share, folder, user and password (set in Settings > Data)
+    nas_settings: str = "/opt/hamish/nas.json"
+
+
+@dataclass
 class ServerConfig:
     host: str = "127.0.0.1"
     port: int = 8080
@@ -150,6 +160,7 @@ class Config:
     camera: CameraConfig = field(default_factory=CameraConfig)
     music: MusicConfig = field(default_factory=MusicConfig)
     fuel: FuelConfig = field(default_factory=FuelConfig)
+    datalog: DataLogConfig = field(default_factory=DataLogConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
@@ -189,6 +200,10 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.update.base_dir = str(Path(tempfile.gettempdir()) / "hamish-sim-install")
         if config.settings.path == SettingsConfig.path:
             config.settings.path = str(Path(tempfile.gettempdir()) / "hamish-sim-settings.json")
+        if config.datalog.folder == DataLogConfig.folder:
+            config.datalog.folder = str(Path(tempfile.gettempdir()) / "hamish-sim-drives")
+        if config.datalog.nas_settings == DataLogConfig.nas_settings:
+            config.datalog.nas_settings = str(Path(tempfile.gettempdir()) / "hamish-sim-nas.json")
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         if config.settings.resume_path == SettingsConfig.resume_path:

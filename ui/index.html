@@ -145,6 +145,7 @@
             <button data-tab="sound" class="active">Sound</button>
             <button data-tab="theme">Theme</button>
             <button data-tab="layout">Layout</button>
+            <button data-tab="data">Data</button>
             <button data-tab="software">Software</button>
           </nav>
         </div>
@@ -194,6 +195,26 @@
             <div class="set-row"><label>Bottom bar size</label><div class="choice" data-key="bar_size"></div></div>
             <div class="set-row top"><label>App button order</label><ol class="order" id="app-order"></ol></div>
             <button class="pill" data-cmd="settings.reset_layout">Reset layout</button>
+          </div>
+
+          <!-- Data: every drive is saved as a text file and sent to the home NAS -->
+          <div class="tab-panel hidden" data-panel="data">
+            <div class="set-row"><label>Send drives to my NAS</label><div class="choice" id="nas-enabled">
+              <button data-nas-enabled="1">On</button><button data-nas-enabled="0">Off</button></div></div>
+            <div class="nas-fields" id="nas-fields"></div>
+            <div class="sys-buttons">
+              <button class="pill primary" id="nas-save">Save</button>
+              <button class="pill" data-cmd="nas.test" id="nas-test">Test connection</button>
+              <button class="pill" data-cmd="nas.upload">Send now</button>
+            </div>
+            <p class="upd-message" id="nas-message"></p>
+            <div class="sys-rows">
+              <div><label>Drives waiting to send</label><span id="nas-waiting">-</span></div>
+              <div><label>Last sent</label><span id="nas-last">-</span></div>
+            </div>
+            <p class="muted small">Each drive is saved as a text file (the drive report, then the
+              readings once a second, tab-separated for Excel). They are sent automatically
+              whenever the NAS can be reached, usually in the driveway on your home Wi-Fi.</p>
           </div>
 
           <div class="tab-panel hidden" data-panel="software">
@@ -309,6 +330,14 @@
     <div class="report-buttons">
       <button class="pill" id="report-keep" data-cmd="power.keep">Keep showing</button>
       <button class="pill primary" data-cmd="power.shutdown_now">Shut down now</button>
+    </div>
+  </div>
+
+  <!-- On-screen keyboard, for typing NAS details (the car has no keyboard) -->
+  <div id="keyboard" class="hidden">
+    <div class="kb-box">
+      <div class="kb-top"><label id="kb-label"></label><div class="kb-input" id="kb-input"></div></div>
+      <div class="kb-keys" id="kb-keys"></div>
     </div>
   </div>
 

@@ -4,3 +4,4 @@ python-can>=4.3     # CAN bus (OBD2)
 pyserial>=3.5       # USB serial link to the Pico
 pillow>=10          # simulator camera pictures
 mutagen>=1.47       # reads song titles/artists from music files
+smbprotocol>=1.13   # sends drive files to the home NAS (SMB/Windows sharing)

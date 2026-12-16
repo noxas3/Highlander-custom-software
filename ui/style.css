@@ -295,6 +295,30 @@ fieldset:disabled { opacity: 0.4; }
 .climate.offline { opacity: 0.35; }
 
 /* ---------------- Overlay dialogs ---------------- */
+/* ---------------- Settings > Data (NAS) ---------------- */
+.nas-fields { margin: 1vh 0 2vh; }
+.nas-fields button { width: 100%; display: flex; justify-content: space-between; align-items: center;
+  background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; padding: 1.5vh 0; font-size: 2vh; }
+.nas-fields button label { color: var(--muted); }
+.nas-fields button span { color: var(--text); }
+.nas-fields button span.empty { color: var(--muted); font-style: italic; }
+.nas-fields button span::after { content: "  ✎"; color: var(--muted); }
+
+/* ---------------- On-screen keyboard ---------------- */
+#keyboard { position: fixed; inset: 0; z-index: 12; background: rgba(0,0,0,0.6); display: flex; align-items: flex-end; }
+.kb-box { width: 100%; background: var(--panel); padding: 2vh 1.5vw 2.5vh; border-radius: 18px 18px 0 0; }
+.kb-top { display: flex; align-items: center; gap: 1.5vw; margin-bottom: 1.6vh; }
+.kb-top label { color: var(--muted); font-size: 2vh; min-width: 10vw; }
+.kb-input { flex: 1; background: var(--bg); border-radius: 10px; padding: 1.4vh 1vw; font-size: 2.8vh; min-height: 3.6vh; }
+.kb-input::after { content: "|"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.kb-keys { display: flex; flex-direction: column; gap: 0.8vh; }
+.kb-row { display: flex; gap: 0.5vw; justify-content: center; }
+.kb-row button { flex: 1; max-width: 7.6vw; height: 7.4vh; font-size: 2.8vh; background: var(--panel-2); }
+.kb-row button.wide { max-width: 15vw; font-size: 2.2vh; }
+.kb-row button.space { max-width: 40vw; }
+.kb-row button.on, .kb-row button.done { background: var(--accent); color: #fff; }
+
 /* ---------------- Drive report (key off) ---------------- */
 #report { position: fixed; inset: 0; z-index: 9; background: var(--bg); padding: 3.5vh 2.5vw;
   display: flex; flex-direction: column; gap: 2.4vh; }

@@ -22,6 +22,8 @@ from .camera.service import CameraService, FfmpegCamera, TestPatternCamera
 from .carplay.livi import CarPlayManager
 from .climate.service import ClimateService
 from .config import Config
+from .datalog.logger import DriveLogger
+from .datalog.nas import NasUploader
 from .fuel.service import FuelService
 from .music import library
 from .music.player import MpvPlayer, MusicService, SimPlayer
@@ -73,6 +75,8 @@ class HeadUnit:
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.report = DriveReport(self.store)
+        self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
+        self.nas = NasUploader(self.store, c.datalog.nas_settings, self.drivelog.outbox, self.drivelog.sent)
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate,
                                   on_key_off=self._key_off, on_key_on=self._key_on,
                                   keep_alive=self.climate.send_hold)
@@ -88,6 +92,7 @@ class HeadUnit:
             self.obd.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(),
+            self.drivelog.run(), self.nas.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -122,15 +127,26 @@ class HeadUnit:
         The amp is already off, so music would only play to nobody and lose
         your place. Remember what was playing FIRST, so the next drive picks
         it up, then pause."""
-        self.report.build()
+        report = self.report.build()
+        # Save the drive as a text file and send it to the NAS if it's in reach
+        # (it usually is in the driveway). The report stays on screen meanwhile.
+        try:
+            self.drivelog.finish(report)
+        except OSError as exc:
+            log.warning("Could not save the drive file: %s", exc)
+        self.nas.kick()
         self._was_playing = bool(self.store.value("music", "playing"))
         self.resume.final_save()
         self.fuel.save()
         asyncio.get_running_loop().create_task(self.music.pause())
 
     def _key_on(self) -> None:
-        """Key came back on before the shutdown: carry on as if nothing happened."""
+        """Key came back on before the shutdown: carry on, as a new drive
+        (the last one is already saved, e.g. after a stop for fuel)."""
         self.resume.unfreeze()
+        self.report.reset()
+        self.drivelog.begin()
+        self.fuel.new_drive()
         if getattr(self, "_was_playing", False):
             asyncio.get_running_loop().create_task(self.music.play())
 
@@ -220,6 +236,16 @@ class HeadUnit:
                 self.power.keep_showing()
             elif name == "power.shutdown_now":
                 self.power.shut_down_now()
+            elif name == "nas.save":
+                # Typing in server names isn't something to do on the move
+                if self.settings.moving():
+                    self.store.update("nas", message="Settings are locked while driving")
+                else:
+                    self.nas.change(cmd["values"])
+            elif name == "nas.test":
+                await self.nas.test()
+            elif name == "nas.upload":
+                await self.nas.upload_now()
             elif name == "fuel.reset_trip":
                 self.fuel.reset_trip()
             elif name == "codes.read":

@@ -28,6 +28,9 @@
                ac: false, recirc: false, rear_defrost: false, rear: false, cabin_f: 95, humidity_pct: 55,
                vent_f: 88, bypass: false },
     io: { acc: true, reverse: false },
+    // Settings > Data (NAS). The preview can't reach a real NAS, so it only pretends.
+    nas: { enabled: false, server: "", share: "", folder: "Hamish", username: "", has_password: false,
+           waiting: 0, busy: false, message: "", last_upload: null },
     // Fuel page (same maths as hamish/fuel/service.py). Starts with a pretend
     // history so the preview has something to show while parked.
     fuel: { instant_mpg: 0, drive_mpg: null, drive_miles: 0, trip_mpg: 21.8, trip_miles: 142.3,
@@ -225,6 +228,21 @@
       case "music.next": play(m.index + 1); break;
       case "music.prev": m.position > 3 ? (m.position = 0) : play(m.index - 1); break;
       case "music.volume": m.volume = Math.max(0, Math.min(100, cmd.value)); break;
+      case "nas.save": {
+        if (S.settings.locked) { S.nas.message = "Settings are locked while driving"; break; }
+        const v = cmd.values, n = S.nas;
+        for (const k of ["server", "share", "folder", "username"]) if (k in v) n[k] = v[k].trim();
+        if (v.password) n.has_password = true;
+        if ("enabled" in v) n.enabled = v.enabled;
+        if (n.enabled && !(n.server && n.share)) { n.enabled = false; n.message = "Fill in the server and share first"; break; }
+        n.message = "Saved";
+        break;
+      }
+      case "nas.test": case "nas.upload":
+        S.nas.busy = true;
+        later(900, () => Object.assign(S.nas, { busy: false,
+          message: "Preview only: in the car this connects to your NAS and sends the drive files." }));
+        break;
       case "fuel.reset_trip": fuelSums.tm = 0; fuelSums.tg = 0; S.fuel.trip_miles = 0; S.fuel.trip_mpg = null; break;
       case "codes.read":
         S.codes.busy = true; later(800, () => Object.assign(S.codes, { busy: false, message: "Checked just now" }));
@@ -304,7 +322,7 @@
         break;
       case "sim.key":
         S.io.acc = !S.io.acc;
-        if (!S.io.acc) { countdown = 30; buildReport(); S.power = { state: "shutting_down", seconds_left: 30 }; }
+        if (!S.io.acc) { countdown = 30; buildReport(); S.nas.waiting += 1; S.power = { state: "shutting_down", seconds_left: 30 }; }
         else S.power = { state: "on", seconds_left: null };
         break;
       case "power.keep":       // "Keep showing" (the real Pi keeps itself on for 15 min max)
