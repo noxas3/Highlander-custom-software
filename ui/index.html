@@ -101,8 +101,14 @@
 
       <!-- Car health: OBD2 live data and fault codes -->
       <section id="view-car" class="view">
+        <!-- Tiles show what the driver picked; "Choose data" opens the checklist -->
+        <div class="car-head"><h3>Live data</h3><button class="pill" id="tiles-edit">Choose data</button></div>
         <div class="car-grid" id="car-grid"></div>
-        <div class="codes">
+        <div class="item-picker hidden" id="tiles-picker">
+          <p class="muted small" id="tiles-note"></p>
+          <div class="checklist" id="tiles-list"></div>
+        </div>
+        <div class="codes" id="codes-box">
           <div class="codes-head">
             <h3>Fault codes</h3>
             <span id="codes-message" class="muted"></span>
@@ -196,6 +202,8 @@
             <div class="set-row"><label>Status panel</label><div class="choice" data-key="status_panel"></div></div>
             <div class="set-row"><label>Status panel width</label><div class="choice" data-key="panel_width"></div></div>
             <div class="set-row"><label>Bottom bar size</label><div class="choice" data-key="bar_size"></div></div>
+            <div class="set-row top"><label>Status panel shows</label>
+              <div><p class="muted small" id="panel-note"></p><div class="checklist" id="panel-list"></div></div></div>
             <div class="set-row top"><label>App button order</label><ol class="order" id="app-order"></ol></div>
             <button class="pill" data-cmd="settings.reset_layout">Reset layout</button>
           </div>
@@ -242,19 +250,13 @@
 
     <!-- ================= STATUS PANEL (right) ================= -->
     <aside id="status">
-      <div class="clock" id="clock">--:--</div>
-      <div class="speed"><span id="speed">--</span><small>mph</small></div>
-      <div class="gear" id="gear"></div>
-      <div class="rpm-bar" title="Engine speed"><div id="rpm-fill"></div></div>
-      <div class="rpm-label" id="rpm-label">rpm</div>
-      <div class="stats">
-        <div><label>Coolant</label><span id="st-coolant">--</span></div>
-        <div><label>Battery</label><span id="st-battery">--</span></div>
-        <div><label>Outside</label><span id="st-outside">--</span></div>
-        <div><label>Inside</label><span id="st-inside">--</span></div>
-        <div><label>Fuel</label><span id="st-fuel">--</span></div>
-        <div><label>Range</label><span id="st-range">--</span></div>
-      </div>
+      <!-- What shows here is picked in Settings > Layout > Status panel shows -->
+      <div class="clock" id="clock" data-part="clock">--:--</div>
+      <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>
+      <div class="gear" id="gear" data-part="speed"></div>
+      <div class="rpm-bar" title="Engine speed" data-part="rpm_bar"><div id="rpm-fill"></div></div>
+      <div class="rpm-label" id="rpm-label" data-part="rpm_bar">rpm</div>
+      <div class="stats" id="stats"></div>
       <div class="engine-light" id="engine-light">No fault codes</div>
       <div class="warnings" id="warnings"></div>
     </aside>

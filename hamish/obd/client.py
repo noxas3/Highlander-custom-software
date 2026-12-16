@@ -19,7 +19,8 @@ import time
 import can
 
 from . import isotp
-from .pids import PID_MONITOR_STATUS, decode_dtc_list, decode_monitor_status
+from .pids import (PID_MONITOR_STATUS, SUPPORT_PIDS, EnhancedPid, decode_dtc_list,
+                   decode_monitor_status, decode_supported)
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +62,8 @@ class ObdClient:
         while not self._reader.buffer.empty():
             self._reader.buffer.get_nowait()
 
-    async def query(self, service: int, data: bytes = b"", all_ecus: bool = False) -> dict[int, bytes]:
+    async def query(self, service: int, data: bytes = b"", all_ecus: bool = False,
+                    target: int | None = None) -> dict[int, bytes]:
         """
         Send one OBD2 request and collect the answer(s).
 
@@ -71,11 +73,17 @@ class ObdClient:
         If all_ecus is False we stop at the first answer from the engine
         computer, which is what we want for fast live data. For fault codes
         we wait the full timeout so every computer in the car can answer.
+
+        target = the request ID of ONE computer (e.g. 0x7E1, transmission)
+        to ask it directly instead of broadcasting. It answers on target + 8.
         """
+        request_id = target if target is not None else BROADCAST_ID
+        # Who may answer: one computer when asking directly, otherwise any OBD computer
+        allowed = (target + 8,) if target is not None else RESPONSE_IDS
         async with self._lock:
             self._drain()
             request = isotp.make_single_frame(bytes([service]) + data)
-            self.bus.send(can.Message(arbitration_id=BROADCAST_ID, data=request, is_extended_id=False))
+            self.bus.send(can.Message(arbitration_id=request_id, data=request, is_extended_id=False))
 
             answers: dict[int, bytes] = {}
             assemblers: dict[int, isotp.Reassembler] = {}
@@ -89,7 +97,7 @@ class ObdClient:
                     msg = await asyncio.wait_for(self._reader.get_message(), remaining)
                 except asyncio.TimeoutError:
                     break
-                if msg.arbitration_id not in RESPONSE_IDS:
+                if msg.arbitration_id not in allowed:
                     continue  # some other chatter on the bus, not for us
 
                 ecu = msg.arbitration_id
@@ -102,7 +110,7 @@ class ObdClient:
                     )
                 elif isinstance(result, bytes):
                     answers[ecu] = result
-                    if not all_ecus and ecu == ENGINE_RESPONSE_ID:
+                    if not all_ecus and (ecu == ENGINE_RESPONSE_ID or target is not None):
                         break
 
             if not answers:
@@ -119,6 +127,25 @@ class ObdClient:
         if payload[0] != SERVICE_LIVE_DATA + 0x40 or payload[1] != pid:
             raise ObdError(f"Unexpected answer {payload.hex()} for PID {pid:02X}")
         return payload[2:]
+
+    async def read_supported(self) -> set[int]:
+        """Ask the engine computer which standard live-data PIDs it has."""
+        supported: set[int] = set()
+        for base in SUPPORT_PIDS:
+            if base and base not in supported:
+                break   # the previous block said "no more blocks after me"
+            supported |= decode_supported(base, await self.read_pid(base))
+        return supported
+
+    async def read_enhanced(self, pid: EnhancedPid, target: int) -> float:
+        """Ask one computer for a maker-specific value (e.g. Toyota's
+        transmission temperature) with service 0x22 and a 2-byte data ID."""
+        data_id = pid.data_id.to_bytes(2, "big")
+        answers = await self.query(pid.service, data_id, target=target)
+        payload = next(iter(answers.values()))
+        if payload[0] != pid.service + 0x40 or payload[1:3] != data_id:
+            raise ObdError(f"{target:03X} refused data ID {pid.data_id:04X}")
+        return pid.decode(payload[3:])
 
     async def read_monitor_status(self) -> tuple[bool, int]:
         """Returns (check_engine_light_on, number_of_stored_codes)."""

@@ -380,3 +380,20 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 /* Taps always land on the button itself, never on the icon drawn inside it,
    so redrawing an icon can't swallow a tap */
 button svg, button i, button b { pointer-events: none; }
+
+/* ---- Data checklists (Car health tiles, status panel rows) ---- */
+.car-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.2vh; }
+.car-head h3 { margin: 0; }
+.item-picker { margin-bottom: 2vh; }
+.checklist { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8vh 0.8vw; }
+#panel-list { grid-template-columns: repeat(2, 1fr); }
+.checklist button { display: flex; align-items: center; gap: 0.6em; text-align: left; padding: 1.2vh 1vw;
+  border-radius: 10px; background: var(--panel-2); color: var(--text); border: 1px solid transparent; font-size: 1.9vh; }
+.checklist button .box { flex: none; width: 2.4vh; height: 2.4vh; border-radius: 5px; border: 2px solid var(--muted);
+  display: grid; place-items: center; font-size: 1.7vh; line-height: 1; }
+.checklist button.on { border-color: var(--accent); }
+.checklist button.on .box { background: var(--accent); border-color: var(--accent); color: #fff; }
+.checklist button small { display: block; color: var(--muted); font-size: 1.5vh; }
+.checklist button.missing { opacity: 0.5; }
+.tile.missing span { color: var(--muted); }
+.gone { display: none !important; }   /* status panel parts the driver switched off */

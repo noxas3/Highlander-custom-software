@@ -205,3 +205,14 @@ def test_night_theme_for_headlights(settings):
     # Deleting it puts night back to "same as day"
     assert service.delete_theme("custom-1")
     assert store.value("settings", "night_theme") == "same"
+
+
+def test_choose_tiles_and_status_panel_rows(settings):
+    service, store, _, path = settings
+    assert service.change("car_tiles", ["trans_f", "speed_mph", "stft_pct"])
+    assert service.change("panel_items", ["speed", "trans_f", "range_miles"])   # clock + rpm bar hidden
+    assert service.change("car_tiles", ["nope"]) is False                    # unknown item
+    assert service.change("car_tiles", ["rpm", "rpm"]) is False              # twice
+    assert service.change("panel_items", ["clock"] + DEFAULTS["car_tiles"])                 # 8 numbers fit
+    assert service.change("panel_items", DEFAULTS["car_tiles"] + ["trans_f"]) is False      # 9 don't
+    assert SettingsService(StateStore(), path, SimEqualizer()).values["car_tiles"] == ["trans_f", "speed_mph", "stft_pct"]

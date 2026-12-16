@@ -18,13 +18,20 @@ import time
 import can
 
 from ..obd import isotp
-from ..obd.pids import encode_dtc
+from ..obd.pids import encode_dtc, encode_supported
 from .world import World, f_to_c
 
 log = logging.getLogger(__name__)
 
-REQUEST_IDS = (0x7DF, 0x7E0)  # broadcast and "engine computer only"
-RESPONSE_ID = 0x7E8
+# broadcast, "engine computer only", and the transmission computer (0x7E1)
+REQUEST_IDS = (0x7DF, 0x7E0, 0x7E1)
+RESPONSE_ID = 0x7E8           # engine computer
+TRANS_REQUEST_ID = 0x7E1      # transmission computer: answers on 0x7E9
+
+# The standard PIDs this pretend car has. Oil temp (0x5C) and odometer (0xA6)
+# are left out on purpose, so the screen can show "not on this car".
+SUPPORTED = {0x01, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11,
+             0x1F, 0x20, 0x21, 0x2F, 0x31, 0x33, 0x3C, 0x40, 0x42, 0x44, 0x46, 0x49, 0x5E}
 
 
 class SimulatedEcu:
@@ -63,15 +70,30 @@ class SimulatedEcu:
             if isotp.frame_type(data) != isotp.SINGLE:
                 continue
             length = data[0] & 0x0F
-            payload = self._answer(data[1 : 1 + length])
+            request = data[1 : 1 + length]
+            if msg.arbitration_id == TRANS_REQUEST_ID:
+                payload, reply_id = self._trans_answer(request), TRANS_REQUEST_ID + 8
+            else:
+                payload, reply_id = self._answer(request), RESPONSE_ID
             if payload is None:
                 continue  # real ECUs stay silent for things they don't support
             frames = isotp.split_into_frames(payload)
+            self._reply_id = reply_id
             self._send(frames[0])
             self._pending_frames = frames[1:]
 
     def _send(self, data: bytes) -> None:
-        self.bus.send(can.Message(arbitration_id=RESPONSE_ID, data=data, is_extended_id=False))
+        reply_id = getattr(self, "_reply_id", RESPONSE_ID)
+        self.bus.send(can.Message(arbitration_id=reply_id, data=data, is_extended_id=False))
+
+    def _trans_answer(self, request: bytes) -> bytes | None:
+        """The transmission computer: only Toyota's 0x22 0x1627 (fluid temp)."""
+        if not self.world.acc_on or request[:3] != bytes([0x22, 0x16, 0x27]):
+            return None
+        # Undo (A*459/255)+(B*1.6/255)-40: A = whole degrees C + 40, B = fraction * 256
+        c = (self.world.trans_f - 32) * 5 / 9 + 40
+        a = max(0, min(255, int(c)))
+        return bytes([0x62, 0x16, 0x27, a, int((c - a) * 256) & 0xFF])
 
     # ---------------------------------------------------- building answers
     def _answer(self, request: bytes) -> bytes | None:
@@ -104,6 +126,12 @@ class SimulatedEcu:
 
     def _pid_value(self, pid: int) -> bytes | None:
         w = self.world
+        if pid in (0x00, 0x20, 0x40, 0x60, 0x80, 0xA0):  # "which PIDs do you have?"
+            if pid and pid not in SUPPORTED:
+                return None
+            return encode_supported(pid, SUPPORTED)
+        if pid not in SUPPORTED:
+            return None
         if pid == 0x01:  # check engine light + number of codes
             mil = 0x80 if w.stored_codes else 0
             return bytes([mil | len(w.stored_codes), 0x07, 0xE5, 0x00])
@@ -124,4 +152,30 @@ class SimulatedEcu:
         if pid in (0x11, 0x2F, 0x04):  # percentages scaled to 0..255
             pct = {0x11: w.throttle_pct, 0x2F: w.fuel_pct, 0x04: min(100, w.throttle_pct * 1.2 + 15)}[pid]
             return bytes([round(pct * 255 / 100)])
+        # ---- extras (rough but believable numbers)
+        if pid in (0x06, 0x07):  # fuel trims: 128 = 0 %
+            return bytes([128 + (2 if pid == 0x06 else -3)])
+        if pid == 0x0B:  # manifold pressure kPa: high vacuum at idle, near 100 at full throttle
+            return bytes([round(30 + w.throttle_pct * 0.7)])
+        if pid == 0x0E:  # timing advance: (deg + 64) * 2
+            return bytes([round((12 + w.speed_mph / 10 + 64) * 2)])
+        if pid == 0x1F:  # seconds since engine start
+            sec = min(65535, round(w.t))
+            return bytes([sec >> 8, sec & 0xFF])
+        if pid in (0x21, 0x31):  # km with check engine light on / since codes cleared
+            km = 0 if pid == 0x21 and not w.stored_codes else (42 if pid == 0x21 else 1320)
+            return bytes([km >> 8, km & 0xFF])
+        if pid == 0x33:  # barometric pressure kPa
+            return bytes([99])
+        if pid == 0x3C:  # catalyst temp: (C + 40) * 10
+            raw = round((f_to_c(w.coolant_f * 3.6) + 40) * 10)
+            return bytes([raw >> 8 & 0xFF, raw & 0xFF])
+        if pid == 0x44:  # commanded lambda 1.00
+            return bytes([0x80, 0x00])
+        if pid == 0x49:  # gas pedal
+            return bytes([round(w.throttle_pct * 255 / 100)])
+        if pid == 0x5E:  # fuel rate, L/h * 20
+            lph = w.maf_gps / 14.7 / 745 * 3600   # g air -> g fuel -> L (745 g/L) per hour
+            raw = round(lph * 20)
+            return bytes([raw >> 8 & 0xFF, raw & 0xFF])
         return None

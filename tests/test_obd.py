@@ -10,8 +10,8 @@ import can
 import pytest
 
 from hamish.obd import isotp
-from hamish.obd.client import ObdClient
-from hamish.obd.pids import PID_BY_NUMBER, decode_dtc, decode_dtc_list, encode_dtc
+from hamish.obd.client import ObdClient, ObdError
+from hamish.obd.pids import PID_BY_NUMBER, TRANS_TEMP, decode_dtc, decode_dtc_list, decode_supported, encode_dtc
 from hamish.sim.ecu import SimulatedEcu
 from hamish.sim.world import World
 
@@ -110,3 +110,27 @@ async def test_clear_codes_refused_while_moving_then_allowed(car):
     world.speed_mph = 0
     assert await client.clear_codes() is True
     assert (await client.read_codes())["stored"] == []
+
+
+# ---------------------------------------------------- which data the car has
+def test_supported_pids_bitmap():
+    # Textbook example (Wikipedia "OBD-II PIDs", service 01 PID 00): BE 1F A8 13
+    got = decode_supported(0x00, bytes.fromhex("BE1FA813"))
+    assert got == {0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E, 0x0F,
+                   0x10, 0x11, 0x13, 0x15, 0x1C, 0x1F, 0x20}
+
+
+async def test_car_says_which_pids_it_has(car):
+    world, client = car
+    have = await client.read_supported()
+    assert 0x5E in have            # fuel rate (needs the 0x40 block to be read)
+    assert 0x5C not in have        # the sim car has no oil temperature
+
+
+async def test_toyota_transmission_temp(car):
+    world, client = car
+    world.trans_f = 176.0
+    value = await client.read_enhanced(TRANS_TEMP, 0x7E1)
+    assert value == pytest.approx(176.0, abs=0.5)
+    with pytest.raises(ObdError):  # nothing answers at 0x701 in the sim car
+        await client.read_enhanced(TRANS_TEMP, 0x701)

@@ -96,13 +96,8 @@ function render() {
   $("gear").innerHTML = state.io && state.io.reverse ? "P <b>R</b> N D" : "";
   $("rpm-fill").style.width = `${Math.min(100, ((car.rpm || 0) / 6500) * 100)}%`;
   $("rpm-label").textContent = car.online ? `${Math.round(car.rpm || 0).toLocaleString()} rpm` : "rpm";
-  $("st-coolant").textContent = car.online ? `${num(car.coolant_f)}°F` : "--";
-  $("st-battery").textContent = car.online ? `${num(car.battery_v, 1)} V` : "--";
-  $("st-outside").textContent = car.online ? `${num(car.ambient_f)}°F` : "--";
-  $("st-inside").textContent = climate.cabin_f !== undefined ? `${num(climate.cabin_f)}°F` : "--";
-  $("st-fuel").textContent = car.online ? `${num(car.fuel_pct)}%` : "--";
   const fuel = state.fuel || {};
-  $("st-range").textContent = car.online && fuel.range_miles != null ? `${fuel.range_miles} mi` : "--";
+  renderPanel(state.settings || {});
 
   const stored = codes.stored || [];
   const light = $("engine-light");
@@ -204,15 +199,17 @@ function renderMusic(m) {
 }
 
 function renderCar(car, codes) {
-  const tiles = [
-    ["Speed", num(car.speed_mph), "mph"], ["Engine", num(car.rpm), "rpm"],
-    ["Coolant", num(car.coolant_f), "°F"], ["Battery", num(car.battery_v, 1), "V"],
-    ["Throttle", num(car.throttle_pct), "%"], ["Engine load", num(car.load_pct), "%"],
-    ["Intake air", num(car.intake_f), "°F"], ["Fuel", num(car.fuel_pct), "%"],
-  ];
-  $("car-grid").innerHTML = tiles
-    .map(([l, v, u]) => `<div class="tile"><label>${l}</label><span>${car.online ? v : "--"}</span><small>${u}</small></div>`)
-    .join("");
+  const st = state.settings || {};
+  const unsupported = (state.obd && state.obd.unsupported) || [];
+  // One tile per item the driver picked (Settings: car_tiles), in that order
+  $("car-grid").innerHTML = (st.car_tiles || []).map((key) => {
+    const item = catalogItem(key);
+    if (!item) return "";
+    const missing = unsupported.includes(key);
+    return `<div class="tile ${missing ? "missing" : ""}"><label>${escapeHtml(item.label)}</label>` +
+           `<span>${missing ? "n/a" : itemValue(item)}</span><small>${unitText(item.unit)}</small></div>`;
+  }).join("");
+  renderTilesPicker(st);
 
   const rows = [];
   for (const c of codes.stored || []) rows.push(row(c, "stored", "Confirmed"));
@@ -223,6 +220,83 @@ function renderCar(car, codes) {
   function row(c, cls, tag) {
     return `<li><span class="code">${c.code}</span><span style="flex:1">${escapeHtml(c.text)}</span><span class="tag ${cls}">${tag}</span></li>`;
   }
+}
+
+// ------------------------------------------------- data catalog and checklists
+// The catalog (every number the screen can show) comes from the Pi in
+// state.settings.catalog; see hamish/display_items.py.
+function catalogItem(key) {
+  return ((state.settings || {}).catalog || []).find((i) => i.key === key);
+}
+const unitText = (unit) => (unit === "F" ? "°F" : unit);
+
+// Look up an item's current number and format it, or "--" if there's none
+function itemValue(item) {
+  const car = state.car || {};
+  let v;
+  if (item.source === "car") v = car.online ? car[item.key] : null;
+  else if (item.source === "fuel") v = car.online ? (state.fuel || {})[item.key] : null;
+  else v = (state.climate || {})[item.key];
+  if (v === undefined || v === null) return "--";
+  return Number(v).toLocaleString(undefined, { minimumFractionDigits: item.decimals, maximumFractionDigits: item.decimals });
+}
+
+// Status panel: clock / big speed / rpm bar can be hidden, then one row per picked item
+function renderPanel(st) {
+  const picked = st.panel_items || [];
+  for (const el of document.querySelectorAll("#status [data-part]")) {
+    el.classList.toggle("gone", !picked.includes(el.dataset.part));
+  }
+  $("stats").innerHTML = picked.map(catalogItem).filter(Boolean).map((item) => {
+    const v = itemValue(item);
+    return `<div><label>${escapeHtml(item.label)}</label><span>${v === "--" ? v : `${v}${item.unit === "F" ? "°F" : " " + item.unit}`}</span></div>`;
+  }).join("");
+}
+
+// One checklist button. "note" = small grey text under the name.
+function checkButton(attr, key, label, on, note, missing) {
+  return `<button ${attr}="${key}" class="${on ? "on" : ""} ${missing ? "missing" : ""}">
+    <span class="box">${on ? "✓" : ""}</span><span>${escapeHtml(label)}${note ? `<small>${escapeHtml(note)}</small>` : ""}</span></button>`;
+}
+
+// Tap an item: add it to the end of the list, or take it out
+function toggleInList(list, key) {
+  return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+}
+
+let tilesKey = "";
+function renderTilesPicker(st) {
+  const open = !$("tiles-picker").classList.contains("hidden");
+  const obd = state.obd || {};
+  const key = JSON.stringify([open, st.car_tiles, obd.supported, obd.unsupported, st.locked]);
+  if (key === tilesKey) return;   // only rebuild when something changed
+  tilesKey = key;
+  const picked = st.car_tiles || [];
+  $("tiles-note").textContent = st.locked
+    ? "Settings are locked while driving."
+    : `Pick up to ${st.max_tiles || 12} (${picked.length} picked). Greyed out = this car doesn't report it.`;
+  $("tiles-list").innerHTML = (st.catalog || []).map((item) => {
+    const missing = (obd.unsupported || []).includes(item.key);
+    const note = missing ? "not on this car" : item.note || (item.source === "climate" ? "needs the cabin sensor" : "");
+    return checkButton("data-tile", item.key, item.label, picked.includes(item.key), note, missing);
+  }).join("");
+  $("tiles-list").querySelectorAll("button").forEach((b) => (b.disabled = !!st.locked));
+}
+
+// Settings > Layout: what the status panel shows
+function renderPanelPicker(st) {
+  const picked = st.panel_items || [];
+  const unsupported = (state.obd && state.obd.unsupported) || [];
+  const extras = [["clock", "Clock"], ["speed", "Big speed"], ["rpm_bar", "Engine rpm bar"]];
+  const numbers = picked.filter((k) => catalogItem(k)).length;
+  $("panel-note").textContent = `Up to ${st.max_panel || 8} readings (${numbers} picked).`;
+  $("panel-list").innerHTML =
+    extras.map(([k, label]) => checkButton("data-panel-item", k, label, picked.includes(k), "", false)).join("") +
+    (st.catalog || []).map((item) => {
+      const missing = unsupported.includes(item.key);
+      return checkButton("data-panel-item", item.key, item.label, picked.includes(item.key),
+                         missing ? "not on this car" : item.note || "", missing);
+    }).join("");
 }
 
 function renderFuel(f, online) {
@@ -369,7 +443,7 @@ function renderSettings(s) {
 
   const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.night_theme, themeSlot, !!(state.io && state.io.lights), s.panel_width, s.bar_size,
                               s.app_order, s.startup_style, s.status_panel, s.custom_themes,
-                              s.volume_mode, s.startup_volume]);
+                              s.volume_mode, s.startup_volume, s.panel_items, state.obd && state.obd.unsupported]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
   settingsKey = key;
 
@@ -411,6 +485,8 @@ function renderSettings(s) {
   $("startup-volume").value = s.startup_volume ?? 40;
   $("startup-volume-value").textContent = s.startup_volume ?? 40;
   $("startup-volume-row").classList.toggle("dim", s.volume_mode === "last");
+
+  renderPanelPicker(s);
 
   const order = s.app_order || [];
   // Left to right, the same way the buttons sit in the bottom bar
@@ -742,6 +818,19 @@ document.addEventListener("click", (event) => {
       [{ label: "Cancel" }, { label: "Reset", action: () => send({ cmd: "fuel.reset_trip" }) }]);
   }
   if (t.id === "theme-new") return openEditor(null);
+  if (t.id === "tiles-edit") {
+    // Open/close the tile checklist (the fault codes hide while it's open)
+    const open = $("tiles-picker").classList.toggle("hidden") === false;
+    $("codes-box").classList.toggle("hidden", open);
+    t.textContent = open ? "Done" : "Choose data";
+    return renderCar(state.car || {}, state.codes || {});
+  }
+  if (t.dataset.tile) {
+    return send({ cmd: "settings.set", key: "car_tiles", value: toggleInList(st.car_tiles || [], t.dataset.tile) });
+  }
+  if (t.dataset.panelItem) {
+    return send({ cmd: "settings.set", key: "panel_items", value: toggleInList(st.panel_items || [], t.dataset.panelItem) });
+  }
   if (t.dataset.themeSlot) { themeSlot = t.dataset.themeSlot; return renderSettings(st); }
   if (t.dataset.themeId) {
     // Tap a custom theme that's already on = edit it; otherwise switch to it.

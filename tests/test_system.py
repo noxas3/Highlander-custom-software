@@ -55,6 +55,18 @@ async def test_reverse_shows_camera_then_returns(unit):
     assert unit.visible_view() == "music"
 
 
+async def test_screen_learns_which_data_the_car_has(unit):
+    # The OBD service asks the car which PIDs it has and reads Toyota's
+    # transmission temperature, so the tile checklists can mark the rest.
+    for _ in range(40):
+        if "trans_f" in unit.store.value("obd", "supported"):
+            break
+        await asyncio.sleep(0.25)
+    assert "trans_f" in unit.store.value("obd", "supported")
+    assert "oil_f" in unit.store.value("obd", "unsupported")
+    assert unit.store.value("car", "trans_f") is not None
+
+
 async def test_headlights_reach_the_screen(unit):
     # The Pico's lights= field ends up in io.lights, which picks the night theme
     assert unit.store.value("io", "lights") is False

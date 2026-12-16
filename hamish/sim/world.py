@@ -63,6 +63,7 @@ class World:
     coolant_f: float = 60.0        # starts cold
     ambient_f: float = 88.0        # a hot day, so the A/C has work to do
     battery_v: float = 12.6
+    trans_f: float = 75.0          # transmission fluid: warms slower than coolant
     throttle_pct: float = 0.0
     fuel_pct: float = 64.0
     maf_gps: float = 0.0           # mass air flow, grams of air per second
@@ -170,6 +171,8 @@ class World:
                 self.rpm = 700 + self.speed_mph * 60
             # coolant warms toward 195 F like a real thermostat
             self.coolant_f += (195 - self.coolant_f) * 0.005 * dt
+            # Transmission fluid settles around 175 F, a bit hotter when working hard
+            self.trans_f += (165 + self.throttle_pct * 0.4 - self.trans_f) * 0.002 * dt
             self.battery_v = 14.1  # alternator charging
             # Air flow: ~2.5 g/s at idle, more with throttle. Tuned so steady
             # town driving gives about 22 MPG, like the real V6.
@@ -180,6 +183,7 @@ class World:
         else:
             self.rpm = 0
             self.coolant_f += (self.ambient_f - self.coolant_f) * 0.001 * dt
+            self.trans_f += (self.ambient_f - self.trans_f) * 0.001 * dt
             self.battery_v = 12.5
             self.maf_gps = 0.0
 

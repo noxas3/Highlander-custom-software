@@ -52,11 +52,19 @@
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
   const LAYOUT_DEFAULTS = { status_panel: "right", panel_width: "normal", bar_size: "normal",
-                            app_order: ["carplay", "music", "camera", "car", "fuel", "system"] };
+                            app_order: ["carplay", "music", "camera", "car", "fuel", "system"],
+                            panel_items: HAMISH_CATALOG.panel };
+  // Which items the pretend car reports (like the Pi asking PID 0x00, 0x20...):
+  // no oil temperature or odometer, so those show "not on this car"
+  const NOT_ON_CAR = ["oil_f", "odometer_mi"];
+  S.obd = { checked: true, unsupported: NOT_ON_CAR,
+            supported: HAMISH_CATALOG.items.filter((i) => i.source === "car" && !NOT_ON_CAR.includes(i.key)).map((i) => i.key) };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight", night_theme: "same", volume_mode: "fixed", startup_volume: 40,
-                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS) };
+                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS),
+                 catalog: HAMISH_CATALOG.items, car_tiles: [...HAMISH_CATALOG.tiles],
+                 max_tiles: HAMISH_CATALOG.max_tiles, max_panel: HAMISH_CATALOG.max_panel };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive
   let style = "loop", styleT = 0;   // driving style from the simulator bar
@@ -99,6 +107,17 @@
     c.throttle_pct = (c.speed_mph <= 0 && accel <= 0) || accel < -0.5 ? 0
       : Math.round(Math.max(0, Math.min(100, c.speed_mph * 0.8 + (c.speed_mph ? 8 : 0) + accel * 9)));
     c.load_pct = Math.round(Math.min(100, c.throttle_pct * 1.2 + 15));
+    // Extra readings (rough but believable, like hamish/sim/ecu.py)
+    c.trans_f = (c.trans_f ?? 75) + ((S.io.acc ? 165 + c.throttle_pct * 0.4 : 88) - (c.trans_f ?? 75)) * 0.002 * dt;
+    c.stft_pct = 1.6; c.ltft_pct = -2.3;
+    c.map_psi = +((30 + c.throttle_pct * 0.7) * 0.145).toFixed(1);
+    c.timing_deg = +(12 + c.speed_mph / 10).toFixed(1);
+    c.run_min = Math.round(t / 60);
+    c.mil_miles = S.codes.stored.length ? 26 : 0; c.cleared_miles = 820;
+    c.baro_inhg = 29.24; c.lambda = 1.0; c.pedal_pct = c.throttle_pct;
+    c.cat_f = Math.round(c.coolant_f * 3.6);
+    c.maf_gps = S.io.acc ? +(2.5 + 0.45 * c.throttle_pct).toFixed(1) : 0;
+    c.fuel_gph = +(c.maf_gps / 14.7 / 745 * 3600 * 0.264).toFixed(2);
     fuelStep(dt);
 
     // reverse -> camera, and it lingers 3 s after
@@ -290,6 +309,10 @@
           st.eq_gains = cmd.value.map((g) => Math.max(-12, Math.min(12, g)));
           const match = Object.keys(PRESETS).find((p) => PRESETS[p].join() === st.eq_gains.join());
           st.eq_preset = match || "Custom";
+        } else if ((cmd.key === "car_tiles" || cmd.key === "panel_items")
+                   && cmd.value.filter((k) => HAMISH_CATALOG.items.some((i) => i.key === k)).length
+                      > (cmd.key === "car_tiles" ? st.max_tiles : st.max_panel)) {
+          st.message = `up to ${cmd.key === "car_tiles" ? st.max_tiles : st.max_panel} items`;
         } else st[cmd.key] = cmd.value;
         break;
       }

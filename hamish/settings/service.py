@@ -21,6 +21,7 @@ import os
 import re
 from pathlib import Path
 
+from .. import display_items
 from ..state import StateStore
 from . import equalizer
 
@@ -63,6 +64,10 @@ DEFAULTS = {
     "startup_text": "HAMISH",
     "startup_subtext": "the Highlander",
     "custom_themes": [],
+    # What the Car health tiles and the status panel show (keys from
+    # hamish/display_items.py, in the order picked)
+    "car_tiles": list(display_items.DEFAULT_TILES),
+    "panel_items": list(display_items.DEFAULT_PANEL),
 }
 
 
@@ -75,6 +80,9 @@ class SettingsService:
         store.update("settings", locked=False, message="",
                      # the screen builds its preset buttons and sliders from these
                      presets=list(equalizer.PRESETS), bands=[equalizer.band_label(b) for b in equalizer.BANDS],
+                     # ...and the tile / status panel checklists from this
+                     catalog=display_items.ITEMS, max_tiles=display_items.MAX_TILES,
+                     max_panel=display_items.MAX_PANEL,
                      **copy.deepcopy(self.values))
         self._apply_eq()
         store.subscribe(self._on_change)
@@ -150,6 +158,11 @@ class SettingsService:
             if value != "same" and value not in THEMES and value not in [t["id"] for t in custom_themes]:
                 raise ValueError("unknown theme")
             return value
+        if key == "car_tiles":
+            return display_items.check_list(value, display_items.ITEM_KEYS, display_items.MAX_TILES)
+        if key == "panel_items":
+            return display_items.check_list(value, display_items.ITEM_KEYS + display_items.PANEL_EXTRAS,
+                                            display_items.MAX_PANEL)
         if key == "custom_themes":
             if not isinstance(value, list) or len(value) > MAX_CUSTOM_THEMES:
                 raise ValueError(f"up to {MAX_CUSTOM_THEMES} custom themes")
@@ -202,7 +215,7 @@ class SettingsService:
 
     def reset_layout(self) -> bool:
         """Put the screen layout back to how it came."""
-        for key in ("status_panel", "panel_width", "bar_size", "app_order"):
+        for key in ("status_panel", "panel_width", "bar_size", "app_order", "panel_items"):
             if not self.change(key, DEFAULTS[key]):
                 return False
         return True

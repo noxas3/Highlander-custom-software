@@ -32,7 +32,11 @@ CHECKS = [
     ("intake_f",     "Intake air",         "°F", None,  150,   "running"),
     ("rpm",          "Engine speed",       "rpm", None, 6200,  "running"),   # redline is ~6,600
     ("load_pct",     "Engine load",        "%",  None,  100,   "running"),
+    # Only on the report if the car gives them (Toyota-only / not every car)
+    ("trans_f",      "Transmission temp",  "°F", None,  230,   "running"),   # fluid life drops fast above ~230 F
+    ("oil_f",        "Oil temperature",    "°F", None,  260,   "running"),
 ]
+OPTIONAL_CHECKS = {"trans_f", "oil_f"}   # left off the report when the car has no reading
 WARM_ENGINE_F = 160        # after 10 minutes of driving the engine should be at least this warm
 WARM_UP_DRIVING_S = 600
 OBD_OFFLINE_LIMIT = 0.10   # more than 10% of the drive without OBD data = flag it
@@ -84,7 +88,7 @@ class DriveReport:
     def build(self) -> dict:
         """Turn the drive into the report the screen shows. Also saved in the store."""
         fuel = self.store.get("fuel")
-        checks = [self._check(*c) for c in CHECKS]
+        checks = [self._check(*c) for c in CHECKS if c[0] not in OPTIONAL_CHECKS or c[0] in self.seen]
 
         # Did the engine warm up? A thermostat stuck open keeps it cold.
         coolant = self.seen.get("coolant_f")

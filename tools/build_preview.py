@@ -9,6 +9,7 @@ tools/preview_sim.js (a pretend car written in JavaScript) in front of
 app.js, so the screen talks to that instead of the Pi.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -20,6 +21,13 @@ def build() -> str:
     css = (ROOT / "ui" / "style.css").read_text()
     app = (ROOT / "ui" / "app.js").read_text()
     sim = (ROOT / "tools" / "preview_sim.js").read_text()
+    # The data catalog lives in Python (hamish/display_items.py); hand the same
+    # list to the pretend car so the preview's checklists match the real unit.
+    sys.path.insert(0, str(ROOT))
+    from hamish import display_items as d
+    catalog = json.dumps({"items": d.ITEMS, "tiles": d.DEFAULT_TILES, "panel": d.DEFAULT_PANEL,
+                          "max_tiles": d.MAX_TILES, "max_panel": d.MAX_PANEL}, ensure_ascii=False)
+    sim = f"const HAMISH_CATALOG = {catalog};\n" + sim
 
     # Inline the stylesheet and scripts (a one-file page can't load others)
     html = html.replace('<link rel="stylesheet" href="/ui/style.css">', f"<style>\n{css}\n</style>")
