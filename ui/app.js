@@ -162,9 +162,16 @@ function renderMusic(m) {
   $("music-pos").textContent = fmtTime(m.position);
   $("music-dur").textContent = fmtTime(m.duration);
   $("music-progress").style.width = m.duration ? `${Math.min(100, (m.position / m.duration) * 100)}%` : "0";
-  $("icon-play").innerHTML = m.playing
-    ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'   // pause symbol
-    : '<path d="M8 5v14l11-7z"/>';              // play symbol
+  // Only swap the play/pause symbol when it actually changes. Rewriting it
+  // on every update (several times a second while a song plays) replaced the
+  // shape under the finger mid-tap, so the tap was lost and Pause "did nothing".
+  const icon = m.playing ? "pause" : "play";
+  if ($("icon-play").dataset.icon !== icon) {
+    $("icon-play").dataset.icon = icon;
+    $("icon-play").innerHTML = m.playing
+      ? '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>'   // pause symbol
+      : '<path d="M8 5v14l11-7z"/>';              // play symbol
+  }
   $("vol").textContent = m.volume ?? "--";
 
   const lib = m.library || [];
