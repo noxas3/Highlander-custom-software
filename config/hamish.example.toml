@@ -25,7 +25,7 @@ linger_seconds = 3.0
 folders = ["/home/pi/Music", "/media"]
 
 [power]
-shutdown_delay = 30.0     # seconds after key-off before the Pi shuts down
+shutdown_delay = 3.0      # seconds after key-off before the Pi shuts down
 
 [carplay]
 enabled = true

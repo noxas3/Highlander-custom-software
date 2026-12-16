@@ -71,9 +71,10 @@ class MusicConfig:
 
 @dataclass
 class PowerConfig:
-    # After the key goes off, wait this long before shutting down. Lets you
-    # pop into a shop for a few seconds without a full reboot.
-    shutdown_delay: float = 30.0
+    # After the key goes off, wait this long before shutting down. Kept short
+    # (Trae: key off = done driving); it only rides out a brief flicker of
+    # the key or a quick off/on. Set it longer in the settings file if wanted.
+    shutdown_delay: float = 3.0
     # The command that turns the Pi off. Needs a sudoers rule on the Pi.
     poweroff_command: list[str] = field(
         default_factory=lambda: ["sudo", "systemctl", "poweroff"]

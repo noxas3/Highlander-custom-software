@@ -86,7 +86,7 @@ The real code paths run unchanged, which is what the tests use.
 | USB to the Pico unplugged | Screen shows "Climate offline: use the backup panel". |
 | CAN / OBD unplugged | Screen shows "OBD offline"; it keeps retrying. |
 | Pi needs defrost and isn't running | Hidden backup defrost button on the Pico works on its own. |
-| Key off | Amp off at once (no thump), 30 s countdown on screen, clean shutdown, then everything off (< 20 uA). |
+| Key off | Amp off at once (no thump), 3 s countdown on screen, clean shutdown, then everything off (< 20 uA). |
 | Key back on during countdown | Cancelled, nothing lost. |
 
 ## The Pi <-> Pico protocol

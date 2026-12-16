@@ -150,7 +150,7 @@ static void test_power(void)
     CHECK(o.amp_on && o.cam_en && !o.pi_off && o.latch_hold && !o.shutdown_req);
     o = step(&m, false, false, 1000);
     CHECK(m.state == PWR_KEY_OFF && !o.amp_on && !o.pi_off && o.latch_hold);
-    o = step(&m, false, true, 31000);                 /* Pi finished its 30 s countdown */
+    o = step(&m, false, true, 31000);                 /* Pi finished its countdown + shutdown */
     CHECK(m.state == PWR_HALTED && !o.pi_off);
     o = step(&m, false, true, 31000 + PI_HALT_SETTLE_MS);
     CHECK(m.state == PWR_OFF && o.pi_off && !o.latch_hold);

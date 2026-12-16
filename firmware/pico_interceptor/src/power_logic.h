@@ -7,7 +7,7 @@
  *
  * The normal story:
  *   1. Key off. Amp off at once (no speaker thump), camera off.
- *   2. The Pi sees ACC=0 in our STATUS line, shows a 30 s countdown on the
+ *   2. The Pi sees ACC=0 in our STATUS line, shows a short (3 s) countdown on the
  *      screen, then shuts itself down. When Linux is finished, its
  *      gpio-poweroff pin goes high ("halted").
  *   3. We wait 2 s more, switch the Pi's regulators off, then release the

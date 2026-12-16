@@ -85,7 +85,7 @@
 #define STATUS_PERIOD_MS        200    /* STATUS line to the Pi, 5 per second          */
 #define PI_HEARTBEAT_TIMEOUT_MS 3000   /* Pi silent this long = "Pi not running"       */
 #define ACC_DEBOUNCE_MS         500    /* ignore flickers while cranking               */
-#define PI_SELF_SHUTDOWN_MS     60000  /* key off: the Pi's own 30 s countdown should finish well before
+#define PI_SELF_SHUTDOWN_MS     60000  /* key off: the Pi's own 3 s countdown should finish well before
                                           this. If not, we pull the shutdown-request line low.      */
 #define PI_HALT_TIMEOUT_MS      60000  /* after asking, wait this long for "halted", then cut anyway */
 #define PI_HALT_SETTLE_MS       2000   /* after "halted", wait for the SD card to finish            */

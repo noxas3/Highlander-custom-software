@@ -187,7 +187,7 @@
       case "sim.drive": manualGear = false; break;
       case "sim.key":
         S.io.acc = !S.io.acc;
-        if (!S.io.acc) { countdown = 30; S.power = { state: "shutting_down", seconds_left: 30 }; }
+        if (!S.io.acc) { countdown = 3; S.power = { state: "shutting_down", seconds_left: 3 }; }
         else S.power = { state: "on", seconds_left: null };
         break;
       case "sim.climate":  // preview-only: show the set-aside climate controls

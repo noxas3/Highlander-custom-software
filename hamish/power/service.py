@@ -7,9 +7,8 @@ to the SD card can corrupt it, and then the screen doesn't boot next time.
 How it works:
   1. The Pico watches the car's ACC (accessory) wire and reports it in its
      STATUS line, which the climate service copies into store["io"]["acc"].
-  2. Key off -> we start a countdown (30 s by default). The screen shows it.
+  2. Key off -> we start a countdown (3 s by default). The screen shows it.
   3. Key back on before the countdown ends -> cancel, nothing happens.
-     (Handy for a quick stop at the shop.)
   4. Countdown ends -> tell the Pico "SHUTDOWN", then ask Linux to power off.
      The Pico waits ~20 s for Linux to finish, then switches the Pi's 5 V
      regulator off, so the Pi draws nothing while parked.

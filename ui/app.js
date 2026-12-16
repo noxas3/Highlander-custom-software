@@ -198,7 +198,7 @@ function renderCar(car, codes) {
 
 function renderPower(p) {
   if (p.state === "shutting_down") {
-    showOverlay("Key off", `Shutting down in ${p.seconds_left} s. Turn the key back on to cancel.`, []);
+    showOverlay("Goodbye", `Shutting down in ${p.seconds_left} s.`, []);
   } else if (p.state === "off") {
     showOverlay("Goodbye", "Shutting down now.", []);
   } else if ($("overlay").dataset.kind === "power") {
