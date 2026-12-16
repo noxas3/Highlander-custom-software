@@ -103,7 +103,7 @@ class DriveReport:
         if rng is not None:
             checks.append({"name": "Fuel", "ok": rng > 30,
                            "detail": f"{rng} mi range" if rng > 0
-                           else f"at the reserve: about {fuel.get('reserve_miles', 20):.0f} mi left"})
+                           else "0 mi range: fill up now"})   # the hidden reserve is never mentioned
 
         # Fault codes, marking the ones that showed up during this drive
         codes = self.store.get("codes")

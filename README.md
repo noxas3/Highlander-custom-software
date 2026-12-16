@@ -57,6 +57,8 @@ Instant, this-drive, trip and average MPG, worked out from the car's speed and
 air-flow readings (`hamish/fuel/service.py`), plus a 20-minute chart. The
 estimated range uses the ~100-mile average and **keeps a hidden 20-mile
 reserve**: when it shows 0 mi there are still about 20 miles of fuel left.
+The reserve is deliberately never mentioned on screen or in the drive files,
+so drivers treat 0 mi as empty.
 Tank size, reserve and starting MPG are in the `[fuel]` section of the config.
 
 ## Drive report and NAS upload

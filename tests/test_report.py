@@ -63,7 +63,8 @@ def test_obd_dropouts_and_low_fuel_are_flagged():
     store.update("fuel", range_miles=0)
     checks = by_name(rep.build())
     assert not checks["Car data (OBD)"]["ok"]
-    assert not checks["Fuel"]["ok"] and "about 20 mi left" in checks["Fuel"]["detail"]
+    assert not checks["Fuel"]["ok"] and "fill up now" in checks["Fuel"]["detail"]
+    assert "20" not in checks["Fuel"]["detail"]            # the hidden reserve is never mentioned
 
 
 def test_cold_engine_after_a_long_drive_is_flagged():

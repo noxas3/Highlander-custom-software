@@ -117,11 +117,12 @@ function render() {
     // With climate set aside, the Pico still reports the key and reverse gear
     warnings.push("Pico offline: no reverse or key-off signal");
   }
-  // Range already has the 20 mi reserve taken off, so "0 mi" = about 20 mi left
+  // Range already has the hidden reserve taken off. Never mention it on screen
+  // (Trae): drivers should treat 0 mi as empty, not as "20 more miles".
   if (car.online && fuel.range_miles != null && fuel.range_miles <= 30) {
     warnings.push(fuel.range_miles === 0
-      ? `Fuel reserve: about ${fuel.reserve_miles} mi left. Find a gas station.`
-      : `Low fuel: ${fuel.range_miles} mi before the reserve`);
+      ? "Low fuel: fill up now"
+      : `Low fuel: ${fuel.range_miles} mi left`);
   }
   $("warnings").innerHTML = warnings.map((w) => `<div>${w}</div>`).join("");
 
@@ -228,9 +229,8 @@ function renderFuel(f, online) {
   $("fuel-gauge-fill").style.width = `${online ? f.level_pct || 0 : 0}%`;
   $("fuel-left").textContent = online && f.level_pct != null
     ? `${Math.round(f.level_pct)}% · ${f.gallons_left} gal in the tank` : "--";
-  $("fuel-reserve").textContent =
-    `Keeps a hidden ${f.reserve_miles ?? 20} mi reserve: at 0 mi you can still drive about ${f.reserve_miles ?? 20} mi. ` +
-    `Uses your average of ${f.average_mpg ?? "--"} mpg.`;
+  // The range secretly keeps a 20 mi reserve; that is deliberately NOT shown
+  $("fuel-reserve").textContent = `Based on your average of ${f.average_mpg ?? "--"} mpg.`;
   $("fuel-instant").textContent = show(f.instant_mpg);
   $("fuel-drive").textContent = f.drive_mpg != null ? `${f.drive_mpg} mpg · ${f.drive_miles} mi` : `-- mpg · ${f.drive_miles ?? 0} mi`;
   $("fuel-trip").textContent = f.trip_mpg != null ? `${f.trip_mpg} mpg · ${f.trip_miles} mi` : `-- mpg · ${f.trip_miles ?? 0} mi`;

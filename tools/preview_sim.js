@@ -182,7 +182,7 @@
     });
     checks.push({ name: "Car data (OBD)", ok: true, detail: "connected all drive" });
     checks.push({ name: "Fuel", ok: f.range_miles > 30,
-                  detail: f.range_miles > 0 ? `${f.range_miles} mi range` : "at the reserve: about 20 mi left" });
+                  detail: f.range_miles > 0 ? `${f.range_miles} mi range` : "0 mi range: fill up now" });
     const codes = [...S.codes.stored.map((c) => ({ ...c, kind: "stored", new: false })),
                    ...S.codes.pending.map((c) => ({ ...c, kind: "pending", new: false }))];
     S.report = { ready: true, distance_miles: f.drive_miles, moving_minutes: Math.round(seen.moving / 60),
