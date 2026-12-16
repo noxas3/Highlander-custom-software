@@ -182,6 +182,28 @@ fieldset:disabled { opacity: 0.4; }
 #view-system .pill + .pill { margin-left: 0; }
 #view-system > fieldset > .tab-panel > .pill { margin-top: 2vh; }
 
+/* ---------------- Startup screen ----------------
+   "animated": a beam of light opens across the middle, the name spreads out
+   from it, then everything fades into the normal screen (about 2.5 s).
+   "simple": the name fades in and out (about 1.2 s). */
+#splash { position: fixed; inset: 0; z-index: 20; background: #000; display: grid; place-content: center;
+  justify-items: center; color: #f2f3f5; pointer-events: none; }
+#splash.done { opacity: 0; transition: opacity 0.6s; }
+.splash-light { position: absolute; left: 50%; top: 50%; width: 0; height: 2px; transform: translate(-50%, -50%);
+  background: linear-gradient(90deg, transparent, var(--accent), #fff, var(--accent), transparent); opacity: 0; }
+.splash-word { font-size: 11vh; font-weight: 200; letter-spacing: 0.05em; opacity: 0; }
+.splash-sub { font-size: 2.4vh; letter-spacing: 0.6em; color: var(--muted); opacity: 0; margin-top: 1vh; text-transform: uppercase; }
+#splash.animated .splash-light { animation: beam 1.6s ease-out forwards; }
+#splash.animated .splash-word { animation: word 1.6s 0.35s ease-out forwards; }
+#splash.animated .splash-sub { animation: fadein 0.8s 1s ease-out forwards; }
+#splash.simple .splash-word, #splash.simple .splash-sub { animation: fadein 0.5s ease-out forwards; }
+@keyframes beam { 0% { width: 0; opacity: 0; } 30% { opacity: 1; } 100% { width: 90vw; opacity: 0.35; } }
+@keyframes word { from { opacity: 0; letter-spacing: -0.1em; filter: blur(8px); }
+                  to { opacity: 1; letter-spacing: 0.35em; filter: blur(0); } }
+@keyframes fadein { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #splash * { animation-duration: 0.01s !important; } }
+.row-end { display: flex; align-items: center; gap: 1vw; }
+
 /* ---------------- Status panel ---------------- */
 #status {
   background: var(--panel); border-radius: var(--radius); padding: 2.5vh 1.6vw;

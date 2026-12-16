@@ -15,7 +15,8 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "== 1. packages"
 apt-get update
-apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl chromium picotool
+apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl chromium picotool \
+  plymouth plymouth-themes
 
 echo "== 2. program files (as the first installed version)"
 # Layout (see hamish/update/layout.py):
@@ -60,6 +61,12 @@ install -d -o pi -g pi /home/pi/.config/pipewire/pipewire.conf.d
   > /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
 chown pi:pi /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
 
+# Boot logo: the HAMISH wordmark on black instead of Linux boot text.
+# Undo any time with: sudo plymouth-set-default-theme -R pix
+install -d /usr/share/plymouth/themes/hamish
+install -m 644 "$HERE"/deploy/plymouth/hamish/* /usr/share/plymouth/themes/hamish/
+plymouth-set-default-theme -R hamish   # -R rebuilds the boot image with it
+
 echo "== 4. allow safe shutdown without a password"
 cat > /etc/sudoers.d/hamish <<'SUDO'
 pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff
@@ -76,6 +83,9 @@ cat "$BASE/deploy_key.pub"
 echo
 echo "After the first reboot, make the equalizer the default sound output (once):"
 echo "  wpctl status   # find 'Hamish equalizer' under Sinks, then: wpctl set-default <its id>"
+echo
+echo "For the boot logo, the line in /boot/firmware/cmdline.txt must contain:"
+echo "  quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0"
 echo
 echo "Done. Next: add deploy/config.txt.snippet to /boot/firmware/config.txt,"
 echo "install LIVI (https://github.com/f-io/LIVI/releases), set its path in"

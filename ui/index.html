@@ -32,6 +32,14 @@
     <button data-sim="sim.drive">Resume drive loop</button>
   </div>
 
+  <!-- Startup screen. Black until the Pi says which style to show (Settings > Theme).
+       Skipped instantly if the car is in reverse, so the camera is never delayed. -->
+  <div id="splash">
+    <div class="splash-light"></div>
+    <div class="splash-word" id="splash-word"></div>
+    <div class="splash-sub" id="splash-sub"></div>
+  </div>
+
   <div id="screen">
     <!-- ================= MAIN AREA ================= -->
     <main id="main">
@@ -120,6 +128,9 @@
 
           <div class="tab-panel hidden" data-panel="theme">
             <div class="swatches" id="theme-list"></div>
+            <div class="set-row"><label>Startup screen</label>
+              <div class="row-end"><div class="choice" data-key="startup_style"></div>
+                <button class="pill" id="startup-preview">Play it</button></div></div>
           </div>
 
           <div class="tab-panel hidden" data-panel="layout">

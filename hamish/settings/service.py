@@ -30,6 +30,8 @@ PANEL_SIDES = ("left", "right")
 PANEL_WIDTHS = ("narrow", "normal", "wide")
 BAR_SIZES = ("compact", "normal", "large")
 APPS = ("carplay", "music", "camera", "car", "system")
+STARTUP_STYLES = ("animated", "simple", "off")
+MAX_STARTUP_TEXT = 20
 
 DEFAULTS = {
     "eq_preset": "Flat",
@@ -39,6 +41,10 @@ DEFAULTS = {
     "panel_width": "normal",
     "bar_size": "normal",
     "app_order": list(APPS),
+    # Startup screen (Settings > Theme). The words can be changed in settings.json.
+    "startup_style": "animated",
+    "startup_text": "HAMISH",
+    "startup_subtext": "Highlander",
 }
 
 
@@ -92,7 +98,12 @@ class SettingsService:
             return value
         if key == "eq_gains":
             return equalizer.clamp_gains(value)
-        choices = {"theme": THEMES, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
+        if key in ("startup_text", "startup_subtext"):
+            text = str(value).strip()
+            if len(text) > MAX_STARTUP_TEXT or not text.isprintable():
+                raise ValueError(f"startup text must be up to {MAX_STARTUP_TEXT} plain characters")
+            return text
+        choices = {"startup_style": STARTUP_STYLES, "theme": THEMES, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
         if key in choices:
             if value not in choices[key]:
                 raise ValueError(f"{key} must be one of {choices[key]}")

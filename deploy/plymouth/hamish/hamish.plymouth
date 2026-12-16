@@ -1,0 +1,13 @@
+# Plymouth boot theme for Hamish.
+# Shows the HAMISH wordmark on black while the Pi boots, so the screen
+# never shows Linux boot text. Installed by deploy/install.sh into
+# /usr/share/plymouth/themes/hamish/ and picked with:
+#   sudo plymouth-set-default-theme -R hamish
+[Plymouth Theme]
+Name=Hamish
+Description=Hamish head unit boot logo
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/hamish
+ScriptFile=/usr/share/plymouth/themes/hamish/hamish.script

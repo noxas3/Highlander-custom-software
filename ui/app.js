@@ -120,6 +120,7 @@ function render() {
   renderPower(state.power || {});
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
+  checkSplash();
 }
 
 function renderClimate(c) {
@@ -216,6 +217,7 @@ const THEMES = [
   ["ocean", "Ocean", ["#06121a", "#0d1e29", "#2ec4b6"]],
 ];
 const CHOICES = {
+  startup_style: [["animated", "Animated"], ["simple", "Simple"], ["off", "Off"]],
   panel_side: [["left", "Left"], ["right", "Right"]],
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
@@ -242,7 +244,8 @@ function renderSettings(s) {
   $("set-fields").disabled = !!s.locked;
   $("set-message").textContent = s.message || "";
 
-  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_side, s.panel_width, s.bar_size, s.app_order]);
+  const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_side, s.panel_width, s.bar_size,
+                              s.app_order, s.startup_style]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
   settingsKey = key;
 
@@ -287,6 +290,39 @@ new ResizeObserver(() => {
   const k = JSON.stringify(rect);
   if (k !== lastRect) { lastRect = k; send({ cmd: "ui.main_rect", ...rect }); }
 }).observe($("main"));
+
+// ------------------------------------------------------------- startup screen
+let splashState = "waiting";   // waiting -> playing -> finished (once per boot)
+const SPLASH_MS = { animated: 2500, simple: 1200, off: 0 };
+
+function playSplash(style, text, sub) {
+  const el = $("splash");
+  $("splash-word").textContent = text || "";
+  $("splash-sub").textContent = sub || "";
+  el.className = "";
+  void el.offsetWidth;            // restart the CSS animations
+  el.classList.add(style);
+  el.classList.remove("hidden");
+  splashState = "playing";
+  clearTimeout(playSplash.timer);
+  playSplash.timer = setTimeout(endSplash, SPLASH_MS[style] ?? 0);
+}
+
+function endSplash() {
+  if (splashState === "finished") return;
+  splashState = "finished";
+  $("splash").classList.add("done");                       // fade out
+  setTimeout(() => $("splash").classList.add("hidden"), 600);
+}
+
+function checkSplash() {
+  // Reversing at start-up: drop the splash at once so the camera shows straight away
+  if (state.camera && state.camera.active) { clearTimeout(playSplash.timer); return endSplash(); }
+  if (splashState !== "waiting" || !state.settings) return;
+  const s = state.settings;
+  if (s.startup_style === "off") return endSplash();
+  playSplash(s.startup_style, s.startup_text, s.startup_subtext);
+}
 
 function renderUpdate(u) {
   $("upd-current").textContent = u.current || "-";
@@ -338,6 +374,10 @@ document.addEventListener("click", (event) => {
     for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active", b === t);
     for (const p of document.querySelectorAll(".tab-panel")) p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab);
     return;
+  }
+  if (t.id === "startup-preview") {
+    const s = state.settings || {};
+    return playSplash(s.startup_style === "off" ? "animated" : s.startup_style, s.startup_text, s.startup_subtext);
   }
   if (t.dataset.preset) return send({ cmd: "settings.set", key: "eq_preset", value: t.dataset.preset });
   if (t.dataset.themeId) return send({ cmd: "settings.set", key: "theme", value: t.dataset.themeId });

@@ -39,6 +39,19 @@ python -m pytest                              # Python tests
 make -C firmware/pico_interceptor/test        # Pico firmware logic: 61 checks
 ```
 
+## Custom startup
+
+Booting shows the HAMISH logo in two steps, so Linux text never appears:
+
+1. **Boot logo** (`deploy/plymouth/hamish/`): a still wordmark that fades in
+   while the Pi boots. Remake the picture with `python tools/make_boot_logo.py
+   --text HAMISH --sub Highlander deploy/plymouth/hamish/logo.png` and run `sudo bash deploy/install.sh` again.
+2. **Startup animation** (in the UI): the same wordmark animates once the head
+   unit is running. Pick Animated, Simple or Off in Settings > Theme. The two
+   lines of text are `startup_text` and `startup_subtext` in
+   `/opt/hamish/settings.json` (20 characters max). Putting the car in reverse
+   skips it at once so the camera comes up straight away.
+
 Build the one-file browser preview (no Python needed to open it):
 
 ```bash

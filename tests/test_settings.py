@@ -86,6 +86,17 @@ def test_damaged_settings_file_falls_back_to_defaults(tmp_path):
     assert SettingsService(StateStore(), path, SimEqualizer()).values == DEFAULTS
 
 
+def test_startup_screen_settings(settings):
+    service, store, _, _ = settings
+    assert store.value("settings", "startup_style") == "animated"
+    assert service.change("startup_style", "simple")
+    assert service.change("startup_text", "  HAMISH II  ")
+    assert store.value("settings", "startup_text") == "HAMISH II"      # trimmed
+    assert service.change("startup_text", "x" * 21) is False             # too long
+    assert service.change("startup_text", "bad\ntext") is False          # no control characters
+    assert service.change("startup_style", "fireworks") is False
+
+
 def test_pipewire_config_and_command():
     conf = equalizer.pipewire_config()
     assert conf.count("bq_peaking") == 8 and "bq_lowshelf" in conf and "bq_highshelf" in conf
