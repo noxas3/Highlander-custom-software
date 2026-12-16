@@ -82,7 +82,8 @@ class PowerService:
     async def _count_down(self) -> None:
         remaining = self.config.shutdown_delay
         while remaining > 0:
-            self.store.update("power", state="shutting_down", seconds_left=round(remaining))
+            self.store.update("power", state="shutting_down", seconds_left=round(remaining),
+                              countdown_from=round(self.config.shutdown_delay))   # for the screen's countdown bar
             step = min(1.0, remaining)
             await asyncio.sleep(step)
             remaining -= step
@@ -107,11 +108,15 @@ class PowerService:
 
     async def _hold(self) -> None:
         limit = self.config.max_hold
-        self.store.update("power", state="holding", seconds_left=None, hold_limit_min=round(limit / 60))
         held = 0.0
         while held < limit:
-            self.keep_alive()                  # tell the Pico we still want power
-            step = min(20.0, limit - held)
+            # The screen counts down the time left; every 20 s tell the Pico
+            # we still want power
+            self.store.update("power", state="holding", seconds_left=round(limit - held),
+                              hold_limit_min=round(limit / 60))
+            if held % 20 < 1:
+                self.keep_alive()
+            step = min(1.0, limit - held)
             await asyncio.sleep(step)
             held += step
         log.info("Kept on for the maximum %.0f min: shutting down", limit / 60)

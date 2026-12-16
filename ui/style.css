@@ -349,6 +349,12 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 .report-codes .tag.new { background: var(--warn-bg); color: var(--warn-ink); }
 .report-buttons { display: flex; justify-content: flex-end; gap: 1vw; }
 .report-buttons .pill { padding: 2vh 2.4vw; font-size: 2.3vh; }
+/* countdown on "Keep showing": number plus a bar that drains to the left */
+#report-keep { position: relative; overflow: hidden; }
+#report-keep-bar { position: absolute; left: 0; bottom: 0; height: 0.6vh; background: var(--accent); transition: width 1s linear; }
+#report-keep span, #report-keep b { position: relative; }
+#report-keep b { display: inline-block; min-width: 3.4vh; margin-left: 0.6vw; padding: 0.2vh 0.6vw;
+  border-radius: 1vh; background: var(--panel-2); font-variant-numeric: tabular-nums; }
 #overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: grid; place-items: center; z-index: 10; }
 .dialog { background: var(--panel); border-radius: 18px; padding: 4vh 3vw; min-width: 40vw; text-align: center; }
 .dialog h2 { margin: 0 0 1vh; font-weight: 500; font-size: 3.4vh; }

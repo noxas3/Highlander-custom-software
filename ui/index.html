@@ -328,7 +328,9 @@
       </div>
     </div>
     <div class="report-buttons">
-      <button class="pill" id="report-keep" data-cmd="power.keep">Keep showing</button>
+      <!-- The bar inside "Keep showing" drains with the countdown -->
+      <button class="pill" id="report-keep" data-cmd="power.keep"><i id="report-keep-bar"></i>
+        <span>Keep showing</span> <b id="report-keep-count"></b></button>
       <button class="pill primary" data-cmd="power.shutdown_now">Shut down now</button>
     </div>
   </div>

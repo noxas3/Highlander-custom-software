@@ -132,7 +132,7 @@
     }
 
     // key-off countdown
-    if (S.power.state === "shutting_down") {
+    if (S.power.state === "shutting_down" || S.power.state === "holding") {
       countdown -= dt;
       S.power.seconds_left = Math.max(0, Math.round(countdown));
       if (countdown <= 0) S.power = { state: "off", seconds_left: 0 };
@@ -326,7 +326,7 @@
         else S.power = { state: "on", seconds_left: null };
         break;
       case "power.keep":       // "Keep showing" (the real Pi keeps itself on for 15 min max)
-        if (S.power.state === "shutting_down") S.power = { state: "holding", seconds_left: null, hold_limit_min: 15 };
+        if (S.power.state === "shutting_down") { countdown = 900; S.power = { state: "holding", seconds_left: 900, hold_limit_min: 15 }; }
         break;
       case "power.shutdown_now":
         if (S.power.state === "shutting_down" || S.power.state === "holding") S.power = { state: "off", seconds_left: 0 };

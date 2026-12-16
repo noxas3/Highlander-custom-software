@@ -266,10 +266,16 @@ function renderPower(p) {
 
 let reportKey = "";   // only rebuild the lists when the report changes
 function renderReport(r, p) {
+  // Countdowns: 30 s on the "Keep showing" button; once kept, the time left
+  // before it turns off by itself (15 min max) at the top
+  const left = p.seconds_left ?? 0;
+  const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   $("report-timer").textContent = p.state === "holding"
-    ? `Kept on. Turns off by itself after ${p.hold_limit_min || 15} min.`
-    : `Screen turns off in ${p.seconds_left ?? "--"} s`;
+    ? `Kept on. Turns off by itself in ${mmss}`
+    : `Screen turns off in ${left} s`;
   $("report-keep").classList.toggle("hidden", p.state === "holding");
+  $("report-keep-count").textContent = left;
+  $("report-keep-bar").style.width = `${Math.min(100, (left / (p.countdown_from || 30)) * 100)}%`;
 
   const key = JSON.stringify(r);
   if (key === reportKey) return;
