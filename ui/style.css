@@ -69,6 +69,9 @@ svg { width: 1em; height: 1em; fill: currentColor; }
 body.sim #screen { height: calc(100vh - 34px); }
 
 body.panel-left #screen { grid-template-columns: var(--panel-w) 1fr; grid-template-areas: "status main" "bar bar"; }
+/* Status panel hidden (Settings > Layout): the main area takes the full width */
+body.panel-hidden #screen { grid-template-columns: 1fr; grid-template-areas: "main" "bar"; }
+body.panel-hidden #status { display: none; }
 #main { grid-area: main; }
 #status { grid-area: status; }
 #bar { grid-area: bar; }
@@ -153,6 +156,7 @@ body.panel-left #screen { grid-template-columns: var(--panel-w) 1fr; grid-templa
 
 /* ---------------- Settings screen ---------------- */
 #view-system { overflow-y: auto; }
+#view-system > * { flex-shrink: 0; }   /* let the page scroll instead of squashing the tab */
 .set-head { display: flex; align-items: center; gap: 2vw; }
 .tabs { display: flex; gap: 0.5vw; }
 .tabs button { padding: 1.2vh 1.4vw; font-size: 2vh; background: transparent; color: var(--muted); }
@@ -172,6 +176,20 @@ fieldset:disabled { opacity: 0.4; }
 .swatches button.on { border-color: var(--accent); }
 .swatches i { display: flex; gap: 4px; margin-bottom: 1vh; }
 .swatches i b { flex: 1; height: 3vh; border-radius: 4px; }
+/* "+ Custom" tile and the custom theme editor */
+.swatches button.add i { justify-content: center; align-items: center; font-style: normal; font-size: 3vh; height: 3vh; color: var(--muted); }
+.theme-editor { margin-top: 1vh; }
+.theme-editor .slots { display: flex; gap: 0.8vw; }
+.theme-editor .slots button { flex: 1; padding: 1.2vh 1vw; font-size: 1.9vh; border: 2px solid transparent; text-align: left; }
+.theme-editor .slots button.on { border-color: var(--accent); }
+.theme-editor .slots b { display: block; height: 3vh; border-radius: 4px; margin-bottom: 0.8vh; border: 1px solid var(--line); }
+.te-sliders { display: grid; gap: 1.6vh; margin: 2.4vh 0; }
+.te-sliders label { display: grid; grid-template-columns: 14vw 1fr; align-items: center; font-size: 2vh; color: var(--muted); }
+.te-sliders input { width: 100%; height: 4vh; accent-color: var(--accent); }
+/* rainbow track so it's obvious what the Colour slider does */
+.te-sliders input.hue { accent-color: transparent; background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red); border-radius: 2vh; -webkit-appearance: none; appearance: none; }
+.te-sliders input.hue::-webkit-slider-thumb { -webkit-appearance: none; width: 3.2vh; height: 3.2vh; border-radius: 50%; background: #fff; border: 2px solid #000; }
+.te-buttons { display: flex; flex-wrap: wrap; gap: 0.8vw; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 2vw; padding: 1.4vh 0; border-bottom: 1px solid var(--line); font-size: 2vh; }
 .set-row.top { align-items: flex-start; }
 .set-row label { color: var(--muted); }

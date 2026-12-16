@@ -128,12 +128,29 @@
 
           <div class="tab-panel hidden" data-panel="theme">
             <div class="swatches" id="theme-list"></div>
+            <!-- Custom theme editor: pick a part of the screen, then move the
+                 colour sliders. The whole screen previews it as you go. -->
+            <div class="theme-editor hidden" id="theme-editor">
+              <div class="slots" id="te-slots"></div>
+              <div class="te-sliders">
+                <label>Colour<input type="range" id="te-h" min="0" max="359" step="1" class="hue"></label>
+                <label>Strength<input type="range" id="te-s" min="0" max="100" step="1"></label>
+                <label>Brightness<input type="range" id="te-l" min="0" max="100" step="1"></label>
+              </div>
+              <div class="te-buttons">
+                <button class="pill primary" id="te-save">Save</button>
+                <button class="pill" id="te-save-new">Save as new</button>
+                <button class="pill danger" id="te-delete">Delete</button>
+                <button class="pill" id="te-cancel">Cancel</button>
+              </div>
+            </div>
             <div class="set-row"><label>Startup screen</label>
               <div class="row-end"><div class="choice" data-key="startup_style"></div>
                 <button class="pill" id="startup-preview">Play it</button></div></div>
           </div>
 
           <div class="tab-panel hidden" data-panel="layout">
+            <div class="set-row"><label>Status panel</label><div class="choice" data-key="status_panel"></div></div>
             <div class="set-row"><label>Status panel side</label><div class="choice" data-key="panel_side"></div></div>
             <div class="set-row"><label>Status panel width</label><div class="choice" data-key="panel_width"></div></div>
             <div class="set-row"><label>Bottom bar size</label><div class="choice" data-key="bar_size"></div></div>

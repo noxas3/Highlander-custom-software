@@ -218,6 +218,7 @@ const THEMES = [
 ];
 const CHOICES = {
   startup_style: [["animated", "Animated"], ["simple", "Simple"], ["off", "Off"]],
+  status_panel: [["show", "Show"], ["hide", "Hide"]],
   panel_side: [["left", "Left"], ["right", "Right"]],
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
@@ -227,8 +228,11 @@ let settingsKey = "";  // only rebuild the settings controls when something chan
 
 function renderSettings(s) {
   if (!s.theme) return;
-  // Apply theme and layout to the whole screen (these work while driving too)
-  document.body.dataset.skin = s.theme;
+  // Apply theme and layout to the whole screen (these work while driving too).
+  // While the custom theme editor is open, it controls the colours instead.
+  if (editor && s.locked) closeEditor();   // started driving mid-edit: drop the unsaved colours
+  if (!editor) applyTheme(s.theme, s.custom_themes);
+  document.body.classList.toggle("panel-hidden", s.status_panel === "hide");
   document.body.classList.toggle("panel-left", s.panel_side === "left");
   document.body.classList.toggle("panel-narrow", s.panel_width === "narrow");
   document.body.classList.toggle("panel-wide", s.panel_width === "wide");
@@ -245,7 +249,7 @@ function renderSettings(s) {
   $("set-message").textContent = s.message || "";
 
   const key = JSON.stringify([s.eq_preset, s.eq_gains, s.theme, s.panel_side, s.panel_width, s.bar_size,
-                              s.app_order, s.startup_style]);
+                              s.app_order, s.startup_style, s.status_panel, s.custom_themes]);
   if (key === settingsKey || document.activeElement?.type === "range") return;  // don't fight a moving slider
   settingsKey = key;
 
@@ -257,9 +261,14 @@ function renderSettings(s) {
               data-band="${i}" aria-label="${label} Hz"><span>${label}</span></div>`;
   }).join("");
 
-  $("theme-list").innerHTML = THEMES.map(([id, name, colors]) =>
+  // Built-in themes, then the driver's saved custom themes, then "+ Custom".
+  // Tapping a custom theme that is already on opens it in the editor.
+  const customs = (s.custom_themes || []).map((t) => [t.id, t.name, [t.colors.bg, t.colors.panel, t.colors.accent]]);
+  $("theme-list").innerHTML = [...THEMES, ...customs].map(([id, name, colors]) =>
     `<button data-theme-id="${id}" class="${id === s.theme ? "on" : ""}">
-       <i>${colors.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${name}</button>`).join("");
+       <i>${colors.map((c) => `<b style="background:${c}"></b>`).join("")}</i>${escapeHtml(name)}${
+         id === s.theme && id.startsWith("custom-") ? " <small class='muted'>(tap to edit)</small>" : ""}</button>`).join("")
+    + `<button class="add" id="theme-new"><i>+</i>Custom</button>`;
 
   for (const box of document.querySelectorAll(".choice")) {
     const k = box.dataset.key;
@@ -271,6 +280,97 @@ function renderSettings(s) {
       <button data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button>
       <button data-move="${i}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></li>`).join("");
 }
+
+// ------------------------------------------------------------- custom themes
+// Colours for each built-in theme's four editable parts, so "+ Custom" can
+// start from whatever theme is on now (keep in step with style.css).
+const THEME_BASE = {
+  midnight: { bg: "#0b0c0e", panel: "#16181c", accent: "#3e8bff", text: "#f2f3f5" },
+  graphite: { bg: "#141517", panel: "#202226", accent: "#8ab4f8", text: "#f2f3f5" },
+  daylight: { bg: "#e9ecf0", panel: "#ffffff", accent: "#1a73e8", text: "#14161a" },
+  "highlander-red": { bg: "#0b0c0e", panel: "#16181c", accent: "#e5383b", text: "#f2f3f5" },
+  ocean: { bg: "#06121a", panel: "#0d1e29", accent: "#2ec4b6", text: "#f2f3f5" },
+};
+const SLOT_NAMES = { bg: "Background", panel: "Panels", accent: "Highlight", text: "Writing" };
+// The colour variables a custom theme sets. The four picked colours make the rest.
+const CUSTOM_VARS = ["--bg", "--panel", "--accent", "--text", "--panel-2", "--line", "--muted", "--on-bg"];
+let editor = null;   // while editing: { id (or null for new), colors, slot }
+
+function applyTheme(themeId, customThemes) {
+  const custom = (customThemes || []).find((t) => t.id === themeId);
+  applyColors(custom ? custom.colors : null, custom ? "custom" : themeId);
+}
+
+function applyColors(colors, skin) {
+  const st = document.body.style;
+  document.body.dataset.skin = skin;
+  if (!colors) { CUSTOM_VARS.forEach((v) => st.removeProperty(v)); return; }  // built-in: style.css does it
+  st.setProperty("--bg", colors.bg);
+  st.setProperty("--panel", colors.panel);
+  st.setProperty("--accent", colors.accent);
+  st.setProperty("--text", colors.text);
+  // In-between shades are mixed from the picked colours so everything matches
+  st.setProperty("--panel-2", `color-mix(in srgb, ${colors.panel} 85%, ${colors.text})`);
+  st.setProperty("--line", `color-mix(in srgb, ${colors.panel} 88%, ${colors.text})`);
+  st.setProperty("--muted", `color-mix(in srgb, ${colors.text} 55%, ${colors.bg})`);
+  st.setProperty("--on-bg", `color-mix(in srgb, ${colors.accent} 25%, ${colors.panel})`);
+}
+
+// "#rrggbb" <-> hue (0-359), saturation and lightness (0-100), for the sliders
+function hexToHsl(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  let h = 0, sat = 0;
+  if (d) {
+    sat = d / (1 - Math.abs(2 * l - 1));
+    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  return [Math.round(h), Math.round(sat * 100), Math.round(l * 100)];
+}
+function hslToHex(h, sat, l) {
+  sat /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l);
+  const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))));
+  return "#" + [f(0), f(8), f(4)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function openEditor(id) {
+  const s = state.settings || {};
+  const custom = (s.custom_themes || []).find((t) => t.id === id);
+  // Start from the custom theme being edited, or from the theme that's on now
+  const start = custom ? custom.colors : THEME_BASE[s.theme] || THEME_BASE.midnight;
+  editor = { id: custom ? id : null, colors: { ...start }, slot: "accent" };
+  $("theme-list").classList.add("hidden");
+  $("theme-editor").classList.remove("hidden");
+  drawEditor();
+}
+
+function closeEditor() {
+  editor = null;
+  $("theme-editor").classList.add("hidden");
+  $("theme-list").classList.remove("hidden");
+  renderSettings(state.settings || {});   // put the saved theme back on screen
+}
+
+function drawEditor() {
+  $("te-slots").innerHTML = Object.entries(SLOT_NAMES).map(([slot, name]) =>
+    `<button data-slot="${slot}" class="${slot === editor.slot ? "on" : ""}">
+       <b style="background:${editor.colors[slot]}"></b>${name}</button>`).join("");
+  const [h, sat, l] = hexToHsl(editor.colors[editor.slot]);
+  $("te-h").value = h; $("te-s").value = sat; $("te-l").value = l;
+  // "Save" and "Delete" only make sense for a custom theme that already exists
+  $("te-save").classList.toggle("hidden", !editor.id);
+  $("te-delete").classList.toggle("hidden", !editor.id);
+  applyColors(editor.colors, "custom");   // live preview on the whole screen
+}
+
+// Colour sliders: preview live while the finger moves (nothing is saved yet)
+document.addEventListener("input", (event) => {
+  if (!editor || !["te-h", "te-s", "te-l"].includes(event.target.id)) return;
+  editor.colors[editor.slot] = hslToHex(+$("te-h").value, +$("te-s").value, +$("te-l").value);
+  drawEditor();
+});
 
 // Equalizer sliders: send the new value when the finger lifts
 document.addEventListener("change", (event) => {
@@ -380,7 +480,24 @@ document.addEventListener("click", (event) => {
     return playSplash(s.startup_style === "off" ? "animated" : s.startup_style, s.startup_text, s.startup_subtext);
   }
   if (t.dataset.preset) return send({ cmd: "settings.set", key: "eq_preset", value: t.dataset.preset });
-  if (t.dataset.themeId) return send({ cmd: "settings.set", key: "theme", value: t.dataset.themeId });
+  if (t.id === "theme-new") return openEditor(null);
+  if (t.dataset.themeId) {
+    // Tap a custom theme that's already on = edit it; otherwise switch to it
+    if (t.dataset.themeId === st.theme && t.dataset.themeId.startsWith("custom-")) return openEditor(st.theme);
+    return send({ cmd: "settings.set", key: "theme", value: t.dataset.themeId });
+  }
+  if (t.dataset.slot) { editor.slot = t.dataset.slot; return drawEditor(); }
+  if (t.id === "te-cancel") return closeEditor();
+  if (t.id === "te-save" || t.id === "te-save-new") {
+    const id = t.id === "te-save" ? editor.id : null;   // null = add as a new theme
+    send({ cmd: "settings.save_theme", colors: editor.colors, ...(id ? { id } : {}) });
+    return closeEditor();
+  }
+  if (t.id === "te-delete") {
+    const id = editor.id;
+    return showOverlay("Delete this theme?", "The screen goes back to Midnight if it was in use.",
+      [{ label: "Cancel" }, { label: "Delete", danger: true, action: () => { send({ cmd: "settings.delete_theme", id }); closeEditor(); } }]);
+  }
   if (t.dataset.set) return send({ cmd: "settings.set", key: t.dataset.set, value: t.dataset.value });
   if (t.dataset.move !== undefined) {
     const order = [...st.app_order], i = Number(t.dataset.move), j = i + Number(t.dataset.dir);

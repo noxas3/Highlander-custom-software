@@ -43,12 +43,12 @@
     "Road noise": [3, 3, 1, 0, -1, 0, 1, 2, 3, 2], "Vocal": [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1],
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
-  const LAYOUT_DEFAULTS = { panel_side: "right", panel_width: "normal", bar_size: "normal",
+  const LAYOUT_DEFAULTS = { panel_side: "right", status_panel: "show", panel_width: "normal", bar_size: "normal",
                             app_order: ["carplay", "music", "camera", "car", "system"] };
   S.settings = { locked: false, message: "", presets: Object.keys(PRESETS),
                  bands: ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"],
                  eq_preset: "Flat", eq_gains: PRESETS.Flat, theme: "midnight",
-                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", ...structuredClone(LAYOUT_DEFAULTS) };
+                 startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS) };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive
   let t = 0, manualGear = true, gear = "P", linger = 0, countdown = 0;
@@ -178,6 +178,24 @@
           const match = Object.keys(PRESETS).find((p) => PRESETS[p].join() === st.eq_gains.join());
           st.eq_preset = match || "Custom";
         } else st[cmd.key] = cmd.value;
+        break;
+      }
+      case "settings.save_theme": {   // same rules as SettingsService.save_theme
+        const st = S.settings;
+        if (st.locked) { st.message = "Settings are locked while driving"; break; }
+        const old = st.custom_themes.find((x) => x.id === cmd.id);
+        if (old) { old.colors = { ...cmd.colors }; st.theme = old.id; break; }
+        let n = 1; while (st.custom_themes.some((x) => x.id === `custom-${n}`)) n++;
+        if (n > 8) { st.message = "up to 8 custom themes"; break; }
+        st.custom_themes = [...st.custom_themes, { id: `custom-${n}`, name: `Custom ${n}`, colors: { ...cmd.colors } }];
+        st.theme = `custom-${n}`;
+        break;
+      }
+      case "settings.delete_theme": {
+        const st = S.settings;
+        if (st.locked) { st.message = "Settings are locked while driving"; break; }
+        st.custom_themes = st.custom_themes.filter((x) => x.id !== cmd.id);
+        if (st.theme === cmd.id) st.theme = "midnight";
         break;
       }
       case "settings.reset_layout":

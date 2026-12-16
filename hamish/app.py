@@ -171,6 +171,10 @@ class HeadUnit:
                 await self.music.set_volume(cmd["value"])
             elif name == "settings.set":
                 self.settings.change(cmd["key"], cmd["value"])
+            elif name == "settings.save_theme":
+                self.settings.save_theme(cmd["colors"], cmd.get("id"))
+            elif name == "settings.delete_theme":
+                self.settings.delete_theme(cmd["id"])
             elif name == "settings.reset_layout":
                 self.settings.reset_layout()
             elif name == "ui.main_rect":

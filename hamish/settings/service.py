@@ -18,6 +18,7 @@ import copy
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 from ..state import StateStore
@@ -27,6 +28,12 @@ log = logging.getLogger(__name__)
 
 THEMES = ("midnight", "graphite", "daylight", "highlander-red", "ocean")
 PANEL_SIDES = ("left", "right")
+STATUS_PANEL = ("show", "hide")       # "hide" gives the main area the full width
+# Custom themes: the driver mixes their own colours in Settings > Theme.
+# Each one is {"id": "custom-1", "name": "Custom 1", "colors": {slot: "#rrggbb"}}.
+THEME_SLOTS = ("bg", "panel", "accent", "text")   # background, cards/bars, "on" colour, writing
+MAX_CUSTOM_THEMES = 8
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 PANEL_WIDTHS = ("narrow", "normal", "wide")
 BAR_SIZES = ("compact", "normal", "large")
 APPS = ("carplay", "music", "camera", "car", "system")
@@ -38,6 +45,7 @@ DEFAULTS = {
     "eq_gains": equalizer.PRESETS["Flat"],
     "theme": "midnight",
     "panel_side": "right",
+    "status_panel": "show",
     "panel_width": "normal",
     "bar_size": "normal",
     "app_order": list(APPS),
@@ -45,6 +53,7 @@ DEFAULTS = {
     "startup_style": "animated",
     "startup_text": "HAMISH",
     "startup_subtext": "the Highlander",
+    "custom_themes": [],
 }
 
 
@@ -71,9 +80,12 @@ class SettingsService:
         except (OSError, ValueError) as exc:
             log.warning("Settings file unreadable (%s); using defaults", exc)
             return values
-        for key, value in saved.items():
+        # Custom themes first, so that "theme": "custom-2" can be checked against them
+        keys = sorted(saved, key=lambda k: k != "custom_themes")
+        for key in keys:
+            value = saved[key]
             try:
-                values[key] = self._check(key, value)
+                values[key] = self._check(key, value, values["custom_themes"])
             except (ValueError, TypeError) as exc:
                 log.warning("Ignoring saved setting %s: %s", key, exc)
         return values
@@ -90,8 +102,11 @@ class SettingsService:
 
     # ----------------------------------------------------------- validation
     @staticmethod
-    def _check(key: str, value):
-        """Return a cleaned-up value, or raise ValueError if it isn't allowed."""
+    def _check(key: str, value, custom_themes: list):
+        """Return a cleaned-up value, or raise ValueError if it isn't allowed.
+
+        custom_themes is the current list of saved custom themes, so a
+        custom theme can be picked by its id like a built-in one."""
         if key == "eq_preset":
             if value not in equalizer.PRESETS and value != "Custom":
                 raise ValueError("unknown preset")
@@ -103,7 +118,15 @@ class SettingsService:
             if len(text) > MAX_STARTUP_TEXT or not text.isprintable():
                 raise ValueError(f"startup text must be up to {MAX_STARTUP_TEXT} plain characters")
             return text
-        choices = {"startup_style": STARTUP_STYLES, "theme": THEMES, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
+        if key == "theme":
+            if value not in THEMES and value not in [t["id"] for t in custom_themes]:
+                raise ValueError("unknown theme")
+            return value
+        if key == "custom_themes":
+            if not isinstance(value, list) or len(value) > MAX_CUSTOM_THEMES:
+                raise ValueError(f"up to {MAX_CUSTOM_THEMES} custom themes")
+            return [check_custom_theme(t) for t in value]
+        choices = {"startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_side": PANEL_SIDES, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES}
         if key in choices:
             if value not in choices[key]:
                 raise ValueError(f"{key} must be one of {choices[key]}")
@@ -131,7 +154,7 @@ class SettingsService:
             self.store.update("settings", message="Settings are locked while driving")
             return False
         try:
-            clean = self._check(key, value)
+            clean = self._check(key, value, self.values["custom_themes"])
         except (ValueError, TypeError) as exc:
             self.store.update("settings", message=str(exc))
             return False
@@ -151,13 +174,62 @@ class SettingsService:
 
     def reset_layout(self) -> bool:
         """Put the screen layout back to how it came."""
-        for key in ("panel_side", "panel_width", "bar_size", "app_order"):
+        for key in ("panel_side", "status_panel", "panel_width", "bar_size", "app_order"):
             if not self.change(key, DEFAULTS[key]):
                 return False
         return True
+
+    # -------------------------------------------------------- custom themes
+    def save_theme(self, colors: dict, theme_id: str | None = None) -> bool:
+        """Save a custom theme and switch to it.
+
+        With theme_id of an existing custom theme, that one is overwritten
+        ("Save"); without, a new one is added ("Save as new") and named
+        Custom 1, Custom 2... (the car has no keyboard, so no typing)."""
+        themes = copy.deepcopy(self.values["custom_themes"])
+        existing = [t for t in themes if t["id"] == theme_id]
+        if existing:
+            existing[0]["colors"] = colors
+            new_id = theme_id
+        else:
+            # Pick the lowest free number, so deleting Custom 2 frees "custom-2"
+            used = {t["id"] for t in themes}
+            n = next(i for i in range(1, MAX_CUSTOM_THEMES + 2) if f"custom-{i}" not in used)
+            new_id = f"custom-{n}"
+            themes.append({"id": new_id, "name": f"Custom {n}", "colors": colors})
+        # change() does the driving lock and the colour checks
+        return self.change("custom_themes", themes) and self.change("theme", new_id)
+
+    def delete_theme(self, theme_id: str) -> bool:
+        """Remove a custom theme. If it was in use, go back to Midnight."""
+        themes = [t for t in self.values["custom_themes"] if t["id"] != theme_id]
+        if self.values["theme"] == theme_id and not self.change("theme", DEFAULTS["theme"]):
+            return False
+        return self.change("custom_themes", themes)
 
     def _apply_eq(self) -> None:
         error = self.eq.apply(self.values["eq_gains"])
         if error:
             log.warning(error)
             self.store.update("settings", message=error)
+
+
+def check_custom_theme(theme) -> dict:
+    """Check one saved custom theme and return a clean copy (raises ValueError)."""
+    if not isinstance(theme, dict):
+        raise ValueError("bad custom theme")
+    theme_id, name = str(theme.get("id", "")), str(theme.get("name", ""))
+    if not re.fullmatch(r"custom-\d{1,2}", theme_id):
+        raise ValueError("bad custom theme id")
+    if not name or len(name) > MAX_STARTUP_TEXT or not name.isprintable():
+        raise ValueError("bad custom theme name")
+    colors = theme.get("colors")
+    if not isinstance(colors, dict):
+        raise ValueError("custom theme needs colours")
+    clean = {}
+    for slot in THEME_SLOTS:
+        value = colors.get(slot)
+        if not isinstance(value, str) or not HEX_COLOR.match(value):
+            raise ValueError(f"custom theme colour {slot} must look like #1a2b3c")
+        clean[slot] = value.lower()
+    return {"id": theme_id, "name": name, "colors": clean}

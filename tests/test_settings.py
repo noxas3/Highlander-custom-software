@@ -109,3 +109,51 @@ def test_pipewire_config_and_command():
 def test_labwc_rule_uses_the_reported_rect():
     xml = labwc_rules(320, 10, 950, 640)
     assert 'x="320" y="10"' in xml and 'width="950" height="640"' in xml
+
+
+def test_status_panel_can_be_hidden_and_reset(settings):
+    service, store, _, _ = settings
+    assert service.change("status_panel", "hide")
+    assert store.value("settings", "status_panel") == "hide"
+    assert service.change("status_panel", "sideways") is False
+    assert service.reset_layout()
+    assert store.value("settings", "status_panel") == "show"
+
+
+COLORS = {"bg": "#101010", "panel": "#202020", "accent": "#FF8800", "text": "#ffffff"}
+
+
+def test_custom_theme_save_overwrite_and_reload(settings):
+    service, store, _, path = settings
+    # Save as new: becomes "Custom 1" and is switched on
+    assert service.save_theme(COLORS)
+    assert store.value("settings", "theme") == "custom-1"
+    saved = store.value("settings", "custom_themes")
+    assert saved == [{"id": "custom-1", "name": "Custom 1", "colors": {**COLORS, "accent": "#ff8800"}}]
+    # Save again with the same id overwrites it rather than adding another
+    assert service.save_theme({**COLORS, "accent": "#00ff00"}, "custom-1")
+    assert len(store.value("settings", "custom_themes")) == 1
+    assert store.value("settings", "custom_themes")[0]["colors"]["accent"] == "#00ff00"
+    # A second new one gets the next number, and both survive a restart
+    assert service.save_theme(COLORS)
+    again = SettingsService(StateStore(), path, SimEqualizer())
+    assert again.values["theme"] == "custom-2"
+    assert [t["name"] for t in again.values["custom_themes"]] == ["Custom 1", "Custom 2"]
+
+
+def test_custom_theme_delete_and_bad_colours(settings):
+    service, store, _, _ = settings
+    assert service.save_theme(COLORS)
+    assert service.save_theme({**COLORS, "bg": "red"}) is False          # not a #rrggbb colour
+    assert service.save_theme({"bg": "#000000"}) is False               # missing colours
+    assert service.change("theme", "custom-9") is False                 # no such theme
+    assert service.delete_theme("custom-1")
+    assert store.value("settings", "theme") == "midnight"               # was in use, so back to default
+    assert store.value("settings", "custom_themes") == []
+
+
+def test_custom_themes_locked_while_driving(settings):
+    service, store, _, _ = settings
+    store.update("car", online=True, speed_mph=30)
+    assert service.save_theme(COLORS) is False
+    assert store.value("settings", "custom_themes") == []
