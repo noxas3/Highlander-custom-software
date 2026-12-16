@@ -103,10 +103,13 @@ function render() {
 
   const stored = codes.stored || [];
   const light = $("engine-light");
-  light.classList.toggle("on", !!codes.mil || stored.length > 0);
+  // Only shown when there's something to say (Trae: no codes = show nothing)
+  const problem = !!codes.mil || stored.length > 0;
+  light.classList.toggle("on", problem);
+  light.classList.toggle("hidden", !problem);
   light.textContent = stored.length
     ? `Check engine: ${stored.map((c) => c.code).join(", ")}`
-    : "No fault codes";
+    : "Check engine light is on";
 
   const warnings = [];
   if (!car.online) warnings.push("OBD offline: no data from the car");
