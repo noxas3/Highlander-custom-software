@@ -198,13 +198,6 @@
       </div>
       <div class="engine-light" id="engine-light">No fault codes</div>
       <div class="warnings" id="warnings"></div>
-      <!-- Volume lives here so the bottom bar fits a 1280 px wide screen.
-           The steering wheel buttons also change it (read by the Pico). -->
-      <div class="volume">
-        <button class="chev small" data-vol="-10" aria-label="Volume down">−</button>
-        <span>Volume <b id="vol">60</b></span>
-        <button class="chev small" data-vol="10" aria-label="Volume up">+</button>
-      </div>
     </aside>
 
     <!-- ================= BOTTOM BAR ================= -->
@@ -246,6 +239,16 @@
         <button class="toggle mode" id="btn-mode">FACE</button>
       </div>
 
+      <!-- Volume: always at the right end of the bottom bar, so it's in the same
+           place on every screen. The steering wheel buttons also change it. -->
+      <div class="volume" id="volume">
+        <button class="chev small" data-vol="-5" aria-label="Volume down">−</button>
+        <div class="vol-level">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+          <b id="vol">--</b>
+        </div>
+        <button class="chev small" data-vol="5" aria-label="Volume up">+</button>
+      </div>
     </footer>
   </div>
 

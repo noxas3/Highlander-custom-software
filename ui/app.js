@@ -127,6 +127,10 @@ function renderClimate(c) {
   // Climate controls are set aside unless switched on in the settings
   // ([climate] enabled = true). Hidden, not deleted, so they can come back.
   $("climate").classList.toggle("hidden", !c.enabled);
+  // The bottom bar can't fit climate AND volume on a 1280 px screen, so with
+  // climate switched on, the volume control moves up into the status panel.
+  const volHome = c.enabled ? $("status") : $("bar");
+  if ($("volume").parentElement !== volHome) volHome.appendChild($("volume"));
   $("climate").classList.toggle("offline", !c.link);
   // AUTO: show the target temperature. Manual: show the blend knob position.
   if (c.auto) {

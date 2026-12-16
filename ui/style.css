@@ -266,8 +266,13 @@ fieldset:disabled { opacity: 0.4; }
 .toggle.icon { font-size: 4.2vh; }
 .toggle.on { color: var(--accent); background: var(--on-bg); }
 .toggle.mode { min-width: 11vh; font-size: 1.9vh; }
-.volume { display: flex; align-items: center; justify-content: space-between; font-size: 2.2vh; color: var(--muted); }
-.volume b { color: var(--text); font-weight: 600; }
+/* Volume at the right end of the bar (margin-left: auto pushes it there
+   even when the climate controls are hidden) */
+.volume { margin-left: auto; display: flex; align-items: center; gap: 0.5vw; flex-shrink: 0; }
+#status .volume { margin-left: 0; justify-content: space-between; }   /* climate-on layout */
+.vol-level { display: flex; align-items: center; gap: 0.4vw; min-width: 8vh; justify-content: center; color: var(--muted); }
+.vol-level svg { width: 3.4vh; height: 3.4vh; fill: currentColor; }
+.vol-level b { color: var(--text); font-weight: 600; font-size: 2.8vh; min-width: 3.4vh; text-align: center; }
 .climate.offline { opacity: 0.35; }
 
 /* ---------------- Overlay dialogs ---------------- */
