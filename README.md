@@ -30,7 +30,9 @@ python -m hamish --sim
 Open <http://127.0.0.1:8080> in a browser. A yellow simulator bar at the top
 lets you put the pretend car in reverse, turn the key off, or press the
 hidden defrost button. The pretend car also drives a 4-minute loop on its
-own (it reverses out of the driveway 15 seconds in).
+own (it reverses out of the driveway 15 seconds in). The Drive buttons switch it
+to Slow (city, with red lights), Moderate (suburban), Fast (highway) or Stop
+(brakes to Park); speed, rpm and fuel use follow, so the Fuel page reacts.
 
 Run the tests:
 

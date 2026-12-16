@@ -213,11 +213,15 @@ class HeadUnit:
         w = self.world
         if name == "sim.reverse":
             w.loop_drive_cycle = False
+            self.store.update("ui", sim_drive="manual")
             w.gear = "P" if w.gear == "R" else "R"
             w.speed_mph = 2.0 if w.gear == "R" else 0.0
         elif name == "sim.key":
             w.acc_on = not w.acc_on
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
-        elif name == "sim.drive":
-            w.loop_drive_cycle = True
+        elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):
+            style = {"sim.drive": "loop", "sim.drive_slow": "slow", "sim.drive_moderate": "moderate",
+                     "sim.drive_fast": "fast", "sim.stop": "stop"}[name]
+            w.set_style(style)
+            self.store.update("ui", sim_drive=style)   # lights up the matching simulator button

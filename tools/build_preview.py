@@ -31,9 +31,8 @@ def build() -> str:
         "Toyota Highlander: music player, backup camera with guide lines, OBD2 car health and fault codes, "
         'software updates and a simulated car you can put in reverse or switch off.">'))
     html = html.replace(
-        '<button data-sim="sim.drive">Resume drive loop</button>',
-        '<button data-sim="sim.drive">Resume drive loop</button>\n'
-        '    <button data-sim="sim.climate">Show set-aside climate bar</button>')
+        '    </span>\n  </div>',
+        '    </span>\n    <button data-sim="sim.climate">Climate bar</button>\n  </div>', 1)
     # The backup defrost button belongs to the climate board, set aside for now
     html = html.replace('<button data-sim="sim.defrost_button">Backup defrost btn</button>', "")
     return html

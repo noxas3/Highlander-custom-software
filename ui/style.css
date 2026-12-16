@@ -307,6 +307,8 @@ fieldset:disabled { opacity: 0.4; }
 #simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px; }
 #simbar span { font-weight: 700; letter-spacing: 0.1em; margin-right: 8px; }
 #simbar button { padding: 4px 10px; font-size: 12px; background: #3b331a; }
+#simbar .sim-group { display: flex; align-items: center; gap: 4px; font-weight: 400; letter-spacing: 0; margin: 0 0 0 8px; }
+#simbar button.on { background: #ffd36b; color: #2b2410; }   /* the driving style in use */
 
 /* Taps always land on the button itself, never on the icon drawn inside it,
    so redrawing an icon can't swallow a tap */

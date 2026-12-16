@@ -59,6 +59,9 @@ function render() {
 
   document.body.classList.toggle("sim", !!ui.simulate);
   $("simbar").classList.toggle("hidden", !ui.simulate);
+  for (const b of document.querySelectorAll("#simbar [data-style]")) {
+    b.classList.toggle("on", b.dataset.style === (ui.sim_drive || "loop"));
+  }
 
   // ---- which view is visible
   const view = currentView();

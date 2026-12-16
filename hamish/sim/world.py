@@ -6,12 +6,22 @@ speed, coolant temperature, gear, the key position, fault codes, and the
 air temperature inside the cabin. The simulated ECU (ecu.py) and the
 simulated climate board (pico.py) read from and write to it.
 
-It follows a looping "drive cycle" so the screen has something to show:
+How it drives is picked with the simulator bar's buttons (drive_style):
 
-    0-15 s   parked, engine warming up
-    15-25 s  reversing out of the driveway  (the backup camera should pop up)
-    25-30 s  parked again
-    30 s+    driving around town, speeding up and slowing down
+  "loop"      the starting demo, repeating every 4 minutes:
+                0-15 s   parked, engine warming up
+                15-25 s  reversing out of the driveway (backup camera pops up)
+                25-30 s  parked again
+                30 s+    driving around town, speeding up and slowing down
+  "slow"      city streets: 15-30 mph with a red light every 1.5 minutes
+  "moderate"  suburban roads: around 35-50 mph, the odd slow-down
+  "fast"      highway: around 65-72 mph
+  "stop"      brakes gently to a stop and shifts into Park
+
+Speed changes smoothly (a car can't jump from 0 to 70), and throttle,
+engine speed, air flow and fuel use follow from speed and acceleration, so
+the MPG and range on the Fuel page react like the real thing: best on the
+highway, worst in stop-and-go traffic, and briefly 99 mpg while coasting.
 
 The physics is deliberately simple. It only needs to behave like a car well
 enough to test the software, not to be accurate.
@@ -60,6 +70,8 @@ class World:
     gear: str = "P"                # P, R, N, D
     acc_on: bool = True            # key in accessory/on
     loop_drive_cycle: bool = True  # set False in tests to control things by hand
+    drive_style: str = "loop"      # loop, slow, moderate, fast or stop (see top of file)
+    style_t: float = 0.0           # seconds since the current style was picked
 
     # ---- fault codes the pretend car has stored
     stored_codes: list[str] = field(default_factory=lambda: ["P0455"])
@@ -77,15 +89,39 @@ class World:
         """Move the world forward by dt seconds."""
         self.t += dt
         if self.loop_drive_cycle:
-            self._drive_cycle()
+            self._drive_cycle(dt)
         self._engine(dt)
         self._cabin(dt)
 
-    def _drive_cycle(self) -> None:
-        t = self.t % 240  # the cycle repeats every 4 minutes
+    def set_style(self, style: str) -> None:
+        """Simulator bar button: change how the pretend car drives."""
+        self.drive_style, self.style_t, self.loop_drive_cycle = style, 0.0, True
+        if style != "loop" and self.gear in ("P", "R"):
+            self.gear = "D" if style != "stop" else self.gear
+
+    def _drive_cycle(self, dt: float) -> None:
+        before = self.speed_mph
+        self.style_t += dt
         if not self.acc_on:
             self.gear, self.speed_mph = "P", 0.0
-        elif t < 15:
+        elif self.drive_style == "loop":
+            self._loop_cycle()
+        else:
+            # Head toward the style's target speed, no faster than a real car:
+            # speeding up about 5 mph per second, braking about 8 mph per second
+            target = self._target_speed()
+            change = max(-8.0 * dt, min(5.0 * dt, target - self.speed_mph))
+            self.speed_mph = max(0.0, self.speed_mph + change)
+            if self.drive_style == "stop" and self.speed_mph == 0:
+                self.gear = "P"
+            elif self.speed_mph > 0 or target > 0:
+                self.gear = "D"
+        accel = (self.speed_mph - before) / dt if dt else 0.0   # mph per second
+        self.throttle_pct = self._throttle(accel)
+
+    def _loop_cycle(self) -> None:
+        t = self.t % 240  # the demo cycle repeats every 4 minutes
+        if t < 15:
             self.gear, self.speed_mph = "P", 0.0
         elif t < 25:
             self.gear, self.speed_mph = "R", 3.0
@@ -95,13 +131,42 @@ class World:
             self.gear = "D"
             # gentle waves between 0 and ~45 mph, like town driving
             self.speed_mph = max(0.0, 22 + 24 * math.sin((t - 30) / 18) - 3)
-        self.throttle_pct = min(100.0, self.speed_mph * 0.8 + (8 if self.speed_mph else 0))
+
+    def _target_speed(self) -> float:
+        t = self.style_t
+        if self.drive_style == "slow":
+            # 90 s blocks: 12 s waiting at a red light, then 15-30 mph
+            if t % 90 > 78:
+                return 0.0
+            return 22 + 7 * math.sin(t / 9)
+        if self.drive_style == "moderate":
+            # around 42 mph; once every 2 minutes slow to 25 for a curve or turn
+            if t % 120 > 105:
+                return 25.0
+            return 42 + 7 * math.sin(t / 14)
+        if self.drive_style == "fast":
+            return 68 + 4 * math.sin(t / 25)
+        return 0.0   # "stop"
+
+    def _throttle(self, accel: float) -> float:
+        """Rough accelerator pedal: enough to hold the speed, more to speed up,
+        nothing while slowing down (the engine then just idles)."""
+        if self.speed_mph <= 0 and accel <= 0:
+            return 0.0
+        if accel < -0.5:
+            return 0.0     # coasting or braking
+        cruise = self.speed_mph * 0.8 + (8 if self.speed_mph else 0)
+        return max(0.0, min(100.0, cruise + accel * 9))
 
     def _engine(self, dt: float) -> None:
         running = self.acc_on
         if running:
             # rpm: idle at 700, rises with speed (very rough "gearbox")
-            self.rpm = 700 + self.speed_mph * 38 if self.gear == "D" else 700 + self.speed_mph * 60
+            # (above 20 mph the gearbox has shifted up, so rpm climbs more slowly)
+            if self.gear == "D":
+                self.rpm = 700 + self.speed_mph * 38 if self.speed_mph < 20 else 1100 + self.speed_mph * 18
+            else:
+                self.rpm = 700 + self.speed_mph * 60
             # coolant warms toward 195 F like a real thermostat
             self.coolant_f += (195 - self.coolant_f) * 0.005 * dt
             self.battery_v = 14.1  # alternator charging

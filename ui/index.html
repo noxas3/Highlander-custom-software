@@ -29,7 +29,14 @@
     <button data-sim="sim.reverse">Toggle reverse</button>
     <button data-sim="sim.key">Toggle key</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
-    <button data-sim="sim.drive">Resume drive loop</button>
+    <!-- How the pretend car drives. The lit button is the one in use. -->
+    <span class="sim-group">Drive:
+      <button data-sim="sim.drive" data-style="loop">Demo loop</button>
+      <button data-sim="sim.drive_slow" data-style="slow">Slow</button>
+      <button data-sim="sim.drive_moderate" data-style="moderate">Moderate</button>
+      <button data-sim="sim.drive_fast" data-style="fast">Fast</button>
+      <button data-sim="sim.stop" data-style="stop">Stop</button>
+    </span>
   </div>
 
   <!-- Startup screen. Black until the Pi says which style to show (Settings > Theme).

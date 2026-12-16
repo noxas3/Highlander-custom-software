@@ -38,7 +38,7 @@
     music: { library: LIB, index: 0, playing: false, position: 0, volume: 40,
              title: LIB[0].title, artist: LIB[0].artist, duration: LIB[0].duration },
     power: { state: "on", seconds_left: null },
-    ui: { view: "music", simulate: true },
+    ui: { view: "music", simulate: true, sim_drive: "manual" },   // starts parked
     update: { current: "v0.1.0", previous: null, available: null, source: null, status: "idle", message: "" },
   };
 
@@ -56,6 +56,7 @@
                  startup_style: "animated", startup_text: "HAMISH", startup_subtext: "the Highlander", custom_themes: [], ...structuredClone(LAYOUT_DEFAULTS) };
 
   // The preview starts parked; "Resume drive loop" starts the pretend drive
+  let style = "loop", styleT = 0;   // driving style from the simulator bar
   let t = 0, manualGear = true, gear = "P", linger = 0, countdown = 0;
   const later = (ms, fn) => setTimeout(() => { fn(); push(); }, ms);
 
@@ -63,19 +64,37 @@
   function tick(dt) {
     t += dt;
     const c = S.car, cl = S.climate;
-    // 4-minute drive loop: park, reverse out of the driveway, then town driving
+    // How the pretend car drives (same as hamish/sim/world.py):
+    //   loop = 4-minute demo (park, reverse out of the driveway, town driving)
+    //   slow / moderate / fast = city / suburban / highway, stop = brake to Park
+    const before = c.speed_mph;
+    styleT += dt;
     if (!manualGear && S.io.acc) {
-      const k = t % 240;
-      if (k < 15) { gear = "P"; c.speed_mph = 0; }
-      else if (k < 25) { gear = "R"; c.speed_mph = 3; }
-      else if (k < 30) { gear = "P"; c.speed_mph = 0; }
-      else { gear = "D"; c.speed_mph = Math.max(0, 22 + 24 * Math.sin((k - 30) / 18) - 3); }
+      if (style === "loop") {
+        const k = t % 240;
+        if (k < 15) { gear = "P"; c.speed_mph = 0; }
+        else if (k < 25) { gear = "R"; c.speed_mph = 3; }
+        else if (k < 30) { gear = "P"; c.speed_mph = 0; }
+        else { gear = "D"; c.speed_mph = Math.max(0, 22 + 24 * Math.sin((k - 30) / 18) - 3); }
+      } else {
+        // speed up about 5 mph/s, brake about 8 mph/s: no jumping from 0 to 70
+        const target = targetSpeed();
+        c.speed_mph = Math.max(0, c.speed_mph + Math.max(-8 * dt, Math.min(5 * dt, target - c.speed_mph)));
+        if (style === "stop" && c.speed_mph === 0) gear = "P";
+        else if (c.speed_mph > 0 || target > 0) gear = "D";
+      }
     }
     if (!S.io.acc) { gear = "P"; c.speed_mph = 0; }
     c.online = S.io.acc;
-    c.rpm = S.io.acc ? Math.round(700 + c.speed_mph * (gear === "D" ? 38 : 60)) : 0;
+    // engine speed: the gearbox shifts up above 20 mph so rpm climbs more slowly
+    c.rpm = !S.io.acc ? 0 : gear === "D"
+      ? Math.round(c.speed_mph < 20 ? 700 + c.speed_mph * 38 : 1100 + c.speed_mph * 18)
+      : Math.round(700 + c.speed_mph * 60);
     c.coolant_f += (195 - c.coolant_f) * 0.005 * dt;
-    c.throttle_pct = Math.round(Math.min(100, c.speed_mph * 0.8 + (c.speed_mph ? 8 : 0)));
+    // accelerator: enough to hold speed, more to speed up, none while slowing
+    const accel = (c.speed_mph - before) / dt;
+    c.throttle_pct = (c.speed_mph <= 0 && accel <= 0) || accel < -0.5 ? 0
+      : Math.round(Math.max(0, Math.min(100, c.speed_mph * 0.8 + (c.speed_mph ? 8 : 0) + accel * 9)));
     c.load_pct = Math.round(Math.min(100, c.throttle_pct * 1.2 + 15));
     fuelStep(dt);
 
@@ -132,6 +151,14 @@
       gallons_left: Math.round((c.fuel_pct / 100) * TANK * 10) / 10,
       range_miles: Math.max(0, Math.floor((c.fuel_pct / 100) * TANK * avg - 20)),   // hidden 20 mi reserve
     });
+  }
+
+  function targetSpeed() {
+    const k = styleT;
+    if (style === "slow") return k % 90 > 78 ? 0 : 22 + 7 * Math.sin(k / 9);       // red light every 1.5 min
+    if (style === "moderate") return k % 120 > 105 ? 25 : 42 + 7 * Math.sin(k / 14);
+    if (style === "fast") return 68 + 4 * Math.sin(k / 25);
+    return 0;  // stop
   }
 
   function autoStep() {
@@ -234,8 +261,13 @@
         if (!S.settings.locked) Object.assign(S.settings, structuredClone(LAYOUT_DEFAULTS));
         break;
       case "sim.reverse":
-        manualGear = true; gear = gear === "R" ? "P" : "R"; S.car.speed_mph = gear === "R" ? 2 : 0; break;
-      case "sim.drive": manualGear = false; break;
+        manualGear = true; S.ui.sim_drive = "manual"; gear = gear === "R" ? "P" : "R"; S.car.speed_mph = gear === "R" ? 2 : 0; break;
+      case "sim.drive": case "sim.drive_slow": case "sim.drive_moderate": case "sim.drive_fast": case "sim.stop":
+        style = { "sim.drive": "loop", "sim.drive_slow": "slow", "sim.drive_moderate": "moderate",
+                  "sim.drive_fast": "fast", "sim.stop": "stop" }[cmd.cmd];
+        styleT = 0; manualGear = false; S.ui.sim_drive = style;
+        if (style !== "loop" && style !== "stop") gear = "D";
+        break;
       case "sim.key":
         S.io.acc = !S.io.acc;
         if (!S.io.acc) { countdown = 3; S.power = { state: "shutting_down", seconds_left: 3 }; }
