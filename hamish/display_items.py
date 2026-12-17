@@ -27,7 +27,10 @@ def _item(key, label, unit, source, decimals=0, note=""):
 # Units on screen: "F" is shown as °F
 ITEMS: list[dict] = (
     [_item(p.key, p.label, p.unit, "car", p.decimals) for p in LIVE_PIDS if p.key != "maf_gps"]
-    + [_item(p.key, p.label, p.unit, "car", p.decimals, "Toyota only, untested on Hamish") for p in ENHANCED_PIDS]
+    # Maker-specific readings: unverified ones are labelled so on screen
+    + [_item(p.key, p.label, p.unit, "car", p.decimals,
+             "Toyota only, confirmed on Hamish" if p.verified else "Toyota only, unverified (Tacoma data)")
+       for p in ENHANCED_PIDS]
     + [
         _item("maf_gps", "Air flow", "g/s", "car", 1),
         _item("cabin_f", "Inside", "F", "climate"),           # needs the cabin sensor (climate add-on)

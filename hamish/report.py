@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import time
 
+from .obd.pids import ENHANCED_PIDS
 from .state import StateStore
 
 # What "healthy" looks like. Each line: the reading's key in the car data,
@@ -37,6 +38,10 @@ CHECKS = [
     ("oil_f",        "Oil temperature",    "°F", None,  260,   "running"),
 ]
 OPTIONAL_CHECKS = {"trans_f", "oil_f"}   # left off the report when the car has no reading
+# Readings whose decoding isn't confirmed on Hamish (see hamish/obd/pids.py)
+# never pass or fail the report: a wrong formula could raise a false alarm
+# or, worse, hide a real one.
+UNVERIFIED_KEYS = {p.key for p in ENHANCED_PIDS if not p.verified}
 WARM_ENGINE_F = 160        # after 10 minutes of driving the engine should be at least this warm
 WARM_UP_DRIVING_S = 600
 OBD_OFFLINE_LIMIT = 0.10   # more than 10% of the drive without OBD data = flag it
@@ -68,7 +73,7 @@ class DriveReport:
             return
         if (car.get("speed_mph") or 0) > 0:
             self.moving_s += dt
-        if self.codes_at_start is None and self.store.value("codes", "message"):
+        if self.codes_at_start is None and self.store.value("codes", "status") in ("ok", "partial"):
             # first time the fault codes have been read this drive
             self.codes_at_start = self._codes()
         running = (car.get("rpm") or 0) > ENGINE_RUNNING_RPM
@@ -88,7 +93,8 @@ class DriveReport:
     def build(self) -> dict:
         """Turn the drive into the report the screen shows. Also saved in the store."""
         fuel = self.store.get("fuel")
-        checks = [self._check(*c) for c in CHECKS if c[0] not in OPTIONAL_CHECKS or c[0] in self.seen]
+        checks = [self._check(*c) for c in CHECKS
+                  if c[0] not in UNVERIFIED_KEYS and (c[0] not in OPTIONAL_CHECKS or c[0] in self.seen)]
 
         # Did the engine warm up? A thermostat stuck open keeps it cold.
         coolant = self.seen.get("coolant_f")
@@ -112,6 +118,11 @@ class DriveReport:
         # Fault codes, marking the ones that showed up during this drive
         codes = self.store.get("codes")
         start = self.codes_at_start or set()
+        # Say so if the codes couldn't be fully read: an empty list then
+        # means "don't know", not "no faults"
+        if codes.get("status") in ("partial", "error"):
+            checks.append({"name": "Fault code read", "ok": False,
+                           "detail": "incomplete" if codes["status"] == "partial" else "couldn't read the codes"})
         code_list = [{"code": c["code"], "text": c.get("text", ""), "kind": kind,
                       "new": c["code"] not in start}
                      for kind, items in (("stored", codes.get("stored")), ("pending", codes.get("pending")))

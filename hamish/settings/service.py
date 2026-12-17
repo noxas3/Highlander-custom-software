@@ -229,7 +229,13 @@ class SettingsService:
     # ------------------------------------------------------------- driving lock
     def moving(self) -> bool:
         car = self.store.get("car")
-        return bool(car.get("online") and (car.get("speed_mph") or 0) > 0)
+        if not car.get("online"):
+            return False
+        speed = car.get("speed_mph")
+        # Car answering but no fresh speed reading: we can't tell, so play
+        # safe and treat it as moving (the OBD service sends None, not an
+        # old number, when a speed read fails)
+        return speed is None or speed > 0
 
     def _on_change(self, section: str, data: dict) -> None:
         # Keep the screen's lock icon in step with the car's speed

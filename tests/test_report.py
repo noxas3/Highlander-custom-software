@@ -8,7 +8,7 @@ def make(car=None, codes=None):
     store = StateStore()
     store.update("car", **{"online": True, "speed_mph": 30, "rpm": 1800, "coolant_f": 195, "battery_v": 14.2,
                            "intake_f": 95, "load_pct": 40, **(car or {})})
-    store.update("codes", **{"stored": [], "pending": [], "message": "Checked just now", **(codes or {})})
+    store.update("codes", **{"stored": [], "pending": [], "message": "Checked just now", "status": "ok", **(codes or {})})
     store.update("fuel", drive_miles=12.4, drive_mpg=21.3, drive_gallons=0.58, range_miles=240, reserve_miles=20)
     return DriveReport(store), store
 

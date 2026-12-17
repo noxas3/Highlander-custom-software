@@ -26,7 +26,17 @@ SINGLE, FIRST, CONSECUTIVE, FLOW_CONTROL = 0, 1, 2, 3
 FLOW_CONTROL_CTS = bytes([0x30, 0x00, 0x00, 0, 0, 0, 0, 0])
 
 
+class IsoTpError(ValueError):
+    """A frame that breaks the ISO-TP rules: too short, a bad length, or a
+    multi-frame answer arriving out of order. The caller treats this as
+    "that answer was garbage", never as a crash.
+
+    It is a ValueError so older code that caught ValueError still works."""
+
+
 def frame_type(data: bytes) -> int:
+    if not data:
+        raise IsoTpError("empty CAN frame")
     return data[0] >> 4
 
 
@@ -75,28 +85,65 @@ class Reassembler:
         self._buffer = bytearray()
         self._expected = 0
         self._next_seq = 1
+        self._in_progress = False   # True between a First Frame and the last part
+
+    def reset(self) -> None:
+        """Forget a half-received answer (after an error)."""
+        self.__init__()
 
     def feed(self, data: bytes):
+        """Take one CAN frame. Raises IsoTpError for a broken frame; the
+        reassembler is reset first, so the next good answer still works."""
+        try:
+            return self._feed(bytes(data))
+        except IsoTpError:
+            self.reset()
+            raise
+
+    def _feed(self, data: bytes):
         kind = frame_type(data)
 
         if kind == SINGLE:
+            # Byte 0 low nibble = how many payload bytes follow (1..7).
             length = data[0] & 0x0F
-            return bytes(data[1 : 1 + length])
+            if length == 0 or length > 7 or len(data) < 1 + length:
+                raise IsoTpError(f"bad single frame {data.hex()}")
+            if self._in_progress:
+                # A new answer started before the old one finished: drop the old one
+                self.reset()
+            return data[1 : 1 + length]
 
         if kind == FIRST:
-            self._expected = ((data[0] & 0x0F) << 8) | data[1]
+            # Bytes 0-1 = 12-bit total length; a First Frame is always a full
+            # 8-byte frame, and only used for answers longer than 7 bytes.
+            if len(data) < 8:
+                raise IsoTpError(f"first frame too short {data.hex()}")
+            expected = ((data[0] & 0x0F) << 8) | data[1]
+            if expected <= 7:
+                raise IsoTpError(f"first frame with length {expected} (should be a single frame)")
+            self._expected = expected
             self._buffer = bytearray(data[2:8])
             self._next_seq = 1
+            self._in_progress = True
             return "flow_control"
 
         if kind == CONSECUTIVE:
+            if not self._in_progress:
+                # A "part 2" with no "part 1" before it: nothing to add it to
+                raise IsoTpError("consecutive frame without a first frame")
             seq = data[0] & 0x0F
             if seq != (self._next_seq & 0x0F):
-                raise ValueError(f"ISO-TP frame out of order: got {seq}, wanted {self._next_seq & 0x0F}")
+                raise IsoTpError(f"ISO-TP frame out of order: got {seq}, wanted {self._next_seq & 0x0F}")
+            if len(data) < 2:
+                raise IsoTpError("empty consecutive frame")
             self._next_seq += 1
             self._buffer.extend(data[1:8])
             if len(self._buffer) >= self._expected:
-                return bytes(self._buffer[: self._expected])
+                payload = bytes(self._buffer[: self._expected])
+                self.reset()   # ready for the next answer
+                return payload
             return None
 
-        return None  # flow control frames from the other side are ignored here
+        if kind == FLOW_CONTROL:
+            return None  # flow control frames from the other side are ignored here
+        raise IsoTpError(f"unknown frame type {kind} in {data.hex()}")
