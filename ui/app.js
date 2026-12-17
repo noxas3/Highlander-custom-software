@@ -1144,8 +1144,14 @@ function renderCall(p) {
     if (ringing) btns.push(`<button class="round answer" data-cmd="phone.answer" aria-label="Answer the waiting call">${PHONE_UP}</button>`);
     btns.push(`<button class="round end" data-cmd="phone.hangup" aria-label="End call">${PHONE_DOWN}</button>`);
   }
+  // Only rebuild the buttons when they really change. (Comparing with
+  // innerHTML doesn't work: the browser rewrites the SVG icons slightly, so
+  // the buttons were rebuilt on every update and a slow tap never landed.)
   const html = btns.join("");
-  if ($("call-buttons").innerHTML !== html) $("call-buttons").innerHTML = html;
+  if ($("call-buttons").dataset.html !== html) {
+    $("call-buttons").innerHTML = html;
+    $("call-buttons").dataset.html = html;
+  }
   if (!$("call-keys").innerHTML) $("call-keys").innerHTML = keypadHtml("data-tone");
   $("call-keys").classList.toggle("hidden", !callKeysOpen || shown.state === "incoming");
 }
