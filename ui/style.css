@@ -444,6 +444,10 @@ button svg, button i, button b { pointer-events: none; }
 .checklist button small { display: block; color: var(--muted); font-size: 1.5vh; }
 .checklist button.missing { opacity: 0.5; }
 .tile.missing span { color: var(--muted); }
+/* Car status chips (car's own CAN broadcasts) */
+.bus-status { display: flex; flex-wrap: wrap; gap: 0.8vh 0.6vw; margin-bottom: 1.5vh; }
+.chip { background: var(--panel-2); border-radius: 999px; padding: 0.7vh 1vw; font-size: calc(1.8vh * var(--ts, 1)); }
+.chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .gone { display: none !important; }   /* status panel parts the driver switched off */
 
 #startup-style { font: inherit; font-size: 2vh; padding: 1vh 1vw; border-radius: 10px; background: var(--panel-2);

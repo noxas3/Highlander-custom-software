@@ -73,6 +73,12 @@ class World:
     acc_on: bool = True            # key in accessory/on
     headlights: bool = False       # simulator button: lights on = night theme
     dash_dim: int = 100            # dash dimmer wheel, % (simulator button steps it down)
+    # ---- body things the real car broadcasts on CAN (hamish/canbus)
+    odometer_mi: float = 48_210.0
+    doors_open: list[str] = field(default_factory=list)   # "fl", "fr", "rl", "rr"
+    blinker: str = "none"          # "left", "right" or "none"
+    seatbelt_on: bool = True
+    locked: bool = False
     loop_drive_cycle: bool = True  # set False in tests to control things by hand
     drive_style: str = "loop"      # loop, slow, moderate, fast or stop (see top of file)
     style_t: float = 0.0           # seconds since the current style was picked
@@ -164,6 +170,7 @@ class World:
         return max(0.0, min(100.0, cruise + accel * 9))
 
     def _engine(self, dt: float) -> None:
+        self.odometer_mi += self.speed_mph * dt / 3600.0
         running = self.acc_on
         if running:
             # rpm: idle at 700, rises with speed (very rough "gearbox")

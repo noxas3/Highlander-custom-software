@@ -32,6 +32,7 @@ from .phone.service import PhoneService, SimPhone, TelephonyBackend
 from .music.player import MpvPlayer, MusicService, SimPlayer, WpctlVolume
 from .music.sources import AuxSource, BluetoothSource, RadioSource, SimAux, SimBluetooth, SimRadio
 from .camera.steering import SteeringReader
+from .canbus.listener import BroadcastListener
 from .display.brightness import BrightnessService, SimBrightness, pick_backend
 from .obd.service import ObdService
 from .power.service import PowerService
@@ -66,6 +67,9 @@ class HeadUnit:
         self.obd = ObdService(c.obd, self.store)
         # Listens for the steering angle on the same CAN bus (camera guide lines)
         self.steering = SteeringReader(self.store, c.obd.interface, c.obd.channel)
+        # Listens (never sends) for the car's own broadcasts: gear, speed,
+        # doors, lights, blinkers... decoded with opendbc's Toyota bit map
+        self.broadcast = BroadcastListener(self.store, c.obd.interface, c.obd.channel)
         self.fuel = FuelService(c.fuel, self.store)
         self.climate = ClimateService(c.climate, self.store, self._open_climate_transport)
         self.camera = CameraService(c.camera, self.store)
@@ -123,7 +127,7 @@ class HeadUnit:
         self.store.subscribe(self._on_change)
 
         for coro in (
-            self.obd.run(), self.steering.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
+            self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(),
             self.drivelog.run(), self.nas.run(),

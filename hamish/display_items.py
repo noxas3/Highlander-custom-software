@@ -6,9 +6,10 @@ Used in two places the driver can customise (Trae asked for both):
   * the status panel rows  (setting "panel_items")
 
 Each item says where its number lives in the state store ("car" = OBD
-data, "fuel" = the fuel page's maths, "climate" = the cabin sensor), so the
-screen can look it up. OBD items come straight from hamish/obd/pids.py, so
-adding a PID there makes it appear in the checklists automatically.
+data, "fuel" = the fuel page's maths, "climate" = the cabin sensor, "bus" =
+the car's own CAN broadcasts), so the screen can look it up. OBD items come
+straight from hamish/obd/pids.py, so adding a PID there makes it appear in
+the checklists automatically.
 
 Whether THIS car actually has an OBD item is found out at run time (the car
 is asked which PIDs it supports) and published as state "obd.supported".
@@ -34,6 +35,8 @@ ITEMS: list[dict] = (
         _item("instant_mpg", "MPG now", "mpg", "fuel", 1),
         _item("drive_mpg", "MPG this drive", "mpg", "fuel", 1),
         _item("average_mpg", "Average MPG", "mpg", "fuel", 1),
+        # From the car's own CAN broadcasts, not OBD (hamish/canbus/signals.py)
+        _item("odometer_mi", "Odometer", "mi", "bus", 0, "From the car's own messages, untested on Hamish"),
     ]
 )
 ITEM_KEYS = [i["key"] for i in ITEMS]
