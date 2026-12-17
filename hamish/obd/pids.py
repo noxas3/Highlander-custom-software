@@ -140,6 +140,14 @@ def encode_supported(base: int, pids: set[int]) -> bytes:
 # (A*459/255)+(B*1.6/255)-40 in F. We also try 0x7E1, the usual Toyota
 # transmission computer address. Whichever answers first is kept; if neither
 # does, the screen marks it "not on this car".
+#
+# Because it is UNVERIFIED (verified=False below), a number that comes back
+# is shown on screen marked "unverified" and is NOT used for the drive
+# report's pass/fail checks. The Tacoma's gearbox (6-speed) is not the one
+# in a 2019 Highlander V6 (8-speed), so the data ID and formula may differ.
+# Only flip verified to True after checking the address, data ID and formula
+# on Hamish against a trustworthy source (Toyota Techstream, or a scan tool
+# that shows ATF temp, compared side by side with this reading).
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class EnhancedPid:
@@ -152,6 +160,8 @@ class EnhancedPid:
     decode: Callable[[bytes], float]
     every: int = 8
     decimals: int = 0
+    length: int = 2          # how many data bytes the answer must carry after the data ID
+    verified: bool = False   # True only once checked on Hamish itself (see above)
 
 
 TRANS_TEMP = EnhancedPid(

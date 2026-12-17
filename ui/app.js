@@ -92,17 +92,22 @@ function render() {
     : "On the car's Pi, the CarPlay picture from LIVI fills this area.";
 
   // ---- status panel
-  // Speed/rpm come from OBD; if OBD is quiet but the car's own broadcasts
-  // are heard (hamish/canbus), use those instead
+  // Speed/rpm come from OBD; if OBD has no fresh value (offline, or that
+  // one reading failed: the OBD service then sends null, never an old
+  // number) but the car's own broadcasts are heard (hamish/canbus), use
+  // those instead. null = nothing fresh anywhere, shown as "--".
+  // A real 0 (parked, engine off) is a number, so it still shows as 0.
   const bus = state.bus || {};
-  const speedNow = car.online ? car.speed_mph : bus.seen ? bus.speed_mph : null;
-  const rpmNow = car.online ? car.rpm : bus.seen ? bus.rpm : null;
-  $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow || 0);
+  const fresh = (obdValue, busValue) =>
+    car.online && obdValue != null ? obdValue : bus.seen && busValue != null ? busValue : null;
+  const speedNow = fresh(car.speed_mph, bus.speed_mph);
+  const rpmNow = fresh(car.rpm, bus.rpm);
+  $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow);
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
   $("gear").innerHTML = gearHtml(bus);
   $("rpm-fill").style.width = `${Math.min(100, ((rpmNow || 0) / 6500) * 100)}%`;
-  $("rpm-label").textContent = rpmNow == null ? "rpm" : `${Math.round(rpmNow || 0).toLocaleString()} rpm`;
+  $("rpm-label").textContent = rpmNow == null ? "-- rpm" : `${Math.round(rpmNow).toLocaleString()} rpm`;
   const fuel = state.fuel || {};
   renderPanel(state.settings || {});
 
@@ -341,7 +346,7 @@ function renderCar(car, codes) {
     const item = catalogItem(key);
     if (!item) return "";
     const missing = unsupported.includes(key);
-    return `<div class="tile ${missing ? "missing" : ""}"><label>${escapeHtml(item.label)}</label>` +
+    return `<div class="tile ${missing ? "missing" : ""}"><label>${escapeHtml(labelWithFlag(item))}</label>` +
            `<span>${missing ? "n/a" : itemValue(item)}</span><small>${unitText(item.unit)}</small></div>`;
   }).join("");
   renderTilesPicker(st);
@@ -349,7 +354,13 @@ function renderCar(car, codes) {
   const rows = [];
   for (const c of codes.stored || []) rows.push(row(c, "stored", "Confirmed"));
   for (const c of codes.pending || []) rows.push(row(c, "pending", "Pending"));
-  $("codes-list").innerHTML = rows.length ? rows.join("") : `<li class="muted">No codes stored</li>`;
+  // "No codes stored" only after a full, successful read. After a failed or
+  // partial read, an empty list means "don't know", not "all clear".
+  const emptyText = codes.status === "ok" ? "No codes stored"
+    : codes.status === "partial" ? "No codes found, but the read was incomplete"
+    : codes.status === "error" ? "Couldn't read codes"
+    : "Codes not read yet";
+  $("codes-list").innerHTML = rows.length ? rows.join("") : `<li class="muted">${emptyText}</li>`;
   $("codes-message").textContent = codes.busy ? "Reading..." : codes.message || "";
 
   function row(c, cls, tag) {
@@ -479,6 +490,14 @@ function itemValue(item) {
   return Number(v).toLocaleString(undefined, { minimumFractionDigits: item.decimals, maximumFractionDigits: item.decimals });
 }
 
+// Readings whose decoding hasn't been confirmed on Hamish yet (e.g. Toyota
+// transmission temp, taken from Tacoma data) say so next to their name, so a
+// number from them is never mistaken for a checked one.
+function labelWithFlag(item) {
+  const unverified = (state.obd && state.obd.unverified) || [];
+  return unverified.includes(item.key) ? `${item.label} (unverified)` : item.label;
+}
+
 // Status panel: clock / big speed / rpm bar can be hidden, then one row per picked item
 function renderPanel(st) {
   const picked = st.panel_items || [];
@@ -487,7 +506,7 @@ function renderPanel(st) {
   }
   $("stats").innerHTML = picked.map(catalogItem).filter(Boolean).map((item) => {
     const v = itemValue(item);
-    return `<div><label>${escapeHtml(item.label)}</label><span>${v === "--" ? v : `${v}${item.unit === "F" ? "°F" : " " + item.unit}`}</span></div>`;
+    return `<div><label>${escapeHtml(labelWithFlag(item))}</label><span>${v === "--" ? v : `${v}${item.unit === "F" ? "°F" : " " + item.unit}`}</span></div>`;
   }).join("");
 }
 

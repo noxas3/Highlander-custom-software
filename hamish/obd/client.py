@@ -38,7 +38,40 @@ NEGATIVE_RESPONSE = 0x7F        # ECU says "no" (e.g. can't clear codes while dr
 
 
 class ObdError(Exception):
-    """Raised when the car doesn't answer, or answers with an error."""
+    """Raised when the car doesn't answer, or answers with an error.
+    The three kinds below say WHY, so callers can treat them differently."""
+
+
+class ObdTimeout(ObdError):
+    """Nobody answered in time. Could be a one-off miss on a busy bus, the
+    car being off, or (for live data) a PID this car doesn't have: OBD2 says
+    a computer should stay silent when asked for a PID it doesn't know."""
+
+
+class ObdRefused(ObdError):
+    """A computer answered "no" (negative response 0x7F). `code` is its
+    reason byte, e.g. 0x12/0x31 = "I don't have that", 0x22 = "not now"."""
+
+    def __init__(self, message: str, code: int | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class ObdProtocolError(ObdError):
+    """An answer came back but was garbled: too short, wrong PID, or a
+    multi-frame answer with parts missing / out of order."""
+
+
+# Negative response reason codes that mean "this computer doesn't have it"
+# (as opposed to "busy, ask again later")
+NRC_NOT_SUPPORTED = {0x11, 0x12, 0x31}
+
+
+def _refusal(payload: bytes, what: str) -> ObdRefused:
+    """Build an ObdRefused from a 7F <service> <reason> answer."""
+    code = payload[2] if len(payload) >= 3 else None
+    reason = f" (reason {code:02X})" if code is not None else ""
+    return ObdRefused(f"Car refused {what}{reason}", code)
 
 
 class ObdClient:
@@ -52,6 +85,9 @@ class ObdClient:
         # each message into our async queue.
         self._reader = can.AsyncBufferedReader()
         self._notifier = can.Notifier(bus, [self._reader], loop=asyncio.get_running_loop())
+        # Garbled answers seen during the last query: {ecu_response_id: what was wrong}.
+        # read_codes uses this to say "partly read" instead of "all clear".
+        self.last_errors: dict[int, str] = {}
 
     def close(self) -> None:
         self._notifier.stop()
@@ -86,6 +122,7 @@ class ObdClient:
             self.bus.send(can.Message(arbitration_id=request_id, data=request, is_extended_id=False))
 
             answers: dict[int, bytes] = {}
+            self.last_errors = {}
             assemblers: dict[int, isotp.Reassembler] = {}
             deadline = time.monotonic() + self.timeout
 
@@ -101,7 +138,15 @@ class ObdClient:
                     continue  # some other chatter on the bus, not for us
 
                 ecu = msg.arbitration_id
-                result = assemblers.setdefault(ecu, isotp.Reassembler()).feed(bytes(msg.data))
+                try:
+                    result = assemblers.setdefault(ecu, isotp.Reassembler()).feed(bytes(msg.data))
+                except isotp.IsoTpError as exc:
+                    # A broken or out-of-order frame. Note it and keep
+                    # listening: the reassembler has reset itself, and other
+                    # computers' answers (or a re-sent one) can still arrive.
+                    self.last_errors[ecu] = str(exc)
+                    log.debug("OBD: garbled frame from %03X: %s", ecu, exc)
+                    continue
                 if result == "flow_control":
                     # A long answer is coming. Tell that ECU "go ahead".
                     # Its request ID is always its response ID minus 8.
@@ -114,19 +159,35 @@ class ObdClient:
                         break
 
             if not answers:
-                raise ObdError(f"No answer to service {service:02X} {data.hex()}")
+                if self.last_errors:
+                    # Something answered, but only with garbage
+                    raise ObdProtocolError(f"Garbled answer to service {service:02X} {data.hex()}: "
+                                           + "; ".join(self.last_errors.values()))
+                raise ObdTimeout(f"No answer to service {service:02X} {data.hex()}")
             return answers
 
     # ----------------------------------------------------------- high level
-    async def read_pid(self, pid: int) -> bytes:
-        """Ask for one live-data value. Returns just the value bytes (A, B, ...)."""
+    async def read_pid(self, pid: int, length: int | None = None) -> bytes:
+        """Ask for one live-data value. Returns just the value bytes (A, B, ...).
+
+        length = how many value bytes the PID should have. If the answer is
+        shorter, it's garbled (ObdProtocolError) rather than decoded from
+        whatever bytes happen to be there."""
         answers = await self.query(SERVICE_LIVE_DATA, bytes([pid]))
         payload = answers.get(ENGINE_RESPONSE_ID) or next(iter(answers.values()))
+        if not payload:
+            raise ObdProtocolError(f"Empty answer for PID {pid:02X}")
         if payload[0] == NEGATIVE_RESPONSE:
-            raise ObdError(f"Car refused PID {pid:02X}")
-        if payload[0] != SERVICE_LIVE_DATA + 0x40 or payload[1] != pid:
-            raise ObdError(f"Unexpected answer {payload.hex()} for PID {pid:02X}")
-        return payload[2:]
+            raise _refusal(payload, f"PID {pid:02X}")
+        if len(payload) < 2 or payload[0] != SERVICE_LIVE_DATA + 0x40 or payload[1] != pid:
+            raise ObdProtocolError(f"Unexpected answer {payload.hex()} for PID {pid:02X}")
+        value = payload[2:]
+        if length is not None:
+            if len(value) < length:
+                raise ObdProtocolError(f"PID {pid:02X} answer too short: {payload.hex()} "
+                                       f"(wanted {length} data bytes)")
+            value = value[:length]
+        return value
 
     async def read_supported(self) -> set[int]:
         """Ask the engine computer which standard live-data PIDs it has."""
@@ -134,7 +195,7 @@ class ObdClient:
         for base in SUPPORT_PIDS:
             if base and base not in supported:
                 break   # the previous block said "no more blocks after me"
-            supported |= decode_supported(base, await self.read_pid(base))
+            supported |= decode_supported(base, await self.read_pid(base, 4))
         return supported
 
     async def read_enhanced(self, pid: EnhancedPid, target: int) -> float:
@@ -143,32 +204,82 @@ class ObdClient:
         data_id = pid.data_id.to_bytes(2, "big")
         answers = await self.query(pid.service, data_id, target=target)
         payload = next(iter(answers.values()))
-        if payload[0] != pid.service + 0x40 or payload[1:3] != data_id:
-            raise ObdError(f"{target:03X} refused data ID {pid.data_id:04X}")
-        return pid.decode(payload[3:])
+        if payload[:1] == bytes([NEGATIVE_RESPONSE]):
+            raise _refusal(payload, f"data ID {pid.data_id:04X} at {target:03X}")
+        if len(payload) < 3 or payload[0] != pid.service + 0x40 or payload[1:3] != data_id:
+            raise ObdProtocolError(f"{target:03X} sent {payload.hex()} for data ID {pid.data_id:04X}")
+        if len(payload) < 3 + pid.length:
+            raise ObdProtocolError(f"{target:03X} answer too short for data ID {pid.data_id:04X}")
+        return pid.decode(payload[3 : 3 + pid.length])
 
     async def read_monitor_status(self) -> tuple[bool, int]:
         """Returns (check_engine_light_on, number_of_stored_codes)."""
-        return decode_monitor_status(await self.read_pid(PID_MONITOR_STATUS))
+        return decode_monitor_status(await self.read_pid(PID_MONITOR_STATUS, 1))
 
-    async def read_codes(self) -> dict[str, list[str]]:
+    async def read_codes(self) -> dict:
         """
         Read fault codes from every computer that answers.
-        Returns {"stored": [...], "pending": [...]}.
+
         "Stored" codes turn on the check engine light. "Pending" codes are
         problems seen once that haven't been confirmed yet.
+
+        Returns {"stored": [...], "pending": [...], "status": {...}, "problems": [...]}.
+        status["stored"] / status["pending"] says how that read went:
+          "ok"        every computer that answered gave a proper list
+                      (an empty list here really means "no codes")
+          "partial"   some computers answered properly, others refused or
+                      sent garbage, so codes may be missing
+          "no answer" nobody answered: we know NOTHING, not "no codes"
+          "refused"   every answer was a "no"
+          "garbled"   every answer was broken
+        problems = short notes for the screen saying what went wrong.
         """
-        result: dict[str, list[str]] = {"stored": [], "pending": []}
+        result: dict = {"stored": [], "pending": [], "status": {}, "problems": []}
         for name, service in (("stored", SERVICE_STORED_CODES), ("pending", SERVICE_PENDING_CODES)):
             try:
                 answers = await self.query(service, all_ecus=True)
-            except ObdError:
-                continue  # no computer had anything to say
-            for payload in answers.values():
-                if payload and payload[0] == service + 0x40:
-                    for code in decode_dtc_list(payload[1:]):
-                        if code not in result[name]:
-                            result[name].append(code)
+            except ObdTimeout:
+                result["status"][name] = "no answer"
+                result["problems"].append(f"{name} codes: no answer")
+                continue
+            except ObdProtocolError as exc:
+                result["status"][name] = "garbled"
+                result["problems"].append(f"{name} codes: garbled answer")
+                log.warning("OBD: %s", exc)
+                continue
+
+            good = bad = 0
+            refused = 0
+            # Computers whose answer got mangled on the way count as "bad" too
+            bad += len([ecu for ecu in self.last_errors if ecu not in answers])
+            for ecu, payload in answers.items():
+                if payload[:1] == bytes([NEGATIVE_RESPONSE]):
+                    refused += 1
+                    continue
+                if len(payload) < 2 or payload[0] != service + 0x40:
+                    bad += 1
+                    continue
+                # payload = [service+0x40, how many codes, 2 bytes per code...]
+                count = payload[1]
+                if len(payload) - 2 < count * 2:
+                    # Says "3 codes" but only has room for 2: some are missing
+                    bad += 1
+                    result["problems"].append(f"{name} codes: answer from {ecu:03X} cut short")
+                good += 1   # still use the codes it did send
+                for code in decode_dtc_list(payload[1:]):
+                    if code not in result[name]:
+                        result[name].append(code)
+            if good and not (bad or refused):
+                result["status"][name] = "ok"
+            elif good:
+                result["status"][name] = "partial"
+                if refused:
+                    result["problems"].append(f"{name} codes: {refused} computer(s) refused")
+                if bad and not any(p.startswith(f"{name} codes: answer from") for p in result["problems"]):
+                    result["problems"].append(f"{name} codes: {bad} garbled answer(s)")
+            else:
+                result["status"][name] = "refused" if refused else "garbled"
+                result["problems"].append(f"{name} codes: {result['status'][name]}")
         return result
 
     async def clear_codes(self) -> bool:

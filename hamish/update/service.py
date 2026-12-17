@@ -232,7 +232,13 @@ class UpdateService:
     # ---------------------------------------------------------------- helpers
     def _moving(self) -> bool:
         car = self.store.get("car")
-        return bool(car.get("online") and (car.get("speed_mph") or 0) > 0)
+        if not car.get("online"):
+            return False
+        speed = car.get("speed_mph")
+        # Car answering but no fresh speed reading: we can't tell, so play
+        # safe and treat it as moving (the OBD service sends None, not an
+        # old number, when a speed read fails)
+        return speed is None or speed > 0
 
     def _status(self, status: str, message: str, quiet: bool = False) -> None:
         if quiet:

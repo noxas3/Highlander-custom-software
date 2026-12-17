@@ -132,10 +132,14 @@ class FuelService:
         if not car.get("online"):
             self._publish(instant=None)
             return
-        speed = float(car.get("speed_mph") or 0.0)
+        speed = car.get("speed_mph")
         maf = car.get("maf_gps")
         instant = None
-        if maf is not None:
+        # Only add up fuel/miles when BOTH readings are fresh (the OBD
+        # service sends None for a reading that just failed)
+        if speed is not None:
+            speed = float(speed)
+        if maf is not None and speed is not None:
             gph = gallons_per_hour(float(maf))
             miles, gallons = speed * dt / 3600.0, gph * dt / 3600.0
             self.drive_miles += miles
@@ -150,7 +154,7 @@ class FuelService:
             instant = round(min(99.0, speed / gph), 1) if speed >= 1 and gph > 0 else 0.0
             self._add_to_chart(miles, gallons, dt)
 
-        self._smooth_level(car.get("fuel_pct"), speed, dt)
+        self._smooth_level(car.get("fuel_pct"), speed or 0.0, dt)
         self._publish(instant)
 
     def _smooth_level(self, raw, speed: float, dt: float) -> None:
