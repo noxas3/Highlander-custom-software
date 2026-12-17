@@ -5,3 +5,4 @@ pyserial>=3.5       # USB serial link to the Pico
 pillow>=10          # simulator camera pictures
 mutagen>=1.47       # reads song titles/artists from music files
 smbprotocol>=1.13   # sends drive files to the home NAS (SMB/Windows sharing)
+dbus-fast>=2.21      # talks to the Pi's phone-call and contacts services (Bluetooth hands-free)

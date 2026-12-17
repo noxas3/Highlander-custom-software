@@ -126,6 +126,18 @@ async def test_steering_wheel_reaches_the_camera_lines(unit):
     assert unit.store.value("steering", "angle_deg") == 90.0
 
 
+async def test_call_pauses_music_and_hides_carplay(unit):
+    await unit.handle_command({"cmd": "music.play", "index": 0})
+    await unit.handle_command({"cmd": "sim.call"})          # someone rings
+    await asyncio.sleep(0.8)
+    assert unit.store.value("phone", "calls")[0]["state"] == "incoming"
+    assert unit.store.value("music", "playing") is False   # music paused for the call
+    await unit.handle_command({"cmd": "phone.answer"})
+    await unit.handle_command({"cmd": "phone.hangup"})
+    await asyncio.sleep(0.8)
+    assert unit.store.value("music", "playing") is True    # and back on afterwards
+
+
 async def test_headlights_reach_the_screen(unit):
     # The Pico's lights= field ends up in io.lights, which picks the night theme
     assert unit.store.value("io", "lights") is False

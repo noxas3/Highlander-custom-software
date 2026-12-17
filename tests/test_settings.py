@@ -178,11 +178,13 @@ def test_startup_volume_settings(settings):
 
 
 def test_new_app_buttons_are_added_to_an_old_saved_order(tmp_path):
-    # A settings file from before the Fuel page existed
+    # A settings file from before the Phone and Fuel pages existed:
+    # the new buttons are added on the end, in their default order
     path = tmp_path / "settings.json"
     path.write_text('{"app_order": ["music", "carplay", "camera", "car", "system"]}')
     service = SettingsService(StateStore(), path, SimEqualizer())
-    assert service.values["app_order"] == ["music", "carplay", "camera", "car", "system", "fuel"]
+    assert service.values["app_order"] == ["music", "carplay", "camera", "car", "system",
+                                           "phone", "fuel"]
 
 
 def test_old_status_panel_settings_are_folded_into_one(tmp_path):

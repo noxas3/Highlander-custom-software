@@ -18,11 +18,12 @@ apt-get update
 apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl chromium picotool \
   plymouth plymouth-themes \
   udiskie \
-  bluez bluez-tools libspa-0.2-bluetooth playerctl \
+  bluez bluez-tools bluez-obexd libspa-0.2-bluetooth playerctl \
   pipewire-bin alsa-utils rtl-sdr \
   ddcutil
 # udiskie: mounts USB sticks by itself (music + startup picture)
 # bluez*/playerctl: the Pi as a Bluetooth speaker with song info + buttons
+# bluez-obexd: reads contacts and recent calls from the phone (Phone screen)
 # pipewire-bin (pw-loopback): AUX line-in; rtl-sdr + alsa-utils: optional FM radio
 
 echo "== 2. program files (as the first installed version)"
@@ -70,8 +71,27 @@ cp "$HERE/deploy/bt-agent.service" /etc/systemd/system/
 systemctl enable bluetooth bt-agent
 install -d -o pi -g pi /home/pi/.config/systemd/user/default.target.wants
 ln -sf /usr/lib/systemd/user/mpris-proxy.service /home/pi/.config/systemd/user/default.target.wants/
-# Show up as an audio device (A2DP "sink") rather than a keyboard etc.
-sed -i 's/^#\?Class = .*/Class = 0x200414/' /etc/bluetooth/main.conf
+# Show up to phones as a car stereo with hands-free calling, rather than a
+# keyboard etc. (0x640420 = audio + telephony + "car audio")
+sed -i 's/^#\?Class = .*/Class = 0x640420/' /etc/bluetooth/main.conf
+
+# Hands-free phone calls without CarPlay (Phone screen, hamish/phone/).
+#   Needs PipeWire 1.4 or newer (Raspberry Pi OS "Trixie" has it): that's
+#   the version with the Telephony service used to dial / answer / hang up.
+PW_VERSION="$(pipewire --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | tail -1)"
+if [[ -n "$PW_VERSION" ]] && ! printf '1.4\n%s\n' "$PW_VERSION" | sort -V -C; then
+  echo "WARNING: PipeWire $PW_VERSION is too old for phone calls (needs 1.4+)."
+  echo "         Music and everything else still work. Use Raspberry Pi OS Trixie or newer for calls."
+fi
+install -d -o pi -g pi /home/pi/.config/wireplumber/wireplumber.conf.d
+install -o pi -g pi -m 644 "$HERE/deploy/wireplumber/hamish-bluetooth.conf" \
+  /home/pi/.config/wireplumber/wireplumber.conf.d/
+# Built-in Bluetooth chip: send call audio to Linux instead of the PCM pins
+cp "$HERE/deploy/bt-sco-route.service" /etc/systemd/system/
+systemctl enable bt-sco-route
+# Start the pi user's sound system at boot, even before the desktop logs in,
+# so the head unit program can reach it (see Environment= in hamish.service)
+loginctl enable-linger pi
 # Screen brightness over the HDMI cable (DDC/CI): ddcutil needs i2c-dev
 echo i2c-dev > /etc/modules-load.d/hamish-ddc.conf
 usermod -aG i2c pi

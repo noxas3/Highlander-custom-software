@@ -1,0 +1,22 @@
+# Phone calls on the Pi's BUILT-IN Bluetooth chip.
+#
+# Out of the box, the Pi's Bluetooth chip sends call audio ("SCO") to a set
+# of PCM pins on the board instead of to Linux, so calls connect but are
+# silent. This vendor command tells the chip to send call audio over its
+# normal link (HCI) so PipeWire can play it through the car speakers.
+#
+# Not needed with a USB Bluetooth dongle (and harmless there: the "-" means
+# a failure is ignored). Run once each time Bluetooth starts.
+[Unit]
+Description=Hamish: route Bluetooth call audio to Linux (Pi built-in chip)
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=oneshot
+# 0x3f 0x1c = Broadcom "write SCO PCM settings"; first 0x01 = route over HCI
+ExecStart=-/usr/bin/hcitool cmd 0x3f 0x1c 0x01 0x02 0x00 0x01 0x01
+RemainAfterExit=yes
+
+[Install]
+WantedBy=bluetooth.service

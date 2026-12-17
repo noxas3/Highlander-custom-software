@@ -131,6 +131,8 @@ function render() {
 
   renderClimate(climate);
   renderMusic(music);
+  renderPhone(state.phone || {});
+  renderCall(state.phone || {});
   renderCar(car, codes);
   renderFuel(fuel, car.online);
   renderNas(state.nas || {});
@@ -604,7 +606,7 @@ const CHOICES = {
 // Startup screen styles, in the drop-down
 const STARTUP_STYLES = [["animated", "Light beam + name"], ["simple", "Name fades in"], ["glow", "Glowing name"],
                         ["image", "Your own picture"], ["off", "Off"]];
-const APP_NAMES = { carplay: "CarPlay", music: "Music", camera: "Camera", car: "Car health", fuel: "Fuel", system: "Settings" };
+const APP_NAMES = { carplay: "CarPlay", phone: "Phone", music: "Music", camera: "Camera", car: "Car health", fuel: "Fuel", system: "Settings" };
 let settingsKey = "";  // only rebuild the settings controls when something changed
 // Which theme the Theme tab is choosing: "day" (normal) or "night" (headlights on)
 let themeSlot = "day";
@@ -1026,6 +1028,136 @@ function hideOverlay() {
   delete $("overlay").dataset.kind;
 }
 
+// ==================================================================== phone
+// Hands-free calls over Bluetooth (works without CarPlay). The Pi does the
+// calling; this page only shows the keypad, lists and the call card.
+let phoneTab = "keypad";     // which tab of the Phone screen is showing
+let dialed = "";             // number typed on the keypad (not sent until Call)
+let callKeysOpen = false;    // keypad shown inside the call card?
+let phoneListKey = "";       // only rebuild the long lists when they change
+const KEYS = [["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"],
+              ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["*", ""], ["0", "+"], ["#", ""]];
+const CALL_STATES = { incoming: "Incoming call", waiting: "Call waiting", dialing: "Calling…",
+                      alerting: "Ringing…", held: "On hold" };
+const RECENT_KIND = { missed: "Missed", received: "Incoming", dialed: "Outgoing" };
+
+// "+13125550142" -> "(312) 555-0142" for US numbers; anything else as it came
+function prettyNumber(n) {
+  const d = String(n || "").replace(/[^0-9]/g, "");
+  const ten = d.length === 11 && d[0] === "1" ? d.slice(1) : d;
+  if (ten.length === 10 && !/[*#]/.test(n)) return `(${ten.slice(0, 3)}) ${ten.slice(3, 6)}-${ten.slice(6)}`;
+  return n || "";
+}
+
+// A contact's name for a number (matches the last 10 digits, like the Pi does)
+function contactName(p, number) {
+  const tail = String(number || "").replace(/[^0-9]/g, "").slice(-10);
+  if (!tail) return "";
+  const hit = (p.contacts || []).find((c) => c.numbers.some((n) => n.replace(/[^0-9]/g, "").slice(-10) === tail));
+  return hit ? hit.name : "";
+}
+
+// "2026-12-17T08:05:00" -> "8:05 AM" today, else "Dec 16"
+function shortWhen(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function keypadHtml(attr) {
+  return KEYS.map(([k, letters]) => `<button ${attr}="${k}"><b>${k}</b><small>${letters}</small></button>`).join("");
+}
+
+function renderPhone(p) {
+  $("phone-none").classList.toggle("hidden", !!p.connected);
+  $("phone-main").classList.toggle("hidden", !p.connected);
+  if (!p.connected) return;
+  $("phone-device").textContent = p.device ? `Connected: ${p.device}` : "";
+  $("phone-message").textContent = p.message || (p.syncing ? "Getting contacts from the phone…" : "");
+  $("phone-sync").disabled = !!p.syncing;
+
+  // Tabs along the top (built once)
+  const tabs = [["keypad", "Keypad"], ["recents", "Recents"], ["contacts", "Contacts"]];
+  const tabHtml = tabs.map(([v, label]) =>
+    `<button data-phone-tab="${v}" class="${v === phoneTab ? "on" : ""}">${label}</button>`).join("");
+  if ($("phone-tabs").innerHTML !== tabHtml) $("phone-tabs").innerHTML = tabHtml;
+  $("phone-keypad").classList.toggle("hidden", phoneTab !== "keypad");
+  $("phone-recents").classList.toggle("hidden", phoneTab !== "recents");
+  $("phone-contacts").classList.toggle("hidden", phoneTab !== "contacts");
+
+  // Keypad: the typed number, and whose it is if it's in the contacts
+  if (!$("dial-keys").innerHTML) $("dial-keys").innerHTML = keypadHtml("data-digit");
+  $("dial-number").textContent = prettyNumber(dialed);
+  $("dial-name").textContent = contactName(p, dialed);
+  $("dial-call").disabled = !dialed;
+  $("dial-back").classList.toggle("hidden", !dialed);
+
+  // Recents and Contacts can be long: only rebuild them when they change
+  const key = JSON.stringify([p.recents, p.contacts]);
+  if (key === phoneListKey) return;
+  phoneListKey = key;
+  const recents = p.recents || [];
+  $("phone-recents").innerHTML = recents.length
+    ? recents.map((r) => `<li><button class="phone-row ${r.kind === "missed" ? "missed" : ""}" data-dial="${escapeHtml(r.number)}">
+        <span><b>${escapeHtml(r.name || prettyNumber(r.number))}</b>
+          <small class="muted">${RECENT_KIND[r.kind] || ""}${r.name ? " · " + escapeHtml(prettyNumber(r.number)) : ""}</small></span>
+        <span class="muted small">${shortWhen(r.when)}</span></button></li>`).join("")
+    : `<li class="muted empty">No recent calls yet.</li>`;
+  // Contacts: one button per number (a contact may have mobile + work)
+  const contacts = p.contacts || [];
+  $("phone-contacts").innerHTML = contacts.length
+    ? contacts.map((c) => `<li class="contact"><b>${escapeHtml(c.name)}</b><span>${
+        c.numbers.map((n) => `<button class="pill" data-dial="${escapeHtml(n)}">${escapeHtml(prettyNumber(n))}</button>`).join("")
+      }</span></li>`).join("")
+    : `<li class="muted empty">No contacts yet. Tap "Sync contacts", then allow contact sharing on the phone.</li>`;
+}
+
+// The call card over every screen: ringing, calling, or talking
+function renderCall(p) {
+  const calls = p.calls || [];
+  $("call").classList.toggle("hidden", !calls.length);
+  if (!calls.length) { callKeysOpen = false; return; }
+  // Show the call that matters most: a new one ringing, else the one in progress
+  const ringing = calls.find((c) => c.state === "incoming" || c.state === "waiting");
+  const main = calls.find((c) => ["active", "dialing", "alerting"].includes(c.state)) || calls[0];
+  const shown = ringing && ringing.state === "incoming" ? ringing : main;
+  $("call-name").textContent = shown.name || prettyNumber(shown.number) || "Unknown caller";
+  let status = shown.state === "active" && shown.since
+    ? fmtTime(Date.now() / 1000 - shown.since)
+    : CALL_STATES[shown.state] || "";
+  if (shown.name && shown.number) status += ` · ${prettyNumber(shown.number)}`;
+  if (ringing && ringing !== shown) status += ` · ${ringing.name || prettyNumber(ringing.number)} is calling`;
+  $("call-state").textContent = status;
+  $("call").classList.toggle("ringing", shown.state === "incoming");
+
+  // Buttons: Decline + Answer while ringing; Mute, Keypad, End during a call
+  const btns = [];
+  if (shown.state === "incoming") {
+    btns.push(`<button class="round end" data-cmd="phone.hangup" aria-label="Decline">${PHONE_DOWN}</button>`,
+              `<button class="round answer" data-cmd="phone.answer" aria-label="Answer">${PHONE_UP}</button>`);
+  } else {
+    btns.push(`<button class="round ${p.muted ? "on" : ""}" data-cmd="phone.mute" aria-label="Mute">${MIC}</button>`,
+              `<button class="round ${callKeysOpen ? "on" : ""}" id="call-keys-btn" aria-label="Keypad">${DOTS}</button>`);
+    if (ringing) btns.push(`<button class="round answer" data-cmd="phone.answer" aria-label="Answer the waiting call">${PHONE_UP}</button>`);
+    btns.push(`<button class="round end" data-cmd="phone.hangup" aria-label="End call">${PHONE_DOWN}</button>`);
+  }
+  const html = btns.join("");
+  if ($("call-buttons").innerHTML !== html) $("call-buttons").innerHTML = html;
+  if (!$("call-keys").innerHTML) $("call-keys").innerHTML = keypadHtml("data-tone");
+  $("call-keys").classList.toggle("hidden", !callKeysOpen || shown.state === "incoming");
+}
+// Call card icons
+const PHONE_UP = `<svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>`;
+const PHONE_DOWN = `<svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1a1 1 0 0 1-.56.9 11.5 11.5 0 0 0-2.66 1.85 1 1 0 0 1-1.41 0L.29 13.08a1 1 0 0 1 0-1.41A16.9 16.9 0 0 1 12 7c4.5 0 8.6 1.76 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.49a1 1 0 0 1-1.41 0 11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1A15 15 0 0 0 12 9z"/></svg>`;
+const MIC = `<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>`;
+const DOTS = `<svg viewBox="0 0 24 24"><path d="M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>`;
+
+// The call timer ticks every second even when nothing else changes
+setInterval(() => { if ((state.phone || {}).calls?.length) renderCall(state.phone); }, 1000);
+
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
@@ -1035,6 +1167,22 @@ document.addEventListener("click", (event) => {
   const t = event.target.closest("button, li[data-index]");
   if (!t) return;
   const c = state.climate || {};
+
+  // ---- Phone screen and call card
+  if (t.dataset.phoneTab) { phoneTab = t.dataset.phoneTab; return renderPhone(state.phone || {}); }
+  if (t.dataset.digit) {
+    if (dialed.length < 30) dialed += t.dataset.digit;
+    return renderPhone(state.phone || {});
+  }
+  if (t.id === "dial-back") { dialed = dialed.slice(0, -1); return renderPhone(state.phone || {}); }
+  if (t.id === "dial-call") {
+    if (dialed) send({ cmd: "phone.dial", number: dialed });
+    dialed = "";
+    return renderPhone(state.phone || {});
+  }
+  if (t.dataset.dial) return send({ cmd: "phone.dial", number: t.dataset.dial });
+  if (t.dataset.tone) return send({ cmd: "phone.key", key: t.dataset.tone });
+  if (t.id === "call-keys-btn") { callKeysOpen = !callKeysOpen; return renderCall(state.phone || {}); }
 
   const st = state.settings || {};
   if (t.dataset.tab) {

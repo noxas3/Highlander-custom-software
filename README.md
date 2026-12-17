@@ -102,6 +102,21 @@ playwright install chromium   # once
 python tools/screenshots.py screenshots/
 ```
 
+## Phone calls (without CarPlay)
+
+CarPlay handles calls itself. For anyone driving **without** CarPlay, the
+Phone button gives hands-free calling over Bluetooth: pair the phone once
+with "Hamish", then the screen has a keypad, recent calls and contacts, and
+a call card (answer / decline, mute, keypad, hang up) that pops up over any
+screen. Local music pauses during a call and picks up again after.
+
+On the Pi it uses PipeWire's own hands-free support (version 1.4 or newer,
+so Raspberry Pi OS "Trixie"), BlueZ obexd for contacts, and a microphone
+(a USB mic, or a USB sound card with a mic input). `install.sh` sets it all
+up, including a fix so the Pi's built-in Bluetooth chip passes call audio
+to Linux. If calls connect but are silent, a USB Bluetooth dongle is the
+fallback. In the simulator, the **Ring** button makes a call come in.
+
 ## What's in here
 
 | Folder | What it is |
@@ -111,6 +126,7 @@ python tools/screenshots.py screenshots/
 | `hamish/climate/` | Talking to the Pico, and the software AUTO climate (`auto.py`) |
 | `hamish/camera/` | When to show the backup camera, and getting its pictures |
 | `hamish/music/` | Finding songs and playing them with mpv |
+| `hamish/phone/` | Hands-free calls over Bluetooth, contacts and recent calls |
 | `hamish/power/` | Key-off countdown and safe shutdown |
 | `hamish/carplay/` | Starting LIVI (CarPlay) and placing its window |
 | `hamish/sim/` | The pretend car: engine computer, climate board, cabin temperature |
@@ -169,5 +185,8 @@ These parts are written but can only be finished or confirmed in Hamish:
 * **Steering wheel buttons**: the ADC values need measuring in the car.
 * **Vent temperature probe (DS18B20)**: driver not written yet; AUTO works
   without it, a little less precisely.
+* **Phone calls**: written against PipeWire's Telephony service and BlueZ
+  obexd, not yet tried with a real phone. Needs a microphone placed near
+  the driver (headliner or A-pillar) to sound good.
 * **Which OBD2 values Hamish supports**: the software stops asking for ones
   the car doesn't answer.

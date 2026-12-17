@@ -37,7 +37,7 @@ MAX_CUSTOM_THEMES = 8
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 PANEL_WIDTHS = ("narrow", "normal", "wide")
 BAR_SIZES = ("compact", "normal", "large")
-APPS = ("carplay", "music", "camera", "car", "fuel", "system")
+APPS = ("carplay", "phone", "music", "camera", "car", "fuel", "system")
 # animated = light beam + name, simple = name fades in, glow = name glows in the
 # theme colour, image = the driver's own picture (hamish/startup_image.py)
 STARTUP_STYLES = ("animated", "simple", "glow", "image", "off")

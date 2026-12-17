@@ -46,6 +46,13 @@
              drives: [], message: "" },
     bluetooth: { device: "", pairing: false, seconds_left: 0, title: "", artist: "", playing: false, position: 0, duration: 0 },
     aux: { playing: false },
+    // Hands-free calls (same shape as hamish/phone/service.py). The pretend
+    // phone links when Bluetooth is paired; "Ring" on the sim bar calls in.
+    phone: { connected: false, device: "", calls: [], muted: false, syncing: false, message: "",
+             contacts: [{ name: "Auto Shop", numbers: ["312-555-0199"] }, { name: "Mom", numbers: ["+1 (312) 555-0142"] },
+                        { name: "Sam Rivera", numbers: ["+13125550123", "3125550777"] }],
+             recents: [{ name: "Mom", number: "+13125550142", kind: "missed", when: new Date(Date.now() - 3.6e6).toISOString() },
+                       { name: "Auto Shop", number: "3125550199", kind: "dialed", when: new Date(Date.now() - 9e7).toISOString() }] },
     steering: { angle_deg: 0, seen: true },   // the pretend car's steering wheel (+ = left)
     radio: { freq: 101.1, presets: [93.1, 101.1, 104.3], playing: false, message: "" },
     power: { state: "on", seconds_left: null },
@@ -60,7 +67,7 @@
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
   const LAYOUT_DEFAULTS = { status_panel: "right", panel_width: "normal", bar_size: "normal", text_size: "auto",
-                            app_order: ["carplay", "music", "camera", "car", "fuel", "system"],
+                            app_order: ["carplay", "phone", "music", "camera", "car", "fuel", "system"],
                             panel_items: HAMISH_CATALOG.panel };
   // Which items the pretend car reports (like the Pi asking PID 0x00, 0x20...):
   // no oil temperature or odometer, so those show "not on this car"
@@ -171,6 +178,7 @@
                           btSong(0); bt.playing = m.source === "bluetooth"; }
     }
     if (bt.playing) { bt.position += dt; if (bt.position >= bt.duration) btSong(btIndex + 1); }
+    phoneStep(dt);
 
     // settings lock while moving
     S.settings.locked = c.online && c.speed_mph > 0;
@@ -267,6 +275,40 @@
     cl.ac = target < cl.cabin_f - 2;
   }
 
+  // ---- pretend phone calls (same steps as SimPhone in hamish/phone/service.py)
+  let callId = 0, musicBeforeCall = false;
+  function phoneName(number) {
+    const tail = String(number).replace(/[^0-9]/g, "").slice(-10);
+    const hit = S.phone.contacts.find((c) => c.numbers.some((n) => n.replace(/[^0-9]/g, "").slice(-10) === tail));
+    return hit ? hit.name : "";
+  }
+  function phoneStep(dt) {
+    const p = S.phone;
+    p.connected = !!S.bluetooth.device;
+    p.device = S.bluetooth.device;
+    for (const c of p.calls) {
+      c.age = (c.age || 0) + dt;
+      // Outgoing: dialing -> ringing after 1 s -> answered 2 s later
+      if (c.state === "dialing" && c.age > 1) c.state = "alerting";
+      if (c.state === "alerting" && c.age > 3) { c.state = "active"; c.since = Date.now() / 1000; }
+      // Nobody answers an incoming call for 25 s: it becomes a missed call
+      if (c.state === "incoming" && c.age > 25) endCall(c);
+    }
+  }
+  function startCall(number, state, outgoing) {
+    const p = S.phone;
+    // Pause songs from the Pi while on the phone (Bluetooth music pauses itself)
+    if (!p.calls.length) { musicBeforeCall = S.music.playing; S.music.playing = false; }
+    p.calls.push({ id: `/ag0/call${callId++}`, number, name: phoneName(number), state, since: null, outgoing, age: 0 });
+  }
+  function endCall(c) {
+    const p = S.phone;
+    p.calls = p.calls.filter((x) => x !== c);
+    const kind = c.outgoing ? "dialed" : c.since ? "received" : "missed";
+    p.recents.unshift({ name: c.name || c.number, number: c.number, kind, when: new Date().toISOString() });
+    if (!p.calls.length) { p.muted = false; if (musicBeforeCall) S.music.playing = true; }
+  }
+
   function play(i) {
     const m = S.music, lib = m.library, n = lib.length;
     if (m.source !== "local") setSource("local");   // tapping a song goes back to local music
@@ -337,6 +379,37 @@
         S.steering.angle_deg = Math.max(-540, Math.min(540, S.steering.angle_deg + step));
         break;
       }
+      case "sim.call":   // pretend incoming call from Mom (pairs the pretend phone first)
+        if (!S.bluetooth.device) S.bluetooth.device = "Trae's iPhone (pretend)";
+        S.phone.connected = true;
+        startCall("+13125550142", S.phone.calls.length ? "waiting" : "incoming", false);
+        break;
+      case "phone.dial": {
+        const n = String(cmd.number).replace(/[^0-9+*#]/g, "");
+        if (!S.phone.connected) S.phone.message = "No phone connected";
+        else if (n) { S.phone.message = ""; startCall(n, "dialing", true); }
+        break;
+      }
+      case "phone.answer": {
+        const ring = S.phone.calls.find((c) => c.state === "incoming" || c.state === "waiting");
+        if (ring) {
+          for (const c of S.phone.calls) if (c.state === "active") c.state = "held";   // second call: hold the first
+          ring.state = "active"; ring.since = Date.now() / 1000;
+        }
+        break;
+      }
+      case "phone.hangup": {
+        const calls = S.phone.calls;
+        const c = calls.find((x) => ["active", "dialing", "alerting"].includes(x.state))
+               || calls.find((x) => ["incoming", "waiting", "held"].includes(x.state));
+        if (c) endCall(c);
+        const held = S.phone.calls.find((x) => x.state === "held");
+        if (held && !S.phone.calls.some((x) => x.state === "active")) held.state = "active";
+        break;
+      }
+      case "phone.mute": if (S.phone.calls.length) S.phone.muted = !S.phone.muted; break;
+      case "phone.key": break;     // tones only matter on a real call
+      case "phone.sync": S.phone.message = "Contacts are up to date (pretend phone)"; break;
       case "bt.pair": btPairT = 0; Object.assign(S.bluetooth, { pairing: true, seconds_left: 120 }); break;
       case "radio.step": {
         let f = S.radio.freq + 0.2 * (cmd.dir > 0 ? 1 : -1);

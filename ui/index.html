@@ -31,6 +31,7 @@
     <button data-sim="sim.lights" id="sim-lights">Headlights</button>
     <button data-sim="sim.dimmer" id="sim-dimmer">Dash dimmer</button>
     <button data-sim="sim.usb">USB stick</button>
+    <button data-sim="sim.call">Ring</button>
     <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
     <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
@@ -65,6 +66,42 @@
           </div>
           <h2 id="carplay-title">Waiting for iPhone</h2>
           <p id="carplay-sub">CarPlay connects wirelessly when you get in.</p>
+        </div>
+      </section>
+
+      <!-- Phone: hands-free calls over Bluetooth, for when CarPlay isn't in use.
+           Keypad / Recents / Contacts. Calls themselves show in the call card
+           (#call) on top of every screen. -->
+      <section id="view-phone" class="view">
+        <!-- No phone linked yet: explain and offer pairing -->
+        <div class="placeholder hidden" id="phone-none">
+          <div class="placeholder-icon">
+            <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
+          </div>
+          <h2>No phone connected</h2>
+          <p>Pair your phone with "Hamish" once. Calls then work even without CarPlay.</p>
+          <button class="pill primary phone-pair" data-cmd="bt.pair">Pair a phone</button>
+        </div>
+        <!-- A phone is linked -->
+        <div class="phone-main" id="phone-main">
+          <div class="phone-head">
+            <div class="choice" id="phone-tabs"></div>
+            <span class="muted small" id="phone-device"></span>
+            <button class="pill" id="phone-sync" data-cmd="phone.sync">Sync contacts</button>
+          </div>
+          <p class="muted small phone-message" id="phone-message"></p>
+          <!-- Keypad tab: type a number, then the green button calls it -->
+          <div class="phone-tab" id="phone-keypad">
+            <div class="dial-number"><span id="dial-number"></span>
+              <button class="dial-back" id="dial-back" aria-label="Delete last digit">⌫</button></div>
+            <div class="dial-name muted" id="dial-name"></div>
+            <div class="keypad" id="dial-keys"></div>
+            <button class="round call-btn" id="dial-call" aria-label="Call">
+              <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></button>
+          </div>
+          <!-- Recents / Contacts tabs: tap a row to call -->
+          <ul class="phone-list phone-tab" id="phone-recents"></ul>
+          <ul class="phone-list phone-tab" id="phone-contacts"></ul>
         </div>
       </section>
 
@@ -300,6 +337,8 @@
       <nav class="apps">
         <button data-view="carplay" aria-label="CarPlay">
           <svg viewBox="0 0 24 24"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z"/></svg></button>
+        <button data-view="phone" aria-label="Phone">
+          <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></button>
         <button data-view="music" aria-label="Music">
           <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></button>
         <button data-view="camera" aria-label="Camera">
@@ -390,6 +429,18 @@
         <span>Keep showing</span> <b id="report-keep-count"></b></button>
       <button class="pill primary" data-cmd="power.shutdown_now">Shut down now</button>
     </div>
+  </div>
+
+  <!-- Call card: shows over every screen while a call rings or is going.
+       It sits at the top so the volume buttons in the bottom bar stay usable. -->
+  <div id="call" class="hidden">
+    <div class="call-who">
+      <div class="call-name" id="call-name"></div>
+      <div class="call-state muted" id="call-state"></div>
+    </div>
+    <!-- Keypad for "press 1 for..." menus during a call -->
+    <div class="keypad call-keys hidden" id="call-keys"></div>
+    <div class="call-buttons" id="call-buttons"></div>
   </div>
 
   <!-- On-screen keyboard, for typing NAS details (the car has no keyboard) -->

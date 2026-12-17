@@ -28,6 +28,7 @@ from .datalog.nas import NasUploader
 from .fuel.service import FuelService
 from .music import library
 from .music import usb
+from .phone.service import PhoneService, SimPhone, TelephonyBackend
 from .music.player import MpvPlayer, MusicService, SimPlayer, WpctlVolume
 from .music.sources import AuxSource, BluetoothSource, RadioSource, SimAux, SimBluetooth, SimRadio
 from .camera.steering import SteeringReader
@@ -92,6 +93,8 @@ class HeadUnit:
             def scanner(drives):
                 return library.scan(c.music.folders, drives)
         # The first scan happens straight away in the music loop (USB check)
+        # Hands-free calls over Bluetooth (works without CarPlay)
+        self.phone = PhoneService(self.store, SimPhone(self.store) if c.simulate else TelephonyBackend())
         self.music = MusicService(c.music, self.store, player, [], sources={s.name: s for s in inputs},
                                   volume=volume, scanner=scanner, list_drives=lambda: usb.list_drives(media))
         if c.simulate:
@@ -120,7 +123,7 @@ class HeadUnit:
         self.store.subscribe(self._on_change)
 
         for coro in (
-            self.obd.run(), self.steering.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
+            self.obd.run(), self.steering.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(),
             self.drivelog.run(), self.nas.run(),
@@ -197,8 +200,28 @@ class HeadUnit:
     # ======================================================= screen logic
     def _on_change(self, section: str, data: dict) -> None:
         """Keep the CarPlay window in step with what should be on screen."""
-        if section in ("ui", "camera", "power"):
+        if section in ("ui", "camera", "power", "phone"):
             asyncio.get_running_loop().create_task(self._sync_carplay_window())
+        if section == "phone":
+            self._phone_and_music()
+
+    def _phone_and_music(self) -> None:
+        """Quiet the music while a hands-free call is on, and carry on after.
+        (Bluetooth music needs nothing: the phone pauses it itself.)"""
+        in_call = bool(self.store.value("phone", "calls"))
+        if in_call == getattr(self, "_in_call", False):
+            return
+        self._in_call = in_call
+        loop = asyncio.get_running_loop()
+        if in_call:
+            source = self.store.value("music", "source")
+            self._music_before_call = source != "bluetooth" and (
+                source != "local" or bool(self.store.value("music", "playing")))
+            if self._music_before_call:
+                loop.create_task(self.music.go_quiet())
+        elif getattr(self, "_music_before_call", False):
+            self._music_before_call = False
+            loop.create_task(self.music.wake_up(True))
 
     def visible_view(self) -> str:
         """The camera always wins while it's active (reversing)."""
@@ -208,7 +231,9 @@ class HeadUnit:
 
     async def _sync_carplay_window(self) -> None:
         # Hide CarPlay during the key-off countdown so the message is visible
-        want = self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
+        # ...and during a Bluetooth call, so the call screen (on the web page) shows
+        want = (self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
+                and not self.store.value("phone", "calls"))
         if want != self.store.value("carplay", "visible"):
             await (self.carplay.show() if want else self.carplay.hide())
 
@@ -243,6 +268,18 @@ class HeadUnit:
                 await self.music.next()
             elif name == "music.prev":
                 await self.music.previous()
+            elif name == "phone.dial":
+                await self.phone.dial(cmd["number"])
+            elif name == "phone.answer":
+                await self.phone.answer()
+            elif name == "phone.hangup":
+                await self.phone.hangup()
+            elif name == "phone.mute":
+                await self.phone.toggle_mute()
+            elif name == "phone.key":
+                await self.phone.keypad(str(cmd["key"]))
+            elif name == "phone.sync":
+                await self.phone.sync()
             elif name == "music.source":
                 await self.music.set_source(cmd["name"])
             elif name == "bt.pair":
@@ -323,6 +360,11 @@ class HeadUnit:
             else:
                 drive.mkdir(parents=True, exist_ok=True)
                 marker.touch()
+        elif name == "sim.call":
+            # A pretend incoming call. Pairs the pretend phone first if needed.
+            if not self.store.value("bluetooth", "device"):
+                self.store.update("bluetooth", device="Trae's iPhone (pretend)")
+            self.phone.backend.ring()
         elif name == "sim.steer":
             # Turn the pretend steering wheel: left / right by 90 degrees, or centre
             step = {"left": 90, "right": -90}.get((cmd or {}).get("dir"), None)
