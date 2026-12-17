@@ -218,7 +218,11 @@ body.panel-hidden #status { display: none; }
 .lock { padding: 1.2vh 1vw; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 2vh; }
 .set-message { margin: 0; min-height: 1.2em; font-size: 1.9vh; color: var(--warn); }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-fieldset:disabled { opacity: 0.4; }
+/* While driving: settings are clearly greyed out (faded AND drained of
+   colour, so the blue "on" buttons don't look tappable on the light theme) */
+fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
+/* The "locked while driving" note stays pinned at the top while you scroll */
+#set-lock { position: sticky; top: -3vh; z-index: 2; }
 .presets, .swatches, .choice { display: flex; flex-wrap: wrap; gap: 0.8vw; }
 .presets button, .choice button { padding: 1.3vh 1.4vw; font-size: 1.9vh; }
 .presets button.on, .choice button.on { background: var(--accent); color: #fff; }
