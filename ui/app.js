@@ -707,8 +707,15 @@ function renderSettings(s) {
   // Left to right, the same way the buttons sit in the bottom bar
   $("app-order").innerHTML = order.map((app, i) => `<li>
       <button data-move="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move left">◀</button>
-      <span>${APP_NAMES[app]}</span>
+      <span class="order-app">${appIcon(app)}${APP_NAMES[app]}</span>
       <button data-move="${i}" data-dir="1" ${i === order.length - 1 ? "disabled" : ""} aria-label="Move right">▶</button></li>`).join("");
+}
+
+// The same icon as the app's button in the bottom bar, so the order list
+// looks like the bar it changes
+function appIcon(app) {
+  const svg = document.querySelector(`.apps [data-view="${app}"] svg`);
+  return svg ? svg.outerHTML : "";
 }
 
 // ------------------------------------------------------------- custom themes

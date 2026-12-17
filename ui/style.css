@@ -254,6 +254,8 @@ fieldset:disabled { opacity: 0.4; }
 .order { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6vw; justify-content: flex-end; }
 .order li { display: flex; align-items: center; gap: 0.4vw; background: var(--panel-2); border-radius: 10px; padding: 0.5vh 0.4vw; }
 .order li span { padding: 0 0.4vw; font-size: 1.9vh; }
+.order-app { display: flex; align-items: center; gap: 0.5vw; }
+.order-app svg { width: 2.6vh; height: 2.6vh; }
 .order button { width: 4.5vh; height: 4.5vh; font-size: 1.8vh; background: var(--panel); }
 #view-system .pill + .pill { margin-left: 0; }
 #view-system > fieldset > .tab-panel > .pill { margin-top: 2vh; }
