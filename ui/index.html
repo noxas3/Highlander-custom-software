@@ -162,6 +162,9 @@
 
       <!-- Car health: OBD2 live data and fault codes -->
       <section id="view-car" class="view">
+        <!-- What the car itself is saying on its CAN bus (listen-only, hamish/canbus) -->
+        <div class="car-head"><h3>Car status</h3></div>
+        <div class="bus-status" id="bus-status"></div>
         <!-- Tiles show what the driver picked; "Choose data" opens the checklist -->
         <div class="car-head"><h3>Live data</h3><button class="pill" id="tiles-edit">Choose data</button></div>
         <div class="car-grid" id="car-grid"></div>

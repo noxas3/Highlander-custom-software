@@ -19,6 +19,7 @@ import can
 
 from ..obd import isotp
 from ..camera.steering import STEERING_ID, encode_angle
+from ..canbus.signals import encode as encode_signals
 from ..obd.pids import encode_dtc, encode_supported
 from .world import World, f_to_c
 
@@ -55,7 +56,14 @@ class SimulatedEcu:
     # ------------------------------------------------------------ main loop
     def _run(self) -> None:
         next_steer = 0.0
+        next_body = 0.0
         while not self._stop.is_set():
+            # Like the real car's other computers: broadcast gear, speed,
+            # doors, lights... (10 times a second here; hamish/canbus decodes them)
+            if time.monotonic() >= next_body and self.world.acc_on:
+                next_body = time.monotonic() + 0.1
+                for can_id, data in self._body_messages():
+                    self.bus.send(can.Message(arbitration_id=can_id, data=data, is_extended_id=False))
             # Like the real car's steering sensor: broadcast the angle on 0x025
             # (20 times a second here, the real one is faster)
             if time.monotonic() >= next_steer and self.world.acc_on:
@@ -89,6 +97,24 @@ class SimulatedEcu:
             self._reply_id = reply_id
             self._send(frames[0])
             self._pending_frames = frames[1:]
+
+    def _body_messages(self) -> list[tuple[int, bytes]]:
+        """The pretend car's broadcasts, packed with the same bit map we decode."""
+        w = self.world
+        gear_raw = {"P": 32, "R": 16, "N": 8, "D": 0, "S": 1}.get(w.gear, 32)
+        return [
+            (0x0B4, encode_signals(0x0B4, SPEED=w.speed_mph / 0.621371)),
+            (0x1C4, encode_signals(0x1C4, RPM=w.rpm, ENGINE_RUNNING=int(w.rpm > 0))),
+            (0x3BC, encode_signals(0x3BC, GEAR=gear_raw)),
+            (0x611, encode_signals(0x611, UNITS=2, ODOMETER=int(w.odometer_mi))),
+            (0x614, encode_signals(0x614, TURN_SIGNALS={"left": 1, "right": 2}.get(w.blinker, 3))),
+            (0x620, encode_signals(0x620, SEATBELT_DRIVER_UNLATCHED=int(not w.seatbelt_on),
+                                   PARKING_BRAKE=int(w.gear == "P"),
+                                   **{f"DOOR_OPEN_{d.upper()}": 1 for d in w.doors_open})),
+            (0x622, encode_signals(0x622, HEADLIGHT_MODE=4 if w.headlights else 0, TAIL_LIGHT=int(w.headlights),
+                                   LOW_BEAM=int(w.headlights))),
+            (0x638, encode_signals(0x638, LOCK_STATUS=int(not w.locked))),
+        ]
 
     def _send(self, data: bytes) -> None:
         reply_id = getattr(self, "_reply_id", RESPONSE_ID)

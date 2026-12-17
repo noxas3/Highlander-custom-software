@@ -310,3 +310,15 @@ async def test_key_back_on_while_holding_carries_on(unit):
     await unit.handle_command({"cmd": "sim.key"})          # key back on
     await asyncio.sleep(0.5)
     assert unit.store.value("power", "state") == "on"
+
+
+async def test_car_broadcasts_reach_the_screen(unit):
+    # The pretend car broadcasts gear, doors, lights... like a Toyota; the
+    # listen-only decoder (hamish/canbus) should put them in state "bus"
+    unit.world.loop_drive_cycle = False
+    unit.world.gear, unit.world.doors_open, unit.world.headlights = "R", ["fl"], True
+    await asyncio.sleep(0.8)
+    bus = unit.store.get("bus")
+    assert bus["seen"] is True
+    assert bus["gear"] == "R" and bus["doors_open"] == ["fl"] and bus["low_beam"] is True
+    assert bus["odometer_mi"] > 0

@@ -92,12 +92,17 @@ function render() {
     : "On the car's Pi, the CarPlay picture from LIVI fills this area.";
 
   // ---- status panel
-  $("speed").textContent = car.online ? Math.round(car.speed_mph || 0) : "--";
+  // Speed/rpm come from OBD; if OBD is quiet but the car's own broadcasts
+  // are heard (hamish/canbus), use those instead
+  const bus = state.bus || {};
+  const speedNow = car.online ? car.speed_mph : bus.seen ? bus.speed_mph : null;
+  const rpmNow = car.online ? car.rpm : bus.seen ? bus.rpm : null;
+  $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow || 0);
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
-  $("gear").innerHTML = state.io && state.io.reverse ? "P <b>R</b> N D" : "";
-  $("rpm-fill").style.width = `${Math.min(100, ((car.rpm || 0) / 6500) * 100)}%`;
-  $("rpm-label").textContent = car.online ? `${Math.round(car.rpm || 0).toLocaleString()} rpm` : "rpm";
+  $("gear").innerHTML = gearHtml(bus);
+  $("rpm-fill").style.width = `${Math.min(100, ((rpmNow || 0) / 6500) * 100)}%`;
+  $("rpm-label").textContent = rpmNow == null ? "rpm" : `${Math.round(rpmNow || 0).toLocaleString()} rpm`;
   const fuel = state.fuel || {};
   renderPanel(state.settings || {});
 
@@ -291,7 +296,44 @@ function renderSourcePanel(source) {
   $("music-panel").innerHTML = html;
 }
 
+// P R N D with the current gear in bold. Uses the car's own gear broadcast
+// when we hear it; otherwise only the Pico's reverse wire is known.
+function gearHtml(bus) {
+  if (bus.seen && bus.gear) {
+    const gears = ["P", "R", "N", "D"].concat(bus.gear === "S" ? ["S"] : []);
+    return gears.map((g) => (g === bus.gear ? `<b>${g}</b>` : g)).join(" ");
+  }
+  return state.io && state.io.reverse ? "P <b>R</b> N D" : "";
+}
+
+// "Car status" chips on the Car health page, from the car's own broadcasts.
+// Anything worth noticing (door open, no seatbelt) gets the warning colour.
+function renderBusStatus(bus) {
+  const box = $("bus-status");
+  if (!bus.seen) {
+    box.innerHTML = `<span class="muted small">Not hearing the car's own messages yet ` +
+                    `(the car may be off, or this plug only answers OBD questions).</span>`;
+    return;
+  }
+  const DOORS = { fl: "driver", fr: "passenger", rl: "rear left", rr: "rear right" };
+  const doors = bus.doors_open || [];
+  const chips = [
+    [`Gear ${bus.gear || "-"}${bus.sport ? " (sport)" : ""}${bus.eco ? " (eco)" : ""}`, false],
+    [doors.length ? `Open: ${doors.map((d) => DOORS[d] || d).join(", ")}` : "Doors shut", doors.length > 0],
+    [bus.seatbelt_unbuckled ? "Seatbelt off" : "Seatbelt on", !!bus.seatbelt_unbuckled],
+    [bus.parking_brake ? "Parking brake on" : "Parking brake off", false],
+    [bus.high_beam ? "High beams" : bus.low_beam ? "Headlights on" : bus.tail_lights ? "Parking lights" : "Lights off", false],
+    [bus.hazard ? "Hazards on" : bus.blinker && bus.blinker !== "none" ? `Blinker ${bus.blinker}` : "", false],
+    [bus.locked === undefined ? "" : bus.locked ? "Locked" : "Unlocked", false],
+    [bus.brake ? "Brake pressed" : "", false],
+    [bus.odometer_mi === undefined ? "" : `${Number(bus.odometer_mi).toLocaleString()} mi`, false],
+  ];
+  box.innerHTML = chips.filter(([text]) => text)
+    .map(([text, warn]) => `<span class="chip ${warn ? "warn" : ""}">${escapeHtml(text)}</span>`).join("");
+}
+
 function renderCar(car, codes) {
+  renderBusStatus(state.bus || {});
   const st = state.settings || {};
   const unsupported = (state.obd && state.obd.unsupported) || [];
   // One tile per item the driver picked (Settings: car_tiles), in that order
@@ -431,6 +473,7 @@ function itemValue(item) {
   let v;
   if (item.source === "car") v = car.online ? car[item.key] : null;
   else if (item.source === "fuel") v = car.online ? (state.fuel || {})[item.key] : null;
+  else if (item.source === "bus") v = (state.bus || {}).seen ? state.bus[item.key] : null;
   else v = (state.climate || {})[item.key];
   if (v === undefined || v === null) return "--";
   return Number(v).toLocaleString(undefined, { minimumFractionDigits: item.decimals, maximumFractionDigits: item.decimals });
