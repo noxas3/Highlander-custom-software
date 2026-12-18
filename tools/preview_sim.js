@@ -83,6 +83,157 @@
                  camera_guides: { show: true, follow: true, flip: false, up: 0, width: 100, shift: 0 },
                  max_tiles: HAMISH_CATALOG.max_tiles, max_panel: HAMISH_CATALOG.max_panel };
 
+  // ---------------------------------------------------- added with PR #3
+  // Towing mode, live warnings, the trailer light check, Wi-Fi setup and GPS.
+  // Pretend versions of hamish/fuel, hamish/alerts.py, hamish/trailer,
+  // hamish/wifi (SimWifi) and hamish/gps (SimGps), same words as the real ones.
+  S.settings.towing = false;
+  S.fuel.towing = false;
+  S.alerts = { active: [], history: [] };
+  S.trailer = { fitted: true, link: true, car_data: true, brake: false, faults: [],
+                plug: { tail: "off", left: "off", right: "off" }, car: { tail: "off", left: "off", right: "off" },
+                checks: { tail: false, left: false, right: false, brake: false } };
+  S.wifi = { available: true, state: "connected", connected: "Home", signal: null, networks: [],
+             scanned: false, scanning: false, busy: false, message: "" };
+  S.gps = { present: true, fix: false, sats: 0, lat: null, lon: null, clock_set_at: null, message: "" };
+  let overheat = false;                     // simulator "Overheat": pretend the cooling has failed
+
+  // ---- the trailer plug (same rules as hamish/sim/world.py + hamish/trailer/service.py)
+  const trlWorld = { blinker: "none", hazard: false, pedal: false, fault: "", brake: false };
+  const TRL_MISSING_S = 3, TRL_CLEAR_S = 1, TRL_HOLD_S = 1.5;
+  const CHECK_WIRING = "Check the trailer fuse and the converter box in the back of Hamish.";
+  const TRL_TEXT = {
+    "tail": ["Trailer running lights not working",
+             "Hamish's lights are on, but the trailer plug's running-light pin has no power. " + CHECK_WIRING],
+    "left-turn": ["Trailer left signal not working",
+                  "Hamish is signalling left, but the trailer plug's left pin isn't flashing. " + CHECK_WIRING],
+    "right-turn": ["Trailer right signal not working",
+                   "Hamish is signalling right, but the trailer plug's right pin isn't flashing. " + CHECK_WIRING],
+    "left-brake": ["Trailer brake light not working (left)",
+                   "The brake is on, but the trailer plug's left pin has no power. " + CHECK_WIRING],
+    "right-brake": ["Trailer brake light not working (right)",
+                    "The brake is on, but the trailer plug's right pin has no power. " + CHECK_WIRING],
+  };
+  let trlFaults = {}, trlBad = {}, trlGood = {}, trlSignalAt = {};
+  // What reaches the plug: a side flashes for its signal or the hazards, is
+  // steady for the brake, and the pretend broken wire never has power
+  function plugNow() {
+    const side = (name) => trlWorld.fault === name ? "off"
+      : trlWorld.blinker === name || trlWorld.hazard ? "flashing" : trlWorld.brake ? "on" : "off";
+    return { tail: S.io.lights ? "on" : "off", left: side("left"), right: side("right") };
+  }
+  function trailerReset() {   // "Start again", and every new drive
+    S.trailer.checks = { tail: false, left: false, right: false, brake: false };
+    trlFaults = {}; trlBad = {}; trlGood = {};
+    S.trailer.faults = [];
+  }
+  function trailerStep() {
+    const tr = S.trailer, now = t, plug = plugNow();
+    // What the car is sending to each wire (the real unit hears this on CAN).
+    // A side counts as signalling until 1.5 s after it was last reported.
+    for (const side of ["left", "right"]) if (trlWorld.blinker === side || trlWorld.hazard) trlSignalAt[side] = now;
+    const car = { tail: S.io.lights ? "on" : "off" };
+    for (const side of ["left", "right"]) {
+      const signalling = trlSignalAt[side] !== undefined && now - trlSignalAt[side] < TRL_HOLD_S;
+      // signalling while braking: flashing or steady both count ("power")
+      car[side] = signalling ? (trlWorld.brake ? "power" : "flashing") : trlWorld.brake ? "on" : "off";
+    }
+    // The light check: tick each light once it's seen at the plug
+    if (plug.tail === "on") tr.checks.tail = true;
+    for (const side of ["left", "right"]) {
+      if (plug[side] === "flashing" && (car[side] === "flashing" || car[side] === "power")) tr.checks[side] = true;
+    }
+    if (plug.left === "on" && plug.right === "on") tr.checks.brake = true;
+    // Faults: the car sends power for 3 s in a row and the plug has none.
+    // They stay until that wire works again for 1 s (or Start again).
+    const works = (sending, at) => sending === "flashing" ? at === "flashing" : at === "on" || at === "flashing";
+    const live = new Set();
+    for (const c of ["tail", "left", "right"]) {
+      const sending = car[c];
+      if (!["on", "flashing", "power"].includes(sending)) continue;
+      const id = c === "tail" ? "tail" : `${c}-${sending === "on" ? "brake" : "turn"}`;
+      live.add(id);
+      if (works(sending, plug[c])) {
+        delete trlBad[id]; trlGood[id] ??= now;
+        if (trlFaults[id] && now - trlGood[id] >= TRL_CLEAR_S) delete trlFaults[id];
+      } else {
+        delete trlGood[id]; trlBad[id] ??= now;
+        if (!trlFaults[id] && now - trlBad[id] >= TRL_MISSING_S) {
+          let [title, detail] = TRL_TEXT[id];
+          const other = c === "left" ? "right" : "left";
+          if (id.endsWith("-turn") && plug[other] === "flashing" && !["flashing", "power"].includes(car[other])) {
+            title = "Trailer left and right look swapped";
+            detail = `Hamish is signalling ${c}, but the plug's ${other} pin is flashing instead. `
+                   + "Check how the converter box (or the sense cable) is wired.";
+          }
+          trlFaults[id] = { id, title, detail };
+        }
+      }
+    }
+    for (const pending of [trlBad, trlGood]) for (const id of Object.keys(pending)) if (!live.has(id)) delete pending[id];
+    Object.assign(tr, { plug, car, brake: plug.left === "on" && plug.right === "on", faults: Object.values(trlFaults) });
+  }
+
+  // ---- live warnings (same rules and words as hamish/alerts.py, engine heat + trailer)
+  const alertPending = {};
+  let alertT = 0;
+  function alertsStep() {
+    const A = S.alerts, now = Date.now() / 1000, c = S.car;
+    const up = new Set(A.active.map((a) => a.id));
+    const problems = {};   // id -> [level, title, detail, seconds it must last first]
+    // trailer lights: only while Towing mode is on
+    if (S.settings.towing) for (const f of S.trailer.faults) problems[`trailer-${f.id}`] = ["warn", f.title, f.detail, 0];
+    if (c.online) {
+      const cool = c.coolant_f;
+      if (cool >= 240 || (up.has("overheat") && cool >= 235)) {
+        problems.overheat = ["danger", "Engine overheating", `${cool.toFixed(0)}°F. Pull over when it's safe, turn the engine off `
+                             + "and let it cool. Don't open the radiator cap while it's hot.", 3];
+      } else if (cool > 230 || (up.has("hot") && cool > 225)) {
+        problems.hot = ["warn", "Engine running hot", `${cool.toFixed(0)}°F (normal is under 230°F)`, up.has("overheat") ? 0 : 5];
+      }
+    } else {
+      // no car data: keep the car warnings that are up as they are
+      for (const a of A.active) if (!a.id.startsWith("trailer-")) problems[a.id] = [a.level, a.title, a.detail, 0];
+    }
+    for (const [id, [level, title, detail, delay]] of Object.entries(problems)) {
+      alertPending[id] ??= now;
+      const a = A.active.find((x) => x.id === id);
+      if (a) Object.assign(a, { level, detail });
+      else if (now - alertPending[id] >= delay) A.active.push({ id, level, title, detail, since: now, acked: false });
+    }
+    for (const id of Object.keys(alertPending)) if (!(id in problems)) delete alertPending[id];
+    for (const a of A.active.filter((x) => !(x.id in problems))) {
+      A.active = A.active.filter((x) => x !== a);
+      A.history = [{ id: a.id, level: a.level, title: a.title, detail: a.detail, since: a.since, until: now }, ...A.history].slice(0, 20);
+    }
+  }
+
+  // ---- pretend Wi-Fi (same networks and words as SimWifi + WifiService)
+  const WIFI_NEARBY = { "Home": [78, true], "Phone hotspot": [64, true], "Neighbours 5G": [52, true], "Coffee Shop Guest": [35, false] };
+  const wifiKnown = new Set(["Home"]);
+  let wifiScan = [];
+  function wifiPublish() {
+    const w = S.wifi;
+    const nets = wifiScan.map((n) => ({ ...n, saved: wifiKnown.has(n.ssid), active: n.ssid === w.connected }));
+    for (const ssid of [...wifiKnown].sort()) {   // saved but not seen in the last scan
+      if (!wifiScan.some((n) => n.ssid === ssid)) nets.push({ ssid, signal: null, secure: true, saved: true, active: ssid === w.connected });
+    }
+    nets.sort((a, b) => (b.active - a.active) || ((a.signal === null) - (b.signal === null)) || ((b.signal || 0) - (a.signal || 0)));
+    w.networks = nets;
+    w.signal = (nets.find((n) => n.active) || {}).signal ?? null;
+  }
+  wifiPublish();
+
+  // ---- pretend GPS: finds satellites a few seconds after start, then moves east at the car's speed
+  let gpsT = 0;
+  function gpsStep(dt) {
+    const g = S.gps;
+    gpsT += dt;
+    if (gpsT < 4) { g.sats = Math.floor(gpsT * 1.5); return; }   // still looking
+    if (!g.fix) Object.assign(g, { fix: true, sats: 9, lat: 39.8283, lon: -98.5795 });   // Lebanon, Kansas
+    g.lon += (S.car.speed_mph * dt / 3600) / (69.17 * Math.cos(g.lat * Math.PI / 180));
+  }
+
   // The preview starts parked; "Resume drive loop" starts the pretend drive
   let style = "loop", styleT = 0;   // driving style from the simulator bar
   let t = 0, manualGear = true, gear = "P", linger = 0, countdown = 0;
@@ -133,14 +284,16 @@
     c.rpm = !S.io.acc ? 0 : gear === "D"
       ? Math.round(c.speed_mph < 20 ? 700 + c.speed_mph * 38 : 1100 + c.speed_mph * 18)
       : Math.round(700 + c.speed_mph * 60);
-    c.coolant_f += (195 - c.coolant_f) * 0.005 * dt;
+    // coolant warms toward 195 F, or creeps up to 250 F with the pretend cooling fault
+    c.coolant_f += (overheat ? (250 - c.coolant_f) * 0.04 : (195 - c.coolant_f) * 0.005) * dt;
     // accelerator: enough to hold speed, more to speed up, none while slowing
     const accel = (c.speed_mph - before) / dt;
     c.throttle_pct = (c.speed_mph <= 0 && accel <= 0) || accel < -0.5 ? 0
       : Math.round(Math.max(0, Math.min(100, c.speed_mph * 0.8 + (c.speed_mph ? 8 : 0) + accel * 9)));
     c.load_pct = Math.round(Math.min(100, c.throttle_pct * 1.2 + 15));
     // Extra readings (rough but believable, like hamish/sim/ecu.py)
-    c.trans_f = (c.trans_f ?? 75) + ((S.io.acc ? 165 + c.throttle_pct * 0.4 : 88) - (c.trans_f ?? 75)) * 0.002 * dt;
+    c.trans_f = (c.trans_f ?? 75) + ((S.io.acc ? 165 + c.throttle_pct * 0.4 + (S.settings.towing ? 25 : 0) : 88)
+                                    - (c.trans_f ?? 75)) * 0.002 * dt;   // hotter pulling a trailer
     c.stft_pct = 1.6; c.ltft_pct = -2.3;
     c.map_psi = +((30 + c.throttle_pct * 0.7) * 0.145).toFixed(1);
     c.timing_deg = +(12 + c.speed_mph / 10).toFixed(1);
@@ -151,6 +304,12 @@
     c.maf_gps = S.io.acc ? +(2.5 + 0.45 * c.throttle_pct).toFixed(1) : 0;
     c.fuel_gph = +(c.maf_gps / 14.7 / 745 * 3600 * 0.264).toFixed(2);
     fuelStep(dt);
+    // brake lights: the simulator's Brake button, slowing down, or holding still in Drive
+    trlWorld.brake = S.io.acc && (trlWorld.pedal || accel < -1 || (c.speed_mph === 0 && gear === "D"));
+    trailerStep();
+    gpsStep(dt);
+    alertT += dt;
+    if (alertT >= 1) { alertT = 0; if (S.power.state === "on") alertsStep(); }   // warnings look once a second
 
     // reverse -> camera, and it lingers 3 s after
     const rev = gear === "R";
@@ -206,27 +365,30 @@
   }
 
   // ---------------------------------------------------------------- fuel
-  const TANK = 19.2, fuelSums = { dm: 0, dg: 0, tm: 142.3, tg: 142.3 / 21.8, am: 100, ag: 100 / 21.6, min: [0, 0, 0] };
+  const TANK = 19.2, fuelSums = { dm: 0, dg: 0, tm: 142.3, tg: 142.3 / 21.8, am: 100, ag: 100 / 21.6,
+                                tam: 50, tag: 50 / 15, min: [0, 0, 0] };   // tam/tag = towing average
   const mpg = (m, g) => (g > 0.001 && m > 0.05 ? Math.round((m / g) * 10) / 10 : null);
   function fuelStep(dt) {
     const c = S.car, f = S.fuel, z = fuelSums;
     if (!c.online) return;
     const maf = 2.5 + 0.45 * c.throttle_pct;                 // pretend air flow, g/s
-    const gph = (maf * 3600) / (14.7 * 2748);
+    const gph = (maf * 3600) / (14.7 * 2748) * (S.settings.towing ? 1.4 : 1);   // a trailer burns more
     const miles = (c.speed_mph * dt) / 3600, gal = (gph * dt) / 3600;
     c.fuel_pct = Math.max(0, c.fuel_pct - (gal / TANK) * 100);
     z.dm += miles; z.dg += gal; z.tm += miles; z.tg += gal;
-    const keep = Math.exp(-miles / 100); z.am = z.am * keep + miles; z.ag = z.ag * keep + gal;
+    const keep = Math.exp(-miles / 100);
+    if (S.settings.towing) { z.tam = z.tam * keep + miles; z.tag = z.tag * keep + gal; }   // towing miles
+    else { z.am = z.am * keep + miles; z.ag = z.ag * keep + gal; }
     z.min[0] += miles; z.min[1] += gal; z.min[2] += dt;
     // chart: one bar per 10 minutes of driving, last 12 bars (2 hours)
     if (z.min[2] >= 600) { f.chart = [...f.chart, mpg(z.min[0], z.min[1])].slice(-12); z.min = [0, 0, 0]; }
     f.chart_now = mpg(z.min[0], z.min[1]);
-    const avg = z.am / z.ag;
+    const avg = S.settings.towing ? z.tam / z.tag : z.am / z.ag;   // the range uses the towing average
     Object.assign(f, {
       instant_mpg: c.speed_mph >= 1 ? Math.round(Math.min(99, c.speed_mph / gph) * 10) / 10 : 0,
       drive_mpg: mpg(z.dm, z.dg), drive_miles: Math.round(z.dm * 10) / 10,
       trip_mpg: mpg(z.tm, z.tg), trip_miles: Math.round(z.tm * 10) / 10,
-      average_mpg: Math.round(avg * 10) / 10, level_pct: c.fuel_pct,
+      average_mpg: Math.round(avg * 10) / 10, level_pct: c.fuel_pct, towing: !!S.settings.towing,
       gallons_left: Math.round((c.fuel_pct / 100) * TANK * 10) / 10,
       range_miles: Math.max(0, Math.floor((c.fuel_pct / 100) * TANK * avg - 20)),   // hidden 20 mi reserve
     });
@@ -352,6 +514,7 @@
     const cl = S.climate, m = S.music;
     switch (cmd.cmd) {
       case "view.set":
+        if (cmd.view === "climate" && !cl.enabled) break;   // climate is set aside: no dial screen
         S.ui.view = cmd.view;
         if (cmd.view === "camera") S.camera = { active: true, reason: "manual" };
         else if (S.camera.reason === "manual") S.camera = { active: false, reason: "" };
@@ -464,7 +627,7 @@
                      : cmd.name === "blend" ? Math.max(0, Math.min(100, cmd.value)) : cmd.value;
         break;
       case "climate.auto": if (cl.enabled) cl.auto = cmd.on; break;
-      case "climate.setpoint": cl.setpoint_f = Math.max(60, Math.min(85, cmd.value)); break;
+      case "climate.setpoint": if (cl.enabled) cl.setpoint_f = Math.max(60, Math.min(85, cmd.value)); break;
       case "climate.defrost":
         if (cl.enabled) { cl.mode = cl.mode === "defrost" ? "face" : "defrost"; if (cl.mode === "defrost") { cl.ac = true; cl.fan = Math.max(cl.fan, 4); } }
         break;
@@ -535,6 +698,67 @@
       case "sim.dimmer":   // roll the pretend dash dimmer wheel down a step
         S.io.dash_dim = S.io.dash_dim <= 10 ? 100 : S.io.dash_dim - 30;
         break;
+      case "sim.signal": {   // turn-signal stalk: left / right, the same again cancels
+        const side = cmd.dir;
+        trlWorld.blinker = side === trlWorld.blinker || !["left", "right"].includes(side) ? "none" : side;
+        S.ui.sim_signal = trlWorld.blinker;
+        break;
+      }
+      case "sim.hazard": trlWorld.hazard = !trlWorld.hazard; S.ui.sim_hazard = trlWorld.hazard; break;
+      case "sim.brake": trlWorld.pedal = !trlWorld.pedal; S.ui.sim_brake = trlWorld.pedal; break;
+      case "sim.trailer_fault":   // pretend the trailer plug's left wire has died
+        trlWorld.fault = trlWorld.fault ? "" : "left"; S.ui.sim_trailer_fault = !!trlWorld.fault; break;
+      case "trailer.check_reset": trailerReset(); break;
+      case "sim.overheat": overheat = !overheat; S.ui.sim_overheat = overheat; break;
+      case "alerts.ack": {   // the X on a banner, or OK on the red card
+        const a = S.alerts.active.find((x) => x.id === cmd.id);
+        if (a) a.acked = true;
+        break;
+      }
+      case "wifi.scan": {
+        const w = S.wifi;
+        if (w.scanning) break;
+        Object.assign(w, { scanning: true, message: "" });
+        later(1000, () => {
+          wifiScan = Object.entries(WIFI_NEARBY).map(([ssid, [signal, secure]]) => ({ ssid, signal, secure }));
+          Object.assign(w, { scanning: false, scanned: true });
+          wifiPublish();
+          w.message = `Found ${wifiScan.length} networks.`;
+        });
+        break;
+      }
+      case "wifi.connect": {   // any password of 8+ characters works, except "wrongpassword"
+        const w = S.wifi, ssid = String(cmd.ssid || ""), pw = String(cmd.password || "");
+        if (S.settings.locked) { w.message = "Wi-Fi changes are locked while driving"; break; }
+        if (pw && (pw.length < 8 || pw.length > 63)) { w.message = "Wi-Fi passwords are 8 to 63 characters long."; break; }
+        Object.assign(w, { busy: true, message: `Joining ${ssid}...` });
+        later(1000, () => {
+          const near = WIFI_NEARBY[ssid];
+          let message;
+          if (!near) message = "Can't see that network any more. Move closer and scan again.";
+          else if (near[1] && !(wifiKnown.has(ssid) && !pw) && (!pw || pw === "wrongpassword")) {
+            message = "Wrong password, or the network turned it down. Check it and try again.";
+          } else {
+            wifiKnown.add(ssid);
+            Object.assign(w, { connected: ssid, state: "connected" });
+            message = `Connected to ${ssid}.`;
+          }
+          w.busy = false;
+          wifiPublish();
+          w.message = message;
+        });
+        break;
+      }
+      case "wifi.forget": {
+        const w = S.wifi, ssid = String(cmd.ssid || "");
+        if (S.settings.locked) { w.message = "Wi-Fi changes are locked while driving"; break; }
+        if (!wifiKnown.has(ssid)) { w.message = `${ssid} isn't saved.`; break; }
+        wifiKnown.delete(ssid);
+        if (w.connected === ssid) Object.assign(w, { connected: null, state: "disconnected" });
+        wifiPublish();
+        w.message = `Forgot ${ssid}.`;
+        break;
+      }
       case "sim.lights":   // pretend the headlights were switched on/off
         S.io.lights = !S.io.lights;
         break;
@@ -548,17 +772,15 @@
         break;
       case "sim.key":
         S.io.acc = !S.io.acc;
-        if (!S.io.acc) { countdown = 30; buildReport(); S.nas.waiting += 1; S.power = { state: "shutting_down", seconds_left: 30 }; }
-        else S.power = { state: "on", seconds_left: null };
+        if (!S.io.acc) { countdown = 30; buildReport(); S.nas.waiting += 1; S.power = { state: "shutting_down", seconds_left: 30 };
+                         S.alerts.active = []; }
+        else { S.power = { state: "on", seconds_left: null }; trailerReset(); }
         break;
       case "power.keep":       // "Keep showing" (the real Pi keeps itself on for 15 min max)
         if (S.power.state === "shutting_down") { countdown = 900; S.power = { state: "holding", seconds_left: 900, hold_limit_min: 15 }; }
         break;
       case "power.shutdown_now":
         if (S.power.state === "shutting_down" || S.power.state === "holding") S.power = { state: "off", seconds_left: 0 };
-        break;
-      case "sim.climate":  // preview-only: show the set-aside climate controls
-        cl.enabled = !cl.enabled; if (!cl.enabled) cl.auto = false;
         break;
     }
     push();
