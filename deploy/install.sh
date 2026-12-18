@@ -121,6 +121,9 @@ SUDO
 chmod 440 /etc/sudoers.d/hamish
 # Let the pi user flash the Pico with picotool without sudo
 echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="2e8a", MODE="0666"' > /etc/udev/rules.d/99-pico.rules
+# Let the head unit join and forget Wi-Fi networks from the screen (Settings > Data).
+# Raspberry Pi OS runs Wi-Fi through NetworkManager; this allows the pi user to use it.
+install -m 644 "$HERE"/deploy/polkit/50-hamish-wifi.rules /etc/polkit-1/rules.d/50-hamish-wifi.rules
 
 echo
 echo "Add this key to GitHub so the Pi can download updates:"

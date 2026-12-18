@@ -446,6 +446,23 @@ body[data-skin="sage"] .apps button.active::after, body[data-skin="trail"] .apps
 
 /* ---------------- Overlay dialogs ---------------- */
 /* ---------------- Settings > Data (NAS) ---------------- */
+/* Wi-Fi list (Settings > Data) */
+.wifi-head { display: flex; align-items: center; gap: 1.4vw; }
+.wifi-head h3, .data-sub { margin: 0; font-size: 2.6vh; font-weight: 500; }
+.wifi-head span { flex: 1; font-size: 2vh; }
+.data-sub { margin-top: 2.4vh; }
+.wifi-list { display: flex; flex-direction: column; margin: 1vh 0; }
+.wifi-net { display: flex; align-items: center; gap: 1.2vw; padding: 1.4vh 1vw; text-align: left;
+  background: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 2.2vh; }
+.wifi-net.active { color: var(--accent); }
+.wifi-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wifi-name small { display: block; font-size: 1.7vh; color: var(--muted); }
+.wifi-lock { width: 2.4vh; height: 2.4vh; fill: var(--muted); flex: none; }
+.wifi-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 2.6vh; flex: none; }
+.wifi-bars i { width: 0.5vh; min-width: 4px; background: var(--line); border-radius: 1px; }
+.wifi-bars i:nth-child(1) { height: 25%; } .wifi-bars i:nth-child(2) { height: 50%; }
+.wifi-bars i:nth-child(3) { height: 75%; } .wifi-bars i:nth-child(4) { height: 100%; }
+.wifi-bars i.on { background: currentColor; }
 .nas-fields { margin: 1vh 0 2vh; }
 .nas-fields button { width: 100%; display: flex; justify-content: space-between; align-items: center;
   background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; padding: 1.5vh 0; font-size: 2vh; }
@@ -610,6 +627,9 @@ button svg, button i, button b { pointer-events: none; }
 .codes-head .muted { font-size: calc(1.8vh * var(--ts)); }
 .pill { font-size: calc(2.0vh * var(--ts)); }
 .tow-chip { font-size: calc(1.8vh * var(--ts)); }
+.wifi-net { font-size: calc(2.2vh * var(--ts)); }
+.wifi-name small { font-size: calc(1.7vh * var(--ts)); }
+.wifi-head span { font-size: calc(2vh * var(--ts)); }
 #codes-list li { font-size: calc(2.2vh * var(--ts)); }
 #codes-list .tag { font-size: calc(1.5vh * var(--ts)); }
 .upd-message { font-size: calc(2.2vh * var(--ts)); }

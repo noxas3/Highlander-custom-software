@@ -153,6 +153,7 @@ function render() {
   renderCar(car, codes);
   renderFuel(fuel, car.online);
   renderNas(state.nas || {});
+  renderWifi(state.wifi || {});
   renderPower(state.power || {});
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
@@ -1249,17 +1250,69 @@ function renderNas(n) {
   $("nas-save").disabled = !nasDraft;
 }
 
+// ------------------------------------------------------------- Wi-Fi (Settings > Data)
+// hamish/wifi/service.py scans and joins; this draws the list. Tap a network:
+// join it (a new one with a lock asks for its password on the keyboard below),
+// or forget it. Joining and forgetting are locked while driving.
+const LOCK_SVG = `<svg class="wifi-lock" viewBox="0 0 24 24" aria-label="needs a password"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>`;
+let wifiKey = "";
+
+// Four bars like a phone: more bars = stronger signal
+function wifiBars(signal) {
+  const n = signal == null ? 0 : signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1;
+  return `<span class="wifi-bars" aria-hidden="true">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+}
+
+function renderWifi(w) {
+  if (w.state === undefined) return;
+  $("wifi-status").textContent = !w.available ? "Can't be set up on this computer"
+    : w.connected ? `Connected to ${w.connected}` : w.state === "off" ? "Wi-Fi is off" : "Not connected";
+  $("wifi-scan").disabled = !!w.scanning || !!w.busy || !w.available;
+  $("wifi-scan").textContent = w.scanning ? "Scanning..." : "Scan";
+  $("wifi-message").textContent = w.message || "";
+  const key = JSON.stringify([w.networks, w.busy, w.scanned]);
+  if (key === wifiKey) return;   // only rebuild the list when it changed
+  wifiKey = key;
+  const nets = w.networks || [];
+  $("wifi-list").innerHTML = nets.length ? nets.map((n) => {
+    const notes = [n.active ? "Connected" : "", n.saved ? "Saved" : "",
+                   n.signal == null && w.scanned ? "Not in range" : "", n.secure ? "" : "Open"].filter(Boolean).join(" · ");
+    return `<button class="wifi-net ${n.active ? "active" : ""}" data-wifi="${escapeHtml(n.ssid)}" ${w.busy ? "disabled" : ""}>
+        ${wifiBars(n.signal)}<span class="wifi-name">${escapeHtml(n.ssid)}${notes ? `<small>${notes}</small>` : ""}</span>
+        ${n.secure ? LOCK_SVG : ""}</button>`;
+  }).join("") : `<p class="muted small">Tap Scan to look for networks.</p>`;
+}
+
+function wifiTapped(ssid) {
+  const n = ((state.wifi || {}).networks || []).find((x) => x.ssid === ssid);
+  if (!n) return;
+  const join = (password) => send({ cmd: "wifi.connect", ssid, password: password || "" });
+  const forget = { label: "Forget", danger: true, action: () => send({ cmd: "wifi.forget", ssid }) };
+  if (n.active) return showOverlay(ssid, "Hamish is connected to this network.", [{ label: "Close" }, forget]);
+  if (n.saved) {
+    return showOverlay(`Join ${ssid}?`, "Hamish already knows this network's password.",
+      [{ label: "Cancel" }, forget, { label: "Join", action: () => join("") }]);
+  }
+  if (!n.secure) {
+    return showOverlay(`Join ${ssid}?`, "This network is open: anyone nearby can see what's sent over it.",
+      [{ label: "Cancel" }, { label: "Join", action: () => join("") }]);
+  }
+  openKeyboard(`Password for ${ssid}`, "", true, (password) => join(password));
+}
+
 // ------------------------------------------------------------- on-screen keyboard
 // A simple touch keyboard: letters, digits and the symbols server names and
 // folders need. Done saves the text, Cancel leaves it as it was.
 const KB_ROWS = {
   abc: ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm.-_/"],   // . - _ / here too: IPs and folders
-  sym: ["1234567890", "-_./\\:@", "!#$%&*+=?", "()[]{}~'"],
+  // Wi-Fi passwords can use any of these, so they're all here
+  sym: ["1234567890", "-_./\\:@,;", "!#$%&*+=?^", "()[]{}~'\"<>|`"],
 };
-let kb = null;   // { text, secret, shift, mode, done }
+let kb = null;   // { text, secret, canReveal, shift, mode, done }
 
 function openKeyboard(label, text, secret, done) {
-  kb = { text: text || "", secret, shift: false, mode: "abc", done };
+  // secret = shown as dots; a Show key lets the driver check what they typed
+  kb = { text: text || "", secret, canReveal: !!secret, shift: false, mode: "abc", done };
   $("kb-label").textContent = label;
   $("keyboard").classList.remove("hidden");
   drawKeyboard();
@@ -1277,6 +1330,7 @@ function drawKeyboard() {
       <button class="wide" data-kb-act="mode">${kb.mode === "abc" ? "#+=" : "abc"}</button>
       <button class="space" data-kb=" ">space</button>
       <button class="wide" data-kb-act="back">⌫</button>
+      ${kb.canReveal ? `<button class="wide" data-kb-act="reveal">${kb.secret ? "Show" : "Hide"}</button>` : ""}
       <button class="wide" data-kb-act="cancel">Cancel</button>
       <button class="wide done" data-kb-act="done">Done</button></div>`);
   $("kb-keys").innerHTML = rows.join("");
@@ -1291,6 +1345,7 @@ function keyboardTap(t) {
     if (act === "shift") kb.shift = !kb.shift;
     else if (act === "mode") kb.mode = kb.mode === "abc" ? "sym" : "abc";
     else if (act === "back") kb.text = kb.text.slice(0, -1);
+    else if (act === "reveal") kb.secret = !kb.secret;
     else {
       const k = kb;
       kb = null;
@@ -1528,6 +1583,9 @@ document.addEventListener("click", (event) => {
   // ---- Climate dial screen tiles (A/C, recirculate, vent modes, ...)
   if (t.dataset.clim) return climateTileTapped(t.dataset.clim);
 
+  // ---- Wi-Fi list (Settings > Data)
+  if (t.dataset.wifi !== undefined) return wifiTapped(t.dataset.wifi);
+
   // ---- Live warnings: X on the banner or OK on the red card = "I've seen it"
   if (t.dataset.ack) return send({ cmd: "alerts.ack", id: t.dataset.ack });
 
@@ -1552,6 +1610,8 @@ document.addEventListener("click", (event) => {
     // Settings tabs only change what's shown, so they work while driving
     for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active", b === t);
     for (const p of document.querySelectorAll(".tab-panel")) p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab);
+    // Opening the Data tab looks for Wi-Fi networks straight away (just looking, so fine while driving)
+    if (t.dataset.tab === "data" && !(state.wifi || {}).scanning) send({ cmd: "wifi.scan" });
     return;
   }
   if (t.id === "startup-preview") {

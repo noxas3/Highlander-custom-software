@@ -362,3 +362,19 @@ async def test_towing_mode_reaches_the_range_and_the_pretend_car(unit):
     assert unit.store.value("fuel", "towing") is True
     await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": False})
     assert unit.world.towing is False
+
+
+async def test_wifi_join_runs_alongside_and_is_locked_while_driving(unit):
+    unit.store.update("car", online=True, speed_mph=40)
+    await unit.handle_command({"cmd": "wifi.connect", "ssid": "Phone hotspot", "password": "goodpassword"})
+    assert "locked while driving" in unit.store.value("wifi", "message")
+    unit.store.update("car", online=True, speed_mph=0)
+    # The join takes a while; the command returns straight away so other buttons keep working
+    await unit.handle_command({"cmd": "wifi.connect", "ssid": "Phone hotspot", "password": "goodpassword"})
+    await asyncio.sleep(0.1)
+    assert unit.store.value("wifi", "busy") is True
+    for _ in range(30):
+        await asyncio.sleep(0.1)
+        if unit.store.value("wifi", "connected") == "Phone hotspot":
+            break
+    assert unit.store.value("wifi", "connected") == "Phone hotspot"

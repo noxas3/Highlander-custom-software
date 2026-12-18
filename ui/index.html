@@ -328,6 +328,17 @@
 
           <!-- Data: every drive is saved as a text file and sent to the home NAS -->
           <div class="tab-panel hidden" data-panel="data">
+            <!-- Wi-Fi (hamish/wifi/service.py), after TrailCurrent's Fireside
+                 scan-and-pick screen. Home Wi-Fi is what NAS uploads and
+                 software updates use. Scan, tap a network, type its password. -->
+            <div class="wifi-head">
+              <h3>Wi-Fi</h3>
+              <span class="muted" id="wifi-status">--</span>
+              <button class="pill" data-cmd="wifi.scan" id="wifi-scan">Scan</button>
+            </div>
+            <div class="wifi-list" id="wifi-list"></div>
+            <p class="upd-message" id="wifi-message"></p>
+            <h3 class="data-sub">Drive files</h3>
             <div class="set-row"><label>Send drives to my NAS</label><div class="choice" id="nas-enabled">
               <button data-nas-enabled="1">On</button><button data-nas-enabled="0">Off</button></div></div>
             <div class="nas-fields" id="nas-fields"></div>

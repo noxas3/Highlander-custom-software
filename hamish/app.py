@@ -42,6 +42,7 @@ from .resume import ResumeService
 from .startup_image import StartupImage
 from .state import StateStore
 from .update.service import UpdateService
+from .wifi.service import NmcliWifi, SimWifi, WifiService
 from .settings.equalizer import PipeWireEqualizer, SimEqualizer
 from .settings.service import SettingsService
 
@@ -119,6 +120,9 @@ class HeadUnit:
         self.alerts = AlertWatcher(self.store)
         self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
         self.nas = NasUploader(self.store, c.datalog.nas_settings, self.drivelog.outbox, self.drivelog.sent)
+        # Wi-Fi setup from the screen (Settings > Data): NetworkManager on the Pi
+        self.wifi = WifiService(self.store, SimWifi() if c.simulate else NmcliWifi())
+        self._jobs: set[asyncio.Task] = set()     # slow screen commands running in the background
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate,
                                   on_key_off=self._key_off, on_key_on=self._key_on,
                                   keep_alive=self.climate.send_hold)
@@ -134,7 +138,7 @@ class HeadUnit:
             self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
-            self.drivelog.run(), self.nas.run(),
+            self.drivelog.run(), self.nas.run(), self.wifi.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -209,6 +213,13 @@ class HeadUnit:
             self.sim_ecu.stop()
 
     # ======================================================= screen logic
+    def _in_background(self, job) -> None:
+        """Run a slow command (a Wi-Fi scan or join) alongside everything
+        else, so the screen's other buttons keep working while it runs."""
+        task = asyncio.get_running_loop().create_task(job)
+        self._jobs.add(task)                       # keep it alive until it's done
+        task.add_done_callback(self._jobs.discard)
+
     def _on_change(self, section: str, data: dict) -> None:
         """Keep the CarPlay window in step with what should be on screen."""
         if section in ("ui", "camera", "power", "phone", "alerts"):
@@ -345,6 +356,16 @@ class HeadUnit:
                 await self.nas.test()
             elif name == "nas.upload":
                 await self.nas.upload_now()
+            elif name == "wifi.scan":
+                self._in_background(self.wifi.scan())
+            elif name in ("wifi.connect", "wifi.forget"):
+                # Typing a Wi-Fi password isn't something to do on the move
+                if self.settings.moving():
+                    self.store.update("wifi", message="Wi-Fi changes are locked while driving")
+                elif name == "wifi.connect":
+                    self._in_background(self.wifi.connect(str(cmd.get("ssid", "")), str(cmd.get("password", ""))))
+                else:
+                    self._in_background(self.wifi.forget(str(cmd.get("ssid", ""))))
             elif name == "fuel.reset_trip":
                 self.fuel.reset_trip()
             elif name == "codes.read":
