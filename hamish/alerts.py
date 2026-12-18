@@ -19,6 +19,7 @@ attention. Two levels:
             * low fuel: range down to 30 mi, and again at 0 mi ("fill up now").
               The range already has the hidden reserve taken off, and the
               reserve is never mentioned (Trae's rule).
+            * low tire pressure: a tire sensor under [tpms] low_psi (hamish/tpms.py)
             * trailer lights: only while Towing mode is on. The car is
               signalling, braking or has its lights on but no power reaches
               the trailer plug (hamish/trailer, which already waits a few
@@ -147,6 +148,14 @@ class AlertWatcher:
                 if code not in self.codes_at_start:
                     problems[f"code-{code}"] = ("warn", f"New fault code {code}",
                                                 text or "See Car health for details", 0)
+
+        # Tire pressure (tire sensors, hamish/tpms.py): the lowest tire under the limit
+        low = self.store.value("tpms", "low") or []
+        if low:
+            limit = self.store.value("tpms", "low_psi")
+            problems["tire-low"] = ("warn", "Low tire pressure",
+                                    f"{min(low):.0f} psi (should be at least {limit:.0f}). "
+                                    "Check the tires when it's safe to stop.", DELAY_TEMP_S)
 
         # Fuel. The shown range already has the hidden reserve taken off.
         rng = self.store.value("fuel", "range_miles")

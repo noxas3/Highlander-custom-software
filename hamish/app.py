@@ -43,6 +43,7 @@ from .startup_image import StartupImage
 from .state import StateStore
 from .watchdog import Watchdog
 from .wheel import WheelButtons
+from .tpms import TpmsService
 from .update.service import UpdateService
 from .wifi.service import NmcliWifi, SimWifi, WifiService
 from .gps.service import GpsService, SimGps
@@ -163,7 +164,8 @@ class HeadUnit:
         # Open on the screen from the last drive. The very first time: CarPlay
         # if it's available, otherwise the music screen.
         self.resume = ResumeService(self.store, c.settings.resume_path, self.music, self.settings)
-        self.watchdog = Watchdog(simulate=c.simulate)   # systemd + touchscreen freeze checks
+        self.watchdog = Watchdog(simulate=c.simulate)
+        self.tpms = TpmsService(c.tpms, self.store)   # tire pressures (second radio stick)   # systemd + touchscreen freeze checks
         first_time = "carplay" if self.store.value("carplay", "available") else "music"
         self.store.update("ui", view=self.resume.start_view(first_time), simulate=c.simulate)
         self.store.subscribe(self._on_change)
@@ -173,7 +175,7 @@ class HeadUnit:
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
             self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(), self.trailer.run(),
-            self.watchdog.run(),
+            self.watchdog.run(), self.tpms.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -417,6 +419,8 @@ class HeadUnit:
                 await self.music.set_volume(cmd["value"])
             elif name == "alerts.ack":
                 self.alerts.acknowledge(str(cmd.get("id", "")))
+            elif name == "tpms.relearn":
+                self.tpms.relearn()
             elif name == "wheel.learn":
                 self.wheel.start_learning()
             elif name == "wheel.assign":

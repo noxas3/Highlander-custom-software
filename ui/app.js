@@ -769,6 +769,7 @@ function itemValue(item) {
   if (item.source === "car") v = car.online ? car[item.key] : null;
   else if (item.source === "fuel") v = car.online ? (state.fuel || {})[item.key] : null;
   else if (item.source === "bus") v = (state.bus || {}).seen ? state.bus[item.key] : null;
+  else if (item.source === "tpms") v = (state.tpms || {})[item.key];
   else v = (state.climate || {})[item.key];
   if (v === undefined || v === null) return "--";
   return Number(v).toLocaleString(undefined, { minimumFractionDigits: item.decimals, maximumFractionDigits: item.decimals });

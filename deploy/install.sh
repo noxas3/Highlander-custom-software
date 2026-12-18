@@ -19,12 +19,13 @@ apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrct
   plymouth plymouth-themes \
   udiskie \
   bluez bluez-tools bluez-obexd libspa-0.2-bluetooth playerctl \
-  pipewire-bin alsa-utils rtl-sdr \
+  pipewire-bin alsa-utils rtl-sdr rtl-433 \
   ddcutil
 # udiskie: mounts USB sticks by itself (music + startup picture)
 # bluez*/playerctl: the Pi as a Bluetooth speaker with song info + buttons
 # bluez-obexd: reads contacts and recent calls from the phone (Phone screen)
 # pipewire-bin (pw-loopback): AUX line-in; rtl-sdr + alsa-utils: optional FM radio
+# rtl-433: tire pressures from a second radio stick (hamish/tpms.py)
 
 echo "== 2. program files (as the first installed version)"
 # Layout (see hamish/update/layout.py):

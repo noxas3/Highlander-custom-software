@@ -174,6 +174,17 @@ class DataLogConfig:
 
 
 @dataclass
+class TpmsConfig:
+    # Tire pressures from the car's tire sensors, heard by a SECOND RTL-SDR
+    # USB stick running rtl_433 (hamish/tpms.py). Off until that stick is fitted.
+    enabled: bool = False
+    device: str = "1"            # rtl_433 -d: stick number (the FM radio stick is 0)
+    frequency: str = "315M"      # US tire sensors
+    low_psi: float = 30.0        # warn below this (Hamish's door sticker says 36 psi cold)
+    path: str = "/opt/hamish/tpms.json"   # the four learned sensor IDs
+
+
+@dataclass
 class RecordConfig:
     # Record every drive's CAN messages and Pico lines, so the drive can be
     # replayed at a desk (python -m hamish --replay FILE). See hamish/replay.py.
@@ -218,6 +229,7 @@ class Config:
     replay: str = ""              # a recorded drive to play back instead of the pretend car (--replay)
     replay_speed: float = 1.0     # 4 = four times faster than real life
     record: RecordConfig = field(default_factory=RecordConfig)
+    tpms: TpmsConfig = field(default_factory=TpmsConfig)
     obd: ObdConfig = field(default_factory=ObdConfig)
     climate: ClimateConfig = field(default_factory=ClimateConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
@@ -273,6 +285,8 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
         if config.obd.vin_file == ObdConfig.vin_file:
             config.obd.vin_file = str(Path(tempfile.gettempdir()) / "hamish-sim-vin.json")
             config.obd.vin_lookup = False   # no internet look-ups from the simulator
+        if config.tpms.path == TpmsConfig.path:
+            config.tpms.path = str(Path(tempfile.gettempdir()) / "hamish-sim-tpms.json")
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         config.music.radio_enabled = True   # the pretend car has the optional radio stick
