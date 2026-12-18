@@ -110,6 +110,8 @@ install -d -o pi -g pi /home/pi/.config/pipewire/pipewire.conf.d
 (cd "$BASE/current" && "$BASE/venv/bin/python" -m hamish.settings.equalizer) \
   > /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
 chown pi:pi /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
+# Echo cancelling + road-noise removal for hands-free calls (the cleaned-up mic becomes the default input)
+install -o pi -g pi -m 644 "$HERE/deploy/pipewire/hamish-echo-cancel.conf" /home/pi/.config/pipewire/pipewire.conf.d/
 
 # Boot logo: the HAMISH wordmark on black instead of Linux boot text.
 # Undo any time with: sudo plymouth-set-default-theme -R pix
