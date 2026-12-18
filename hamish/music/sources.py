@@ -271,7 +271,9 @@ class RadioSource(Source):
         saved = self._load()
         self.freq = saved.get("freq", 101.1)
         self.presets = saved.get("presets", [])
-        store.update("radio", freq=self.freq, presets=self.presets, playing=False, message="")
+        store.update("radio", freq=self.freq, presets=self.presets, playing=False, message="",
+                     station="", radiotext="")
+        self._rds_task: asyncio.Task | None = None
 
     # --- saving the station and presets (no driving lock: radio buttons are for driving)
     def _load(self) -> dict:
@@ -297,14 +299,42 @@ class RadioSource(Source):
         if not shutil.which("rtl_fm"):
             self.store.update("radio", playing=False, message="No radio tuner found (RTL-SDR stick)")
             return
-        # rtl_fm: tune and decode FM to raw 48 kHz audio; aplay plays it.
-        # The frequency is a number we checked, so it is safe in this command line.
-        cmd = (f"rtl_fm -f {self.freq:.1f}e6 -M wbfm -s 200000 -r 48000 - 2>/dev/null"
-               " | aplay -q -r 48000 -f S16_LE -t raw -c 1")
-        self._proc = await asyncio.create_subprocess_shell(cmd, start_new_session=True)
+        # The frequency is a number we checked, so it is safe in these command lines.
+        self.store.update("radio", station="", radiotext="")   # the new station says its own name
+        if shutil.which("redsea") and shutil.which("sox"):
+            # With station names (RDS): rtl_fm gives the whole FM signal at
+            # 171 kHz. tee sends one copy to sox, which keeps the sound (under
+            # 15 kHz, with the FM treble cut put back) for aplay, and the other
+            # copy to redsea, which reads the station name and song text
+            # carried above the sound. redsea's JSON lines come back to us.
+            cmd = (f"rtl_fm -M fm -l 0 -A std -p 0 -s 171k -g 40 -F 9 -f {self.freq:.1f}e6 - 2>/dev/null"
+                   " | tee >(sox -t raw -r 171k -e signed -b 16 -c 1 - -t raw -r 48k -e signed -b 16 -c 1 -"
+                   " lowpass 15k treble -8 2.1k 2>/dev/null | aplay -q -r 48000 -f S16_LE -t raw -c 1)"
+                   " | redsea -u 2>/dev/null")
+            self._proc = await asyncio.create_subprocess_shell(
+                cmd, start_new_session=True, executable="/bin/bash", stdout=asyncio.subprocess.PIPE)
+            self._rds_task = asyncio.get_running_loop().create_task(self._read_rds(self._proc))
+        else:
+            # Without redsea: rtl_fm decodes FM to 48 kHz sound straight away; aplay plays it
+            cmd = (f"rtl_fm -f {self.freq:.1f}e6 -M wbfm -s 200000 -r 48000 - 2>/dev/null"
+                   " | aplay -q -r 48000 -f S16_LE -t raw -c 1")
+            self._proc = await asyncio.create_subprocess_shell(cmd, start_new_session=True)
         self.store.update("radio", playing=True, message="")
 
+    async def _read_rds(self, proc) -> None:
+        """Station name and text from redsea, as they arrive."""
+        try:
+            async for raw in proc.stdout:
+                update = parse_rds(raw.decode(errors="replace"))
+                if update:
+                    self.store.update("radio", **update)
+        except asyncio.CancelledError:
+            pass
+
     async def _stop(self) -> None:
+        if self._rds_task:
+            self._rds_task.cancel()
+            self._rds_task = None
         await _stop_process(self._proc)
         self._proc = None
         self.store.update("radio", playing=False)
@@ -364,10 +394,29 @@ class RadioSource(Source):
 
 class SimRadio(RadioSource):
     async def _start(self) -> None:
-        self.store.update("radio", playing=True, message="")
+        # Pretend every station sends its name (RDS), like most real ones
+        self.store.update("radio", playing=True, message="", station=f"FM {self.freq:.1f}",
+                          radiotext="Pretend radio: station name and song text show here")
 
     async def _stop(self) -> None:
         self.store.update("radio", playing=False)
+
+
+def parse_rds(line: str) -> dict:
+    """One JSON line from redsea -> what changed: {"station": "WXRT", "radiotext": "..."}.
+    Text is shown as it is, never scrolled (no moving text while driving)."""
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        return {}
+    if not isinstance(msg, dict):
+        return {}
+    update = {}
+    if isinstance(msg.get("ps"), str) and msg["ps"].strip():
+        update["station"] = msg["ps"].strip()
+    if isinstance(msg.get("radiotext"), str) and msg["radiotext"].strip():
+        update["radiotext"] = msg["radiotext"].strip()[:64]
+    return update
 
 
 def clamp_freq(freq: float) -> float:

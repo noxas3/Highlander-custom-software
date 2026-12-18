@@ -795,3 +795,7 @@ button svg, button i, button b { pointer-events: none; }
 .phone-row b, .contact b { font-size: calc(2.4vh * var(--ts)); }
 .phone-row small, .dial-name { font-size: calc(1.8vh * var(--ts)); }
 .call-state { font-size: calc(2vh * var(--ts)); }
+
+/* FM station name and text (RDS). Never scrolls: no moving text while driving */
+.radio-station { font-size: 3.2vh; font-weight: 600; text-align: center; }
+.radio-text { font-size: 2.2vh; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

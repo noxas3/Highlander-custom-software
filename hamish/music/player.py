@@ -68,8 +68,9 @@ class SimPlayer:
 class MpvPlayer:
     """Controls a background mpv process through its JSON IPC socket."""
 
-    def __init__(self, socket_path: str) -> None:
+    def __init__(self, socket_path: str, loudness: str = "live") -> None:
         self.socket_path = socket_path
+        self.loudness = loudness          # even loudness between songs, see loudness_args()
         self._process: asyncio.subprocess.Process | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._reader: asyncio.StreamReader | None = None
@@ -80,7 +81,7 @@ class MpvPlayer:
         os.makedirs(os.path.dirname(self.socket_path), exist_ok=True)
         self._process = await asyncio.create_subprocess_exec(
             "mpv", "--idle=yes", "--no-video", "--no-terminal", "--volume=100",   # main volume does the rest
-            f"--input-ipc-server={self.socket_path}",
+            f"--input-ipc-server={self.socket_path}", *loudness_args(self.loudness),
         )
         # Wait (up to 5 s) for mpv to create its socket, then connect
         for _ in range(50):
@@ -127,6 +128,19 @@ class MpvPlayer:
 
     async def position(self) -> float:
         return float(await self._command("get_property", "time-pos") or 0.0)
+
+
+def loudness_args(mode: str) -> list[str]:
+    """mpv options for even loudness between songs ([music] loudness)."""
+    if mode == "live":
+        # EBU R128 loudness filter: aims every song at the same loudness
+        # (-16 LUFS, what streaming apps use) with peaks kept under -1.5 dB.
+        # Tags are used too, so tagged files start at the right level.
+        return ["--replaygain=track", "--af=lavfi=[loudnorm=I=-16:TP=-1.5:LRA=11]"]
+    if mode == "tags":
+        # ReplayGain tags in the files; --replaygain-clip=no stops loud tags clipping
+        return ["--replaygain=track", "--replaygain-clip=no"]
+    return []
 
 
 # ============================================================ volume

@@ -573,7 +573,11 @@ function renderSourcePanel(source) {
             speakers while AUX is selected.</p>`;
   } else if (source === "radio") {
     const saved = (r.presets || []).includes(r.freq);
+    // Station name and text from the station itself (RDS), when it sends them
+    const esc = (t) => String(t || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     html = `<div class="radio-freq">${(r.freq ?? 0).toFixed(1)}<small>FM</small></div>
+      ${r.station ? `<div class="radio-station">${esc(r.station)}</div>` : ""}
+      ${r.radiotext ? `<div class="radio-text">${esc(r.radiotext)}</div>` : ""}
       <div class="radio-row">
         <button class="round" data-radio-step="-1" aria-label="Tune down">◀</button>
         <button class="pill ${saved ? "primary" : ""}" data-cmd="radio.preset">${saved ? "★ Saved" : "☆ Save station"}</button>

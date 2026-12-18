@@ -112,7 +112,7 @@ class HeadUnit:
                 # demo songs + made-up songs for each pretend USB stick (sim.usb)
                 return [t for d in drives for t in library.sim_usb_tracks(d.name)] + library.demo_library()
         else:
-            player, volume = MpvPlayer(c.music.mpv_socket), WpctlVolume()
+            player, volume = MpvPlayer(c.music.mpv_socket, c.music.loudness), WpctlVolume()
             inputs = [BluetoothSource(self.store), AuxSource(self.store, c.music.aux_capture)]
             if c.music.radio_enabled:
                 inputs.append(RadioSource(self.store, radio_path))

@@ -19,13 +19,17 @@ apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrct
   plymouth plymouth-themes \
   udiskie \
   bluez bluez-tools bluez-obexd libspa-0.2-bluetooth playerctl \
-  pipewire-bin alsa-utils rtl-sdr rtl-433 \
+  pipewire-bin alsa-utils rtl-sdr rtl-433 sox \
   ddcutil
 # udiskie: mounts USB sticks by itself (music + startup picture)
 # bluez*/playerctl: the Pi as a Bluetooth speaker with song info + buttons
 # bluez-obexd: reads contacts and recent calls from the phone (Phone screen)
 # pipewire-bin (pw-loopback): AUX line-in; rtl-sdr + alsa-utils: optional FM radio
 # rtl-433: tire pressures from a second radio stick (hamish/tpms.py)
+# sox: FM sound when station names are on (with redsea below)
+# redsea reads FM station names and song text (RDS). Not every OS version
+# packages it; without it the radio still plays, just without names.
+apt-get install -y redsea || echo "redsea not packaged here: build it from https://github.com/windytan/redsea for station names"
 
 echo "== 2. program files (as the first installed version)"
 # Layout (see hamish/update/layout.py):

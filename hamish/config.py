@@ -76,6 +76,14 @@ class MusicConfig:
     aux_capture: str = ""
     # FM radio needs an RTL-SDR USB tuner stick; switch on once it's fitted
     radio_enabled: bool = False
+    # Even loudness from song to song (hamish/music/player.py):
+    #   "live" = mpv evens out every song as it plays (EBU R128 loudnorm). Works
+    #            on any file and never writes to the music files (good with a
+    #            read-only SD card and other people's USB sticks).
+    #   "tags" = use ReplayGain tags already in the files (add them on a PC
+    #            with tools/tag-loudness.sh); untagged songs play as they are.
+    #   "off"  = play every song as it was made.
+    loudness: str = "live"
 
 
 @dataclass
