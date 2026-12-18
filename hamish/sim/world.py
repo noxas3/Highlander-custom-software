@@ -78,12 +78,29 @@ class World:
     # ---- body things the real car broadcasts on CAN (hamish/canbus)
     odometer_mi: float = 48_210.0
     doors_open: list[str] = field(default_factory=list)   # "fl", "fr", "rl", "rr"
-    blinker: str = "none"          # "left", "right" or "none"
+    blinker: str = "none"          # "left", "right" or "none" (simulator buttons)
+    hazard: bool = False           # hazard lights (simulator button)
+    brake: bool = False            # brake pedal down: slowing down, holding still in D, or the button
+    brake_pedal: bool = False      # simulator button: hold the brake down (the parked light check)
+    trailer_fault: str = ""        # simulator button: "" = trailer wiring fine, "left" = left wire dead
     seatbelt_on: bool = True
     locked: bool = False
     loop_drive_cycle: bool = True  # set False in tests to control things by hand
     drive_style: str = "loop"      # loop, slow, moderate, fast or stop (see top of file)
     style_t: float = 0.0           # seconds since the current style was picked
+
+    def trailer_plug(self) -> str:
+        """What the trailer plug's wires are doing, as the real Pico reports it
+        ("trl=" letters: running lights, left, right; 0 off, 1 on, F flashing).
+        Like the converter box in a real car: a side flashes for its turn
+        signal or the hazards, and is steadily on for the brake."""
+        def side(name: str) -> str:
+            if self.trailer_fault == name:
+                return "0"                       # pretend broken wire: never any power
+            if self.blinker == name or self.hazard:
+                return "F"
+            return "1" if self.brake else "0"
+        return ("1" if self.headlights else "0") + side("left") + side("right")
 
     # ---- fault codes the pretend car has stored
     refuse_clear: bool = False     # tests: act like an engine computer that says no
@@ -101,8 +118,13 @@ class World:
     def step(self, dt: float) -> None:
         """Move the world forward by dt seconds."""
         self.t += dt
+        before = self.speed_mph
         if self.loop_drive_cycle:
             self._drive_cycle(dt)
+        # The brake lights: the pedal button, or slowing down faster than
+        # coasting would, or holding the car still in Drive
+        slowing = dt > 0 and (before - self.speed_mph) / dt > 1.0
+        self.brake = self.acc_on and (self.brake_pedal or slowing or (self.speed_mph == 0 and self.gear == "D"))
         self._engine(dt)
         self._cabin(dt)
 

@@ -68,7 +68,7 @@ class ClimateService:
             setpoint_f=config.default_setpoint_f,
             overrides=[],
         )
-        store.update("io", acc=True, reverse=False, lights=False, dash_dim=None)
+        store.update("io", acc=True, reverse=False, lights=False, dash_dim=None, trailer=None)
 
     # =================================================== background tasks
     async def run(self) -> None:
@@ -115,8 +115,8 @@ class ClimateService:
         if message.kind == "STATUS":
             self._last_status = time.monotonic()
             values = dict(message.values)
-            # Key, reverse and headlights belong to the "io" section, not "climate"
-            io = {k: values.pop(k) for k in ("acc", "reverse", "lights", "dash_dim") if k in values}
+            # Key, reverse, headlights and the trailer plug belong to the "io" section, not "climate"
+            io = {k: values.pop(k) for k in ("acc", "reverse", "lights", "dash_dim", "trailer") if k in values}
             if io:
                 self.store.update("io", **io)
             self.store.update("climate", link=True, defrost=values.get("mode") == "defrost", **values)

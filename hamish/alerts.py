@@ -19,6 +19,10 @@ attention. Two levels:
             * low fuel: range down to 30 mi, and again at 0 mi ("fill up now").
               The range already has the hidden reserve taken off, and the
               reserve is never mentioned (Trae's rule).
+            * trailer lights: only while Towing mode is on. The car is
+              signalling, braking or has its lights on but no power reaches
+              the trailer plug (hamish/trailer, which already waits a few
+              seconds before calling it a fault).
 
 Two things stop warnings flickering on and off:
   * a reading has to stay out of range for a few seconds before it counts
@@ -29,7 +33,8 @@ Two things stop warnings flickering on and off:
 If the car stops answering (OBD offline), nothing changes until it answers
 again: warnings already up stay up, and no new ones are judged. Otherwise a
 flaky connection would make warnings vanish and come back with a fresh
-chime every few seconds.
+chime every few seconds. (Trailer warnings don't come from OBD, so they
+carry on as normal.)
 
 The driver can acknowledge a warning (the X on the banner, or OK on the red
 screen). It then stops shouting but stays listed in the status panel for as
@@ -69,6 +74,7 @@ DELAY_TEMP_S = 5
 DELAY_VOLTS_S = 10      # voltage dips for a moment when the fan or starter kicks in
 
 HISTORY_KEEP = 20
+TRAILER_PREFIX = "trailer-"      # ids of trailer light warnings: "trailer-left-turn"...
 
 
 class AlertWatcher:
@@ -151,16 +157,29 @@ class AlertWatcher:
                 problems["fuel-low"] = ("warn", "Low fuel", f"{rng} mi left", 0)
         return problems
 
+    def _trailer_problems(self) -> dict[str, tuple[str, str, str, float]]:
+        """Trailer light faults (hamish/trailer), only while Towing mode is on.
+        The trailer monitor has already waited before calling them faults."""
+        if not self.store.value("settings", "towing"):
+            return {}
+        return {f"{TRAILER_PREFIX}{f['id']}": ("warn", f["title"], f["detail"], 0)
+                for f in self.store.value("trailer", "faults") or []}
+
     # ---------------------------------------------------------------- check
     def check(self) -> None:
         """Look at the car once (called every second while the key is on)."""
         now = self.clock()
-        if not self.store.value("car", "online"):
-            # No live data, so nothing to judge: keep what's up as it is, and
-            # forget half-counted problems (they need fresh readings to count).
-            self.pending = {k: v for k, v in self.pending.items() if k in self.active}
-            return
-        problems = self._problems()
+        # Trailer lights come from the Pico and the car's broadcasts, not OBD
+        problems = self._trailer_problems()
+        if self.store.value("car", "online"):
+            problems.update(self._problems())
+        else:
+            # No live OBD data, so nothing to judge: keep the car warnings that
+            # are up exactly as they are. Half-counted ones are forgotten below
+            # (they need fresh readings to count).
+            for alert_id, alert in self.active.items():
+                if not alert_id.startswith(TRAILER_PREFIX):
+                    problems[alert_id] = (alert["level"], alert["title"], alert["detail"], 0)
         changed = False
 
         for alert_id, (level, title, detail, delay) in problems.items():

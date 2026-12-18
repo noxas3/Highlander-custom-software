@@ -388,3 +388,45 @@ async def test_pretend_gps_gets_a_fix(unit):
     gps = unit.store.get("gps")
     assert gps["present"] and gps["fix"]
     assert gps["lat"] == pytest.approx(39.83, abs=0.05) and gps["clock_set_at"] is None
+
+
+async def test_trailer_plug_reaches_the_light_check(unit):
+    # The pretend Pico reports the pretend trailer plug (trl=...). Signalling
+    # left should flash its left pin and tick the light check's left step.
+    unit.world.loop_drive_cycle = False
+    assert unit.store.value("trailer", "fitted") is True        # the simulator has the hitch inputs
+    await unit.handle_command({"cmd": "view.set", "view": "trailer"})
+    assert unit.visible_view() == "trailer"
+    await unit.handle_command({"cmd": "sim.signal", "dir": "left"})
+    for _ in range(30):
+        await asyncio.sleep(0.1)
+        if unit.store.value("trailer", "checks")["left"]:
+            break
+    trailer = unit.store.get("trailer")
+    assert trailer["checks"]["left"] is True
+    assert trailer["plug"]["left"] == "flashing" and trailer["link"] is True
+    assert trailer["car"]["left"] in ("flashing", "power")      # heard on the pretend car's CAN
+    assert unit.store.value("io", "trailer")[1] == "F"
+    await unit.handle_command({"cmd": "sim.signal", "dir": "left"})   # same again cancels it
+    assert unit.world.blinker == "none"
+    await unit.handle_command({"cmd": "trailer.check_reset"})         # "Start again"
+    assert not any(unit.store.value("trailer", "checks").values())
+
+
+async def test_broken_trailer_wire_warns_only_while_towing(unit):
+    unit.world.loop_drive_cycle = False
+    await unit.handle_command({"cmd": "sim.trailer_fault"})           # the left wire "dies"
+    await unit.handle_command({"cmd": "sim.signal", "dir": "left"})
+    for _ in range(50):                                               # it waits 3 s before calling it a fault
+        await asyncio.sleep(0.1)
+        if unit.store.value("trailer", "faults"):
+            break
+    assert [f["id"] for f in unit.store.value("trailer", "faults")] == ["left-turn"]
+    alerts = lambda: [a["id"] for a in unit.store.value("alerts", "active")]   # noqa: E731
+    assert "trailer-left-turn" not in alerts()                        # Towing mode is off
+    await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": True})
+    for _ in range(25):                                               # live warnings look once a second
+        await asyncio.sleep(0.1)
+        if "trailer-left-turn" in alerts():
+            break
+    assert "trailer-left-turn" in alerts()

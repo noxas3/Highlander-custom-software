@@ -21,9 +21,11 @@ Pi -> Pico
 
 Pico -> Pi
 ----------
-  STATUS fan=3 blend=55 mode=face ac=1 recirc=0 rdef=0 rear=0 cabin=72.4 hum=41 vent=55.1 acc=1 rev=0 lights=0 bypass=0 lin=ok
+  STATUS fan=3 blend=55 mode=face ac=1 recirc=0 rdef=0 rear=0 cabin=72.4 hum=41 vent=55.1 acc=1 rev=0 lights=0 bypass=0 lin=ok trl=1F0
        sent 5 times a second. The climate values are what the car's A/C
        computer REPORTS, not what we asked for, so the screen never lies.
+       trl= is the trailer plug (firmware with the trailer light check):
+       running lights, left, right, each 0 = off, 1 = on, F = flashing.
   EVENT DEFROST_BUTTON the hidden backup defrost button was pressed
   OK / ERR <reason>    answer to a SET
 """
@@ -66,6 +68,7 @@ STATUS_KEYS = {
     "dim": "dash_dim",       # dash dimmer: % of the time the dash lamps are lit (screen brightness)
     "bypass": "bypass",
     "lin": "lin",
+    "trl": "trailer",        # trailer plug: "1F0" = running lights on, left flashing, right off
 }
 
 BOOL_KEYS = {"ac", "recirc", "rear_defrost", "rear", "acc", "reverse", "lights", "bypass"}

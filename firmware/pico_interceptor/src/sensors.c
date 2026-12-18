@@ -25,6 +25,30 @@ static uint32_t dim_started_us;
 
 static float c_to_f(float c) { return c * 9.0f / 5.0f + 32.0f; }
 
+#if ENABLE_TRAILER
+/* Set by a pin interrupt whenever a trailer wire lights up (its pin falls),
+   so a lamp feed that is pulsed fast to dim it can't slip between two 5 ms
+   reads and look dark. Cleared each time the wire is read.
+   Index: 0 = running lights, 1 = left, 2 = right. */
+static volatile bool trl_lit_pulse[3];
+
+static void trl_pin_irq(uint gpio, uint32_t events)
+{
+    (void)events;
+    if (gpio == PIN_TRL_TAIL_N)       trl_lit_pulse[0] = true;
+    else if (gpio == PIN_TRL_LEFT_N)  trl_lit_pulse[1] = true;
+    else if (gpio == PIN_TRL_RIGHT_N) trl_lit_pulse[2] = true;
+}
+
+/* Lit right now, or lit up for a moment since the last read */
+static bool trl_read(unsigned pin, int index)
+{
+    bool pulse = trl_lit_pulse[index];
+    trl_lit_pulse[index] = false;
+    return !gpio_get(pin) || pulse;     /* low pin = opto lit = 12 V at the plug */
+}
+#endif
+
 /* Set a pin up as an input with a pull-up */
 static void input_pullup(unsigned pin)
 {
@@ -47,6 +71,16 @@ void sensors_init(void)
     input_pullup(PIN_IG_N);
     input_pullup(PIN_ILL_N);
     input_pullup(PIN_DEFROST_BUTTON);
+#if ENABLE_TRAILER
+    /* Trailer plug wires: same opto board type, same active-low wiring */
+    input_pullup(PIN_TRL_TAIL_N);
+    input_pullup(PIN_TRL_LEFT_N);
+    input_pullup(PIN_TRL_RIGHT_N);
+    /* ...and an interrupt on each falling edge (= lamp lighting up), see trl_read() */
+    gpio_set_irq_enabled_with_callback(PIN_TRL_TAIL_N, GPIO_IRQ_EDGE_FALL, true, &trl_pin_irq);
+    gpio_set_irq_enabled(PIN_TRL_LEFT_N, GPIO_IRQ_EDGE_FALL, true);
+    gpio_set_irq_enabled(PIN_TRL_RIGHT_N, GPIO_IRQ_EDGE_FALL, true);
+#endif
 
     /* Dash dimmer (ILL-): the PWM block counts clock ticks only while the
        pin is high, which measures how much of the time the lamps are lit */
@@ -95,6 +129,12 @@ bool reverse_raw(void)    { return !gpio_get(PIN_REVERSE_N); }
 bool lights_raw(void)     { return !gpio_get(PIN_ILL_N); }      /* low pin = lights on */
 bool defrost_button(void) { return !gpio_get(PIN_DEFROST_BUTTON); }
 bool pi_halted(void)      { return gpio_get(PIN_PI_HALTED); }
+#if ENABLE_TRAILER
+/* Trailer plug: true = 12 V on that wire at the plug now, or a moment ago */
+bool trl_tail_raw(void)   { return trl_read(PIN_TRL_TAIL_N, 0); }
+bool trl_left_raw(void)   { return trl_read(PIN_TRL_LEFT_N, 1); }
+bool trl_right_raw(void)  { return trl_read(PIN_TRL_RIGHT_N, 2); }
+#endif
 
 float battery_volts(void)
 {

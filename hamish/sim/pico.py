@@ -104,6 +104,7 @@ class SimulatedPico:
                     "dash_dim": w.dash_dim,
                     "bypass": False,
                     "lin": "ok",
+                    "trailer": w.trailer_plug(),   # trl=: the pretend trailer plug
                 }
             )
             self._lines.put_nowait(line)

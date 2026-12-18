@@ -36,6 +36,15 @@
     <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
     <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
+    <!-- Trailer light check: the turn signal stalk, hazards, brake pedal, and a
+         pretend broken wire at the trailer plug. Lit while on. -->
+    <span class="sim-group">Trailer:
+      <button data-sim="sim.signal" data-dir="left" id="sim-signal-left">Signal ◀</button>
+      <button data-sim="sim.signal" data-dir="right" id="sim-signal-right">Signal ▶</button>
+      <button data-sim="sim.hazard" id="sim-hazard">Hazards</button>
+      <button data-sim="sim.brake" id="sim-brake">Brake</button>
+      <button data-sim="sim.trailer_fault" id="sim-trailer-fault">Break left wire</button>
+    </span>
     <!-- How the pretend car drives. The lit button is the one in use. -->
     <span class="sim-group">Drive:
       <button data-sim="sim.drive" data-style="loop">Demo loop</button>
@@ -195,7 +204,11 @@
             <!-- Towing mode: tap when a trailer is hooked up. The range then
                  uses the towing MPG average and the status panel shows the
                  transmission temperature. Works while driving (one tap). -->
-            <button class="pill tow-toggle" id="fuel-towing" aria-pressed="false">Towing: off</button>
+            <div class="tow-row">
+              <button class="pill tow-toggle" id="fuel-towing" aria-pressed="false">Towing: off</button>
+              <!-- Only when the trailer plug inputs are fitted ([trailer] enabled) -->
+              <button class="pill hidden" id="fuel-trailer" data-view="trailer">Trailer lights</button>
+            </div>
           </div>
           <div class="fuel-card">
             <label>Right now</label>
@@ -250,6 +263,51 @@
           <div class="clim-tiles" id="clim-tiles"></div>
           <p class="muted small hidden" id="clim-off-note">Climate controls are switched off.
             Set <code>[climate] enabled = true</code> in the settings file to use them.</p>
+        </div>
+      </section>
+      <!-- Trailer light check (hamish/trailer): is power reaching the trailer
+           plug? Left: Hamish and the trailer seen from above, the trailer's
+           lamps lit the way its plug is being fed, with chips underneath like
+           TrailCurrent's Spotter screen (MIT licence; no code copied).
+           Right: a walk-round light check that ticks itself off. -->
+      <section id="view-trailer" class="view">
+        <div class="trl-card">
+          <svg class="trl-pic" id="trl-pic" viewBox="0 0 200 290" aria-label="Hamish and the trailer from above">
+            <!-- Hamish, front at the top -->
+            <rect class="trl-car" x="58" y="6" width="84" height="122" rx="22"/>
+            <rect class="trl-glass" x="68" y="30" width="64" height="20" rx="6"/>
+            <rect class="trl-glass" x="70" y="100" width="60" height="14" rx="5"/>
+            <!-- Hitch and the plug between them -->
+            <path class="trl-hitch" d="M100 128 V152"/>
+            <circle class="trl-plug" id="trl-plug" cx="100" cy="140" r="5"/>
+            <!-- The trailer -->
+            <rect class="trl-body" x="34" y="152" width="132" height="122" rx="8"/>
+            <!-- Running lights: side markers and the rear lamps' tail glow -->
+            <rect class="trl-lamp run" x="30" y="160" width="5" height="12" rx="2"/>
+            <rect class="trl-lamp run" x="165" y="160" width="5" height="12" rx="2"/>
+            <rect class="trl-lamp run" x="30" y="254" width="5" height="12" rx="2"/>
+            <rect class="trl-lamp run" x="165" y="254" width="5" height="12" rx="2"/>
+            <!-- Stop/turn lamps at the back corners (left is on the left) -->
+            <rect class="trl-lamp side" id="trl-lamp-left" x="40" y="268" width="36" height="14" rx="5"/>
+            <rect class="trl-lamp side" id="trl-lamp-right" x="124" y="268" width="36" height="14" rx="5"/>
+          </svg>
+          <!-- Spotter-style chips: lit while that wire at the plug has power -->
+          <div class="trl-chips">
+            <span class="trl-chip" id="trl-chip-tail">Running</span>
+            <span class="trl-chip" id="trl-chip-left">◀ Left</span>
+            <span class="trl-chip" id="trl-chip-brake">Brake</span>
+            <span class="trl-chip" id="trl-chip-right">Right ▶</span>
+          </div>
+        </div>
+        <div class="trl-side">
+          <div class="trl-head">
+            <h2>Light check</h2>
+            <button class="pill" data-cmd="trailer.check_reset">Start again</button>
+          </div>
+          <!-- Four steps, ticked when each light is seen at the plug (renderTrailer) -->
+          <ol class="trl-steps" id="trl-steps"></ol>
+          <div class="trl-faults" id="trl-faults"></div>
+          <p class="muted small" id="trl-note"></p>
         </div>
       </section>
       <!-- Settings: sound, theme, layout, software. Changes only while parked. -->
@@ -385,9 +443,13 @@
            until the driver taps X. Styled after TrailCurrent's alarm banner. -->
       <div class="alert-banner" id="alert-banner"></div>
       <!-- Towing mode is on: a reminder (tap = Fuel page, where it's switched off) -->
+      <!-- With the trailer plug inputs fitted, tapping it opens the trailer page,
+           and its arrows flash with the trailer's turn signals at the plug -->
       <button class="tow-chip hidden" id="tow-chip" data-view="fuel" aria-label="Towing mode is on. Open the Fuel page">
+        <i class="tow-arrow hidden" id="tow-left" aria-hidden="true">◀</i>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h13v10H2zM15 12h7v2h-7z"/><circle cx="7" cy="18" r="2.5"/></svg>
         Towing
+        <i class="tow-arrow hidden" id="tow-right" aria-hidden="true">▶</i>
       </button>
       <!-- What shows here is picked in Settings > Layout > Status panel shows -->
       <div class="clock" id="clock" data-part="clock">--:--</div>

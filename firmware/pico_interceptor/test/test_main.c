@@ -3,7 +3,8 @@
  * normal PC (no Pico needed):   make -C firmware/pico_interceptor/test
  *
  * Covers: LIN parity/checksum, the Pi command parser, the STATUS line,
- * button-press logic, and the power/shutdown state machine.
+ * button-press logic, the power/shutdown state machine, and the trailer
+ * light check (off / on / flashing).
  */
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include "../src/host_proto.h"
 #include "../src/lin_frame.h"
 #include "../src/power_logic.h"
+#include "../src/trailer.h"
 
 static int failures = 0, checks = 0;
 
@@ -79,6 +81,96 @@ static void test_host_proto(void)
     CHECK(strstr(line, "STATUS fan=5 blend=100 mode=feet_defrost ac=1") == line);
     CHECK(strstr(line, "cabin=72.4") != NULL);
     CHECK(strstr(line, "acc=1 rev=0 lights=0 dim=0 bypass=0 lin=ok") != NULL);
+    /* No trailer inputs in this build: no "trl=" at all */
+    CHECK(strstr(line, "trl=") == NULL);
+    /* With them: running lights on, left flashing, right off, on the end */
+    snprintf(in.trailer, sizeof in.trailer, "1F0");
+    host_format_status(line, sizeof line, &s, &in);
+    CHECK(strstr(line, "lin=ok trl=1F0") != NULL);
+}
+
+/* --------------------------------------------------- trailer light check */
+/* A square wave: high for on_ms out of every period_ms.
+   period_ms 0 = a steady level (high if on_ms isn't 0). */
+static bool wave(uint32_t t_rel, uint32_t period_ms, uint32_t on_ms)
+{
+    if (period_ms == 0) return on_ms != 0;
+    return (t_rel % period_ms) < on_ms;
+}
+
+/* Feed a wave into a wire for dur_ms from time t0, read every TRL_SAMPLE_MS
+   like main.c does. Returns how many reads after the first settle_ms did
+   NOT come out as `want` (0 = it behaved). */
+static int feed_wave(trl_channel_t *ch, uint32_t t0, uint32_t dur_ms, uint32_t period_ms, uint32_t on_ms,
+                     uint32_t settle_ms, trl_state_t want)
+{
+    int wrong = 0;
+    for (uint32_t dt = 0; dt < dur_ms; dt += TRL_SAMPLE_MS) {
+        trl_state_t s = trl_update(ch, wave(dt, period_ms, on_ms), t0 + dt);
+        if (dt >= settle_ms && s != want) wrong++;
+    }
+    return wrong;
+}
+
+static void test_trailer(void)
+{
+    trl_channel_t ch;
+
+    /* Nothing on the wire: off */
+    trl_init(&ch);
+    CHECK(feed_wave(&ch, 0, 2000, 0, 0, 0, TRL_OFF) == 0);
+
+    /* A steady lamp (running lights, or the brake): "on", but only after TRL_STEADY_MS (0.8 s) */
+    trl_init(&ch);
+    CHECK(feed_wave(&ch, 0, TRL_STEADY_MS - 5, 0, 1, 0, TRL_OFF) == 0);
+    trl_init(&ch);
+    CHECK(feed_wave(&ch, 0, 3000, 0, 1, TRL_STEADY_MS, TRL_ON) == 0);
+
+    /* Turn signal at 60, 90 and 120 flashes a minute, lit half of each flash
+       or (a slow flasher) three quarters of it: never "on" during the first
+       flash, "flashing" from the second flash on */
+    const uint32_t periods[] = {1000, 667, 500};
+    for (int i = 0; i < 3; i++) {
+        for (uint32_t quarters = 2; quarters <= 3; quarters++) {
+            uint32_t p = periods[i], lit = p * quarters / 4;
+            trl_init(&ch);
+            int on_during_first = 0;
+            for (uint32_t dt = 0; dt < p; dt += TRL_SAMPLE_MS) {
+                if (trl_update(&ch, wave(dt, p, lit), dt) == TRL_ON) on_during_first++;
+            }
+            CHECK(on_during_first == 0);
+            trl_init(&ch);
+            CHECK(feed_wave(&ch, 0, 10000, p, lit, p + TRL_SAMPLE_MS * 2, TRL_FLASHING) == 0);
+        }
+    }
+
+    /* Signal cancelled: "flashing" lasts until 1.2 s after the last flash
+       (flashes started at 0, 667 ... 2668 ms), then off */
+    trl_init(&ch);
+    feed_wave(&ch, 0, 3000, 667, 333, 0, TRL_FLASHING);
+    CHECK(feed_wave(&ch, 3000, 800, 0, 0, 0, TRL_FLASHING) == 0);      /* 3.0-3.8 s */
+    CHECK(feed_wave(&ch, 3800, 1000, 0, 0, 100, TRL_OFF) == 0);        /* 3.9 s on  */
+
+    /* Brake held straight after a turn: flashing at first, then steadily on */
+    trl_init(&ch);
+    feed_wave(&ch, 0, 2000, 667, 333, 0, TRL_FLASHING);
+    CHECK(feed_wave(&ch, 2000, 3000, 0, 1, 1300, TRL_ON) == 0);
+
+    /* A lamp feed pulsed fast to dim it (100 Hz, 30 % on) reads as on, not flashing */
+    trl_init(&ch);
+    CHECK(feed_wave(&ch, 0, 3000, 10, 3, TRL_STEADY_MS + 10, TRL_ON) == 0);
+
+    /* A 0.3 s blip (a dab of the brake) is neither on nor flashing */
+    trl_init(&ch);
+    CHECK(feed_wave(&ch, 0, 300, 0, 1, 0, TRL_OFF) == 0);
+    CHECK(feed_wave(&ch, 300, 3000, 0, 0, 0, TRL_OFF) == 0);
+
+    /* The millisecond counter wrapping round (every 49 days) changes nothing */
+    trl_init(&ch);
+    CHECK(feed_wave(&ch, 0xFFFFF000u, 8000, 667, 333, 680, TRL_FLASHING) == 0);
+
+    /* The letters in the STATUS line */
+    CHECK(trl_state_char(TRL_OFF) == '0' && trl_state_char(TRL_ON) == '1' && trl_state_char(TRL_FLASHING) == 'F');
 }
 
 /* --------------------------------------------------------- button presses */
@@ -222,6 +314,7 @@ int main(void)
     test_host_proto();
     test_presses();
     test_power();
+    test_trailer();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

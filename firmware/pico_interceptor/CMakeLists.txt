@@ -25,6 +25,7 @@ add_executable(hamish_interceptor
     src/climate_map.c
     src/power_logic.c
     src/sensors.c
+    src/trailer.c        # trailer light check: off / on / flashing
 )
 
 target_link_libraries(hamish_interceptor
@@ -50,6 +51,8 @@ target_compile_options(hamish_interceptor PRIVATE -Wall -Wextra -Wno-unused-para
 
 # On-screen climate control is set aside for now. To build the full climate
 # interceptor later:  cmake .. -DHAMISH_ENABLE_CLIMATE=ON
+# (The trailer light check uses two of the same pins, so config.h leaves it
+# out of a climate build automatically.)
 option(HAMISH_ENABLE_CLIMATE "Build the climate LIN interceptor" OFF)
 if(HAMISH_ENABLE_CLIMATE)
     target_compile_definitions(hamish_interceptor PRIVATE ENABLE_CLIMATE=1)

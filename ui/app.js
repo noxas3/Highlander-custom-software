@@ -62,6 +62,10 @@ function render() {
   for (const b of document.querySelectorAll("#simbar [data-style]")) {
     b.classList.toggle("on", b.dataset.style === (ui.sim_drive || "loop"));
   }
+  // Trailer buttons stay lit while they're on (stalk, hazards, brake, broken wire)
+  const simOn = { "sim-signal-left": ui.sim_signal === "left", "sim-signal-right": ui.sim_signal === "right",
+                  "sim-hazard": !!ui.sim_hazard, "sim-brake": !!ui.sim_brake, "sim-trailer-fault": !!ui.sim_trailer_fault };
+  for (const [id, on] of Object.entries(simOn)) $(id).classList.toggle("on", on);
 
   // ---- which view is visible
   const view = currentView();
@@ -152,6 +156,7 @@ function render() {
   renderCall(state.phone || {});
   renderCar(car, codes);
   renderFuel(fuel, car.online);
+  renderTrailer(state.trailer || {});
   renderNas(state.nas || {});
   renderWifi(state.wifi || {});
   renderGps(state.gps || {});
@@ -770,6 +775,18 @@ function renderPanel(st) {
   // Towing mode: a reminder chip, and the transmission temperature joins the
   // readings (just after coolant) if it isn't picked already
   $("tow-chip").classList.toggle("hidden", !st.towing);
+  // With the trailer plug inputs fitted, the chip opens the trailer light
+  // check, and its arrows flash with the trailer's turn signals at the plug
+  const trl = state.trailer || {};
+  $("tow-chip").dataset.view = trl.fitted ? "trailer" : "fuel";
+  $("tow-chip").setAttribute("aria-label", trl.fitted
+    ? "Towing mode is on. Open the trailer light check" : "Towing mode is on. Open the Fuel page");
+  for (const side of ["left", "right"]) {
+    const at = (trl.plug || {})[side];
+    $(`tow-${side}`).classList.toggle("hidden", !trl.fitted);
+    $(`tow-${side}`).classList.toggle("flash", at === "flashing");
+    $(`tow-${side}`).classList.toggle("lit", at === "on");
+  }
   if (st.towing && !picked.includes("trans_f")) {
     const at = picked.indexOf("coolant_f");
     picked = at >= 0 ? [...picked.slice(0, at + 1), "trans_f", ...picked.slice(at + 1)] : [...picked, "trans_f"];
@@ -841,6 +858,7 @@ function renderFuel(f, online) {
   $("fuel-avg-label").textContent = f.towing ? "Towing average" : "Average, last ~100 mi";
   // The switch follows the setting straight away (the numbers follow within a second)
   const towing = !!(state.settings || {}).towing;
+  $("fuel-trailer").classList.toggle("hidden", !(state.trailer || {}).fitted);   // only with the hitch inputs
   $("fuel-towing").textContent = towing ? "Towing: on" : "Towing: off";
   $("fuel-towing").classList.toggle("on", towing);
   $("fuel-towing").setAttribute("aria-pressed", String(towing));
@@ -863,6 +881,68 @@ function renderFuel(f, online) {
     while (bars.length < 13) bars.unshift(`<div class="gap"></div>`);   // fill from the right
     $("fuel-chart").innerHTML = bars.join("");
   }
+}
+
+// ------------------------------------------------------ trailer light check
+// hamish/trailer decides; this draws it. The picture's lamps and the chips
+// show what reaches the trailer PLUG: grey = no power, red = on (brake or
+// running lights), amber blinking = flashing (a turn signal or the hazards).
+const TRL_STEPS = [
+  // [check, what to do, what it says once seen at the plug]
+  ["tail", "Turn on the headlights", "Running lights reach the plug"],
+  ["left", "Signal left", "Left signal reaches the plug"],
+  ["right", "Signal right", "Right signal reaches the plug"],
+  ["brake", "Press the brake", "Brake lights reach the plug"],
+];
+// Which faults (hamish/trailer ids) cross out which step
+const TRL_STEP_FAULTS = { tail: ["tail"], left: ["left-turn"], right: ["right-turn"], brake: ["left-brake", "right-brake"] };
+
+function renderTrailer(t) {
+  const view = $("view-trailer");
+  const plug = t.plug || {};
+  const faults = t.faults || [];
+  const faultIds = new Set(faults.map((f) => f.id));
+  view.classList.toggle("off", !t.fitted);
+  view.classList.toggle("offline", !!t.fitted && !t.link);
+
+  // The picture: running lights glow red; each back corner lamp is red when
+  // steadily on (brake) and blinks amber when flashing
+  const look = (s) => (s === "flashing" ? "flash" : s === "on" ? "lit" : "");
+  for (const lamp of view.querySelectorAll(".trl-lamp.run")) lamp.classList.toggle("lit", plug.tail === "on");
+  for (const side of ["left", "right"]) {
+    $(`trl-lamp-${side}`).setAttribute("class", `trl-lamp side ${look(plug[side])}`);
+  }
+  $("trl-plug").classList.toggle("live", !!t.link);
+
+  // Chips under the picture; a red outline where something isn't reaching the plug
+  const bad = (prefix) => [...faultIds].some((id) => id.startsWith(prefix));
+  $("trl-chip-tail").className = `trl-chip ${plug.tail === "on" ? "lit" : ""} ${bad("tail") ? "fault" : ""}`;
+  $("trl-chip-left").className = `trl-chip ${look(plug.left)} ${bad("left") ? "fault" : ""}`;
+  $("trl-chip-right").className = `trl-chip ${look(plug.right)} ${bad("right") ? "fault" : ""}`;
+  $("trl-chip-brake").className = `trl-chip ${t.brake ? "lit" : ""} ${faultIds.has("left-brake") || faultIds.has("right-brake") ? "fault" : ""}`;
+
+  // The light check: a tick once each light has been seen at the plug, a
+  // cross while it has a fault
+  const checks = t.checks || {};
+  $("trl-steps").innerHTML = TRL_STEPS.map(([key, todo, done]) => {
+    const wrong = TRL_STEP_FAULTS[key].some((id) => faultIds.has(id));
+    const ok = !!checks[key] && !wrong;
+    return `<li class="${ok ? "ok" : wrong ? "bad" : ""}"><span class="box">${ok ? "✓" : wrong ? "✗" : ""}</span>
+      <span>${escapeHtml(ok ? done : todo)}</span></li>`;
+  }).join("");
+  $("trl-faults").innerHTML = faults.map((f) =>
+    `<div class="trl-fault"><b>${escapeHtml(f.title)}</b><span>${escapeHtml(f.detail)}</span></div>`).join("");
+
+  // Small print: what it can't see, and anything it's missing right now
+  const notes = [];
+  if (!t.fitted) {
+    notes.push("The trailer plug inputs aren't fitted. Once they're wired at the hitch, set [trailer] enabled = true in the settings file.");
+  } else {
+    notes.push("This checks for power at Hamish's trailer plug. It can't see the trailer's own bulbs, so look at those too.");
+    if (!t.link) notes.push("No reading from the trailer plug right now: the Pico isn't reporting.");
+    else if (!t.car_data) notes.push("Hamish's turn signal and brake data isn't coming through, so only the running lights can be warned about.");
+  }
+  $("trl-note").textContent = notes.join("\n");
 }
 
 function renderPower(p) {

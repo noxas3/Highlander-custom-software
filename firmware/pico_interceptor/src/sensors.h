@@ -13,6 +13,10 @@ bool reverse_raw(void);      /* reverse gear                      */
 bool lights_raw(void);       /* parking lights / headlights on    */
 bool defrost_button(void);   /* hidden backup button held          */
 bool pi_halted(void);        /* Pi finished shutting down          */
+/* Trailer plug wires (only built with ENABLE_TRAILER): true = 12 V at the plug */
+bool trl_tail_raw(void);     /* running lights                    */
+bool trl_left_raw(void);     /* left stop/turn                    */
+bool trl_right_raw(void);    /* right stop/turn                   */
 float battery_volts(void);
 /* Dash dimmer: call dim_measure_start(), wait DIM_WINDOW_MS, then
    dim_measure_percent() = % of that time the dash lamps were lit (0-100). */

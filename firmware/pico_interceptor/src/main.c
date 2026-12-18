@@ -7,7 +7,9 @@
  *      panel, using the settings the Pi's touchscreen asks for.
  *   2. Power: watches the key, switches the amp and camera, and makes sure
  *      the Pi shuts down cleanly before its power is cut.
- *   3. Reports everything to the Pi over USB serial, 5 times a second.
+ *   3. Trailer light check: watches the trailer plug's running-light, left
+ *      and right wires and sorts each into off / on / flashing (trailer.c).
+ *   4. Reports everything to the Pi over USB serial, 5 times a second.
  *
  * TWO MODES
  *   SNIFF (the default after flashing, and the SAFE one):
@@ -49,6 +51,7 @@
 #include "pico/stdlib.h"
 #include "power_logic.h"
 #include "sensors.h"
+#include "trailer.h"
 
 /* ---------------------------------------------------------------- state */
 static lin_port_t car_lin;    /* UART0: toward the A/C amplifier */
@@ -67,6 +70,11 @@ static panel_input_t shared_panel;      /* written by core 1, read by core 0 */
 static climate_settings_t shared_reported; /* written by core 0, read by core 1 */
 
 static uint32_t last_pi_heartbeat_ms;
+
+#if ENABLE_TRAILER
+/* The three trailer plug wires: running lights, left, right */
+static trl_channel_t trl_tail, trl_left, trl_right;
+#endif
 
 /*
  * True only once the relay has had time to switch us into the line.
@@ -266,6 +274,12 @@ int main(void)
     uint32_t dim_window_at = 0;
     float dim_smooth = 100.0f;   /* dash dimmer %, smoothed so the screen doesn't flicker */
     dim_measure_start();
+#if ENABLE_TRAILER
+    trl_init(&trl_tail);
+    trl_init(&trl_left);
+    trl_init(&trl_right);
+    uint32_t trl_sampled_at = 0;
+#endif
     char line[64], status[200];
 
     while (true) {
@@ -323,6 +337,17 @@ int main(void)
             dim_measure_start();
         }
 
+#if ENABLE_TRAILER
+        /* 6d. Trailer plug: read the three wires every 5 ms and sort each into
+              off / on / flashing (trailer.c), ready for the next STATUS line */
+        if (t - trl_sampled_at >= TRL_SAMPLE_MS) {
+            trl_sampled_at = t;
+            trl_update(&trl_tail, trl_tail_raw(), t);
+            trl_update(&trl_left, trl_left_raw(), t);
+            trl_update(&trl_right, trl_right_raw(), t);
+        }
+#endif
+
         /* 7. Power state machine */
         power_inputs_t pin = {.acc = acc_debounced, .pi_halted = pi_halted()};
         power_outputs_t pout = power_step(&power, &pin, t);
@@ -344,6 +369,15 @@ int main(void)
             inputs.dim_pct = (int)(dim_smooth + 0.5f);
             inputs.bypass = !in_line;
             inputs.lin_ok = (t - car_lin.last_frame_ms) < 1000;
+#if ENABLE_TRAILER
+            /* "trl=1F0": running lights, left, right (0 off, 1 on, F flashing) */
+            inputs.trailer[0] = trl_state_char(trl_tail.state);
+            inputs.trailer[1] = trl_state_char(trl_left.state);
+            inputs.trailer[2] = trl_state_char(trl_right.state);
+            inputs.trailer[3] = '\0';
+#else
+            inputs.trailer[0] = '\0';   /* no trailer inputs in this build: no "trl=" */
+#endif
             host_format_status(status, sizeof status, run_mode ? &reported : &want, &inputs);
             printf("%s vbat=%.1f pwr=%s\n", status, (double)battery_volts(), power_state_name(power.state));
             gpio_put(PIN_LED, (t / 500) % 2);  /* slow blink = alive */

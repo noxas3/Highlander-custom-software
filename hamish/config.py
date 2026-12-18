@@ -179,6 +179,15 @@ class GpsConfig:
 
 
 @dataclass
+class TrailerConfig:
+    # Trailer light check: true once the hitch inputs are wired (schematic
+    # rev F: a plug-in Y-splitter at the trailer plug -> opto board U34 ->
+    # Pico GP22/GP4/GP5). Until then the screen has no trailer page and never
+    # warns about trailer lights. The simulator always has them.
+    enabled: bool = False
+
+
+@dataclass
 class ServerConfig:
     host: str = "127.0.0.1"
     port: int = 8080
@@ -195,6 +204,7 @@ class Config:
     display: DisplayConfig = field(default_factory=DisplayConfig)
     datalog: DataLogConfig = field(default_factory=DataLogConfig)
     gps: GpsConfig = field(default_factory=GpsConfig)
+    trailer: TrailerConfig = field(default_factory=TrailerConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
@@ -241,6 +251,7 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         config.music.radio_enabled = True   # the pretend car has the optional radio stick
+        config.trailer.enabled = True       # ...and the trailer plug inputs
         if config.settings.media_root == SettingsConfig.media_root:
             # Pretend USB drive: put a startup.png in this folder to try it out
             config.settings.media_root = str(Path(tempfile.gettempdir()) / "hamish-sim-usb")

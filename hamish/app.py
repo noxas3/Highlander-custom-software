@@ -44,13 +44,15 @@ from .state import StateStore
 from .update.service import UpdateService
 from .wifi.service import NmcliWifi, SimWifi, WifiService
 from .gps.service import GpsService, SimGps
+from .trailer.service import TrailerMonitor
 from .settings.equalizer import PipeWireEqualizer, SimEqualizer
 from .settings.service import SettingsService
 
 log = logging.getLogger(__name__)
 
 VIEWS = ("carplay", "music", "camera", "car", "fuel", "system",
-         "climate")   # climate = big dial screen, only used with the climate add-on on
+         "climate",   # climate = big dial screen, only used with the climate add-on on
+         "trailer")   # trailer light check, only offered when the hitch inputs are fitted
 
 
 class HeadUnit:
@@ -117,7 +119,9 @@ class HeadUnit:
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.report = DriveReport(self.store)
-        # Live warnings while driving (overheating, charging, new codes, low fuel)
+        # Trailer light check: is power reaching the trailer plug? (hitch inputs, schematic rev F)
+        self.trailer = TrailerMonitor(self.store, fitted=c.trailer.enabled)
+        # Live warnings while driving (overheating, charging, new codes, low fuel, trailer lights)
         self.alerts = AlertWatcher(self.store)
         self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
         self.nas = NasUploader(self.store, c.datalog.nas_settings, self.drivelog.outbox, self.drivelog.sent)
@@ -147,7 +151,7 @@ class HeadUnit:
             self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
-            self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(),
+            self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(), self.trailer.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -203,6 +207,7 @@ class HeadUnit:
         self.resume.unfreeze()
         self.report.reset()
         self.alerts.reset()
+        self.trailer.new_drive()
         self.drivelog.begin()
         self.fuel.new_drive()
         asyncio.get_running_loop().create_task(self.music.wake_up(getattr(self, "_was_playing", False)))
@@ -377,6 +382,8 @@ class HeadUnit:
                     self._in_background(self.wifi.forget(str(cmd.get("ssid", ""))))
             elif name == "fuel.reset_trip":
                 self.fuel.reset_trip()
+            elif name == "trailer.check_reset":
+                self.trailer.reset_check()      # the light check's "Start again"
             elif name == "codes.read":
                 await self.obd.refresh_codes()
             elif name == "codes.clear":
@@ -421,6 +428,21 @@ class HeadUnit:
             w.dash_dim = 100 if w.dash_dim <= 10 else w.dash_dim - 30
         elif name == "sim.lights":
             w.headlights = not w.headlights
+        elif name == "sim.signal":
+            # Turn signal stalk: left / right (the same again cancels it)
+            side = (cmd or {}).get("dir")
+            w.blinker = "none" if side == w.blinker or side not in ("left", "right") else side
+            self.store.update("ui", sim_signal=w.blinker)
+        elif name == "sim.hazard":
+            w.hazard = not w.hazard
+            self.store.update("ui", sim_hazard=w.hazard)
+        elif name == "sim.brake":
+            w.brake_pedal = not w.brake_pedal      # hold the brake down (or let it go)
+            self.store.update("ui", sim_brake=w.brake_pedal)
+        elif name == "sim.trailer_fault":
+            # Pretend the trailer plug's left wire has died (blown fuse, bad pin)
+            w.trailer_fault = "" if w.trailer_fault else "left"
+            self.store.update("ui", sim_trailer_fault=bool(w.trailer_fault))
         elif name == "sim.overheat":
             w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
             self.store.update("ui", sim_overheat=w.overheat)

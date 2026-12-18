@@ -155,3 +155,36 @@ def test_hot_transmission_only_once_its_reading_is_confirmed():
     run_for(watcher, clock, 6)
     assert active_ids(store) == ["trans_hot"]
     assert "245" in store.value("alerts", "active")[0]["detail"]
+
+
+def test_trailer_light_faults_warn_only_while_towing():
+    store, clock, watcher = make()
+    left = {"id": "left-turn", "title": "Trailer left signal not working", "detail": "Check the trailer fuse."}
+    store.update("trailer", faults=[left])
+    run_for(watcher, clock, 3)
+    assert active_ids(store) == []                   # Towing mode off: the trailer page shows it, no chime
+    store.update("settings", towing=True)
+    run_for(watcher, clock, 1)                       # the trailer monitor already waited, so no delay here
+    assert active_ids(store) == ["trailer-left-turn"]
+    alert = store.value("alerts", "active")[0]
+    assert alert["level"] == "warn" and alert["title"] == left["title"]
+    store.update("trailer", faults=[])               # fixed
+    run_for(watcher, clock, 1)
+    assert active_ids(store) == []
+    assert store.value("alerts", "history")[0]["id"] == "trailer-left-turn"
+
+
+def test_trailer_warnings_carry_on_while_the_car_isnt_answering():
+    # They come from the Pico and the car's broadcasts, not OBD
+    store, clock, watcher = make()
+    store.update("settings", towing=True)
+    store.update("car", coolant_f=233.0)
+    run_for(watcher, clock, 6)
+    assert active_ids(store) == ["hot"]
+    store.update("car", online=False)                # OBD drops out: "hot" is held as it is
+    store.update("trailer", faults=[{"id": "tail", "title": "Trailer running lights not working", "detail": "..."}])
+    run_for(watcher, clock, 1)
+    assert sorted(active_ids(store)) == ["hot", "trailer-tail"]
+    store.update("trailer", faults=[])
+    run_for(watcher, clock, 1)
+    assert active_ids(store) == ["hot"]

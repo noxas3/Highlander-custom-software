@@ -186,12 +186,67 @@ body.panel-hidden #status { display: none; }
   padding: 0.8vh 1vw; border-radius: 999px; background: var(--on-bg); color: var(--text);
   font-size: 1.8vh; font-weight: 600; }
 .tow-chip svg { width: 2.6vh; height: 2.6vh; }
+/* Its arrows (trailer plug inputs fitted): flash amber with the trailer's
+   turn signals, red while that side is steadily on (brake) */
+.tow-arrow { font-style: normal; font-size: 1.5vh; opacity: 0.35; }
+.tow-arrow.lit { color: #ff3b30; opacity: 1; }
+.tow-arrow.flash { opacity: 1; animation: tow-blink 0.7s steps(1) infinite; }
+@keyframes tow-blink { 0% { color: #ffb020; } 50% { color: var(--muted); } }
+.tow-row { display: flex; flex-wrap: wrap; gap: 0.8vw; }
 .fuel-chart { flex: 1; display: flex; flex-direction: column; gap: 1vh; min-height: 0; }
 .fuel-chart .bars { flex: 1; display: flex; align-items: flex-end; gap: 0.5vw; border-bottom: 1px solid var(--line); min-height: 8vh; }
 .fuel-chart .bars div { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
 .fuel-chart .bars div.gap { background: transparent; }
 .fuel-chart .bars div.now { opacity: 0.45; }   /* the 10 minutes still being filled */
 .fuel-chart .bars span { position: absolute; top: -2.4vh; left: 0; right: 0; text-align: center; font-size: 1.5vh; color: var(--muted); }
+
+/* ---------------- trailer light check (view "trailer") ----------------
+   Left: Hamish and the trailer from above, lamps showing what reaches the
+   trailer plug (grey = no power, red = on, amber blinking = flashing), and
+   chips like TrailCurrent's Spotter screen. Right: the light check. */
+#view-trailer { padding: 2.5vh 2vw; gap: 1.6vw; }
+.trl-card { flex: 0 0 42%; min-height: 0; background: var(--panel-2); border-radius: 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 2vh; padding: 2.5vh 1vw; }
+.trl-pic { flex: 1; min-height: 0; width: 100%; }
+.trl-car, .trl-body { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+.trl-glass { fill: var(--line); }
+.trl-hitch { stroke: var(--muted); stroke-width: 5; stroke-linecap: round; }
+.trl-plug { fill: var(--line); stroke: var(--muted); stroke-width: 1.5; }
+.trl-plug.live { fill: var(--accent); }
+.trl-lamp { fill: var(--line); stroke: var(--muted); stroke-width: 1; }
+.trl-lamp.run.lit { fill: #b3261e; }
+.trl-lamp.side.lit { fill: #ff3b30; }
+.trl-lamp.side.flash { animation: trl-lamp-blink 0.7s steps(1) infinite; }
+@keyframes trl-lamp-blink { 0% { fill: #ffb020; } 50% { fill: var(--line); } }
+.trl-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6vw; }
+.trl-chip { padding: 1vh 1.2vw; border-radius: 999px; background: var(--panel); color: var(--muted);
+  border: 2px solid transparent; font-weight: 700; letter-spacing: 0.06em; font-size: 1.9vh; }
+.trl-chip.lit { background: #ff3b30; color: #fff; }
+.trl-chip.flash { animation: trl-chip-blink 0.7s steps(1) infinite; }
+@keyframes trl-chip-blink { 0% { background: #ffb020; color: #1a1a1a; } 50% { background: var(--panel); color: var(--muted); } }
+.trl-chip.fault { border-color: var(--danger); }
+.trl-side { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.6vh; }
+.trl-head { display: flex; align-items: center; justify-content: space-between; gap: 1vw; }
+.trl-head h2 { margin: 0; font-size: 3vh; }
+.trl-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1vh; }
+.trl-steps li { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 1vw; border-radius: 12px; background: var(--panel-2); font-size: 2.3vh; }
+.trl-steps .box { flex: none; width: 3.6vh; height: 3.6vh; border-radius: 8px; border: 2px solid var(--muted);
+  display: grid; place-items: center; font-weight: 700; }
+.trl-steps li.ok .box { background: var(--ok); border-color: var(--ok); color: #fff; }
+.trl-steps li.bad .box { background: var(--danger); border-color: var(--danger); color: #fff; }
+.trl-faults { display: flex; flex-direction: column; gap: 1vh; }
+.trl-faults:empty { display: none; }
+.trl-fault { display: flex; flex-direction: column; gap: 0.4vh; padding: 1.2vh 1vw; border-radius: 12px;
+  background: var(--warn-bg); color: var(--warn-ink); font-size: 2vh; }
+.trl-fault b { font-size: 2.2vh; }
+#trl-note { margin: 0; white-space: pre-line; }
+#view-trailer.off .trl-card, #view-trailer.off .trl-steps, #view-trailer.off .trl-head .pill { opacity: 0.3; pointer-events: none; }
+#view-trailer.offline .trl-card { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) {
+  .trl-lamp.side.flash { animation: none; fill: #ffb020; }
+  .trl-chip.flash { animation: none; background: #ffb020; color: #1a1a1a; }
+  .tow-arrow.flash { animation: none; color: #ffb020; }
+}
 
 /* ---------------- climate dial screen (view "climate") ----------------
    Left: a big round dial like the thermostat on TrailCurrent's Fireside
@@ -536,7 +591,9 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 .dialog-buttons .danger { background: var(--danger); color: #fff; }
 
 /* ---------------- Simulator bar ---------------- */
-#simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px; }
+#simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px;
+  overflow-x: auto; white-space: nowrap; }   /* scrolls sideways when the buttons don't fit */
+#simbar > *, #simbar .sim-group > * { flex: none; }
 #simbar span { font-weight: 700; letter-spacing: 0.1em; margin-right: 8px; }
 #simbar button { padding: 4px 10px; font-size: 12px; background: #3b331a; }
 #simbar .sim-group { display: flex; align-items: center; gap: 4px; font-weight: 400; letter-spacing: 0; margin: 0 0 0 8px; }
@@ -627,6 +684,10 @@ button svg, button i, button b { pointer-events: none; }
 .codes-head .muted { font-size: calc(1.8vh * var(--ts)); }
 .pill { font-size: calc(2.0vh * var(--ts)); }
 .tow-chip { font-size: calc(1.8vh * var(--ts)); }
+.trl-chip { font-size: calc(1.9vh * var(--ts)); }
+.trl-steps li { font-size: calc(2.3vh * var(--ts)); }
+.trl-fault { font-size: calc(2vh * var(--ts)); }
+.trl-fault b { font-size: calc(2.2vh * var(--ts)); }
 .wifi-net { font-size: calc(2.2vh * var(--ts)); }
 .wifi-name small { font-size: calc(1.7vh * var(--ts)); }
 .wifi-head span { font-size: calc(2vh * var(--ts)); }
