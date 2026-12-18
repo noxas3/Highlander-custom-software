@@ -229,6 +229,13 @@ async def test_default_setup_without_climate_still_does_reverse_and_shutdown(uni
     await asyncio.sleep(0.5)
     assert unit.world.climate.fan == 0
     assert unit.store.value("climate", "enabled") is False
+    # The climate controls stay hidden: the dial screen won't open, the target won't move
+    unit.store.update("ui", view="music")
+    target = unit.store.value("climate", "setpoint_f")
+    await unit.handle_command({"cmd": "view.set", "view": "climate"})
+    await unit.handle_command({"cmd": "climate.setpoint", "value": 80})
+    assert unit.visible_view() == "music"
+    assert unit.store.value("climate", "setpoint_f") == target
     await unit.handle_command({"cmd": "sim.reverse"})
     await asyncio.sleep(0.5)
     assert unit.visible_view() == "camera"

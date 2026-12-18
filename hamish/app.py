@@ -287,6 +287,11 @@ class HeadUnit:
         name = cmd.get("cmd", "")
         try:
             if name == "view.set" and cmd.get("view") in VIEWS:
+                if cmd["view"] == "climate" and not self.config.climate.enabled:
+                    # Climate is set aside (Trae, 18 Dec 2026: hidden until it's
+                    # built into the car), so its dial screen never opens
+                    log.info("Ignored: the climate screen is off in the settings")
+                    return
                 if cmd["view"] == "camera":
                     self.camera.set_manual(True)
                 elif self.store.value("camera", "reason") == "manual":

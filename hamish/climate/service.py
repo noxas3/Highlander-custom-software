@@ -183,6 +183,8 @@ class ClimateService:
 
     def set_setpoint(self, value_f: float) -> None:
         """Change the AUTO target temperature (60-85 F)."""
+        if not self.config.enabled:
+            raise ValueError("climate controls are disabled in the settings")
         self.store.update("climate", setpoint_f=round(max(60.0, min(85.0, float(value_f))), 1))
 
     def toggle_defrost(self) -> None:
