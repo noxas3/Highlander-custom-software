@@ -49,6 +49,23 @@ class CarPlayManager:
         self.simulate = simulate
         self._process: asyncio.subprocess.Process | None = None
         store.update("carplay", available=config.enabled and not simulate, running=False, visible=False)
+        if config.enabled and not simulate:
+            self.check_version()
+
+    def check_version(self) -> bool:
+        """LIVI must stay at 8.3.0 (newer versions need a re-flashed dongle).
+        Puts the installed version in the store and warns if it's different."""
+        try:
+            version = Path(self.config.version_file).read_text().strip()
+        except OSError:
+            version = None   # installed some other way: can't tell
+        ok = version == self.config.required_version
+        self.store.update("carplay", version=version, version_ok=ok)
+        if not ok:
+            log.warning("LIVI version is %s but CarPlay needs %s with the stock dongle. "
+                        "Run deploy/install-livi.sh to put it back.", version or "unknown",
+                        self.config.required_version)
+        return ok
 
     async def run(self) -> None:
         """Keep LIVI running. If it exits, wait a moment and start it again."""

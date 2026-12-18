@@ -141,5 +141,5 @@ echo "For the boot logo, the line in /boot/firmware/cmdline.txt must contain:"
 echo "  quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0"
 echo
 echo "Done. Next: add deploy/config.txt.snippet to /boot/firmware/config.txt,"
-echo "install LIVI (https://github.com/f-io/LIVI/releases), set its path in"
-echo "/etc/hamish/hamish.toml, enable desktop autologin in raspi-config, then reboot."
+echo "install LIVI 8.3.0 with: sudo bash deploy/install-livi.sh (it stays locked at 8.3.0),"
+echo "enable desktop autologin in raspi-config, then reboot."

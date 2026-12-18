@@ -92,7 +92,11 @@ class CarPlayConfig:
     # CarPlay itself is handled by LIVI (open-source, talks to the Carlinkit
     # dongle). We start it and place its window over the main screen area.
     enabled: bool = True
-    command: list[str] = field(default_factory=lambda: ["livi"])
+    command: list[str] = field(default_factory=lambda: ["/opt/livi/livi"])
+    # LIVI is locked to 8.3.0, the last version that drives the stock
+    # CPC200-CCPA dongle (deploy/install-livi.sh). We check this file at start-up.
+    version_file: str = "/opt/livi/VERSION"
+    required_version: str = "8.3.0"
     # labwc's settings file. When the screen layout changes, we rewrite the
     # window rule in it so LIVI's window lines up with the new main area.
     labwc_rc: str = "~/.config/labwc/rc.xml"

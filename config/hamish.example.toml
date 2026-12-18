@@ -55,4 +55,4 @@ max_hold = 900.0          # "Keep showing" keeps the screen on at most this long
 
 [carplay]
 enabled = true
-command = ["/opt/livi/livi"]   # path to the LIVI program (AppImage or binary)
+command = ["/opt/livi/livi"]   # LIVI, installed and locked at 8.3.0 by deploy/install-livi.sh
