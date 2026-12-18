@@ -137,7 +137,14 @@ function render() {
       ? "Low fuel: fill up now"
       : `Low fuel: ${fuel.range_miles} mi left`);
   }
+  // Live warnings the driver has already acknowledged stay listed here,
+  // quietly, for as long as the problem lasts (hamish/alerts.py)
+  const alerts = state.alerts || {};
+  for (const a of alerts.active || []) {
+    if (a.acked) warnings.push(`${escapeHtml(a.title)}: ${escapeHtml(a.detail)}`);
+  }
   $("warnings").innerHTML = warnings.map((w) => `<div>${w}</div>`).join("");
+  renderAlerts(alerts);
 
   renderClimate(climate);
   renderMusic(music);
@@ -150,6 +157,73 @@ function render() {
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
   checkSplash();
+}
+
+// ------------------------------------------------------------ live warnings
+// hamish/alerts.py decides what's wrong; this draws it and chimes.
+//   * new warnings: a banner at the top of the status panel (always visible,
+//     even next to CarPlay), each with an X to acknowledge it
+//   * "danger" (engine overheating): a red full-screen card with OK. Never
+//     over the reversing camera; CarPlay steps aside for it (app.py).
+//   * a chime when a warning first appears; red ones repeat every 15 s
+//     until OK is tapped.
+const chimed = new Set();    // warnings already chimed for (by id)
+let lastDangerChime = 0;
+function renderAlerts(alerts) {
+  const loud = (alerts.active || []).filter((a) => !a.acked);
+  // Room for two banners; on a short screen (like the 7 inch test screen) only
+  // one, so the speed and readings stay in view. The rest wait as "+N more".
+  const room = window.innerHeight < 600 ? 1 : 2;
+  $("alert-banner").innerHTML = loud.slice(0, room).map((a) =>
+    `<div class="alert ${a.level}">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm0 6 .9 7h-1.8L12 8zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg>
+       <span><b>${escapeHtml(a.title)}</b>${escapeHtml(a.detail)}</span>
+       <button data-ack="${escapeHtml(a.id)}" aria-label="Got it">✕</button>
+     </div>`).join("")
+    + (loud.length > room ? `<div class="alert more">+${loud.length - room} more</div>` : "");
+
+  // Red card: the newest unacknowledged danger warning, unless reversing
+  const danger = loud.find((a) => a.level === "danger");
+  const reversing = !!(state.camera && state.camera.active);
+  $("danger-take").classList.toggle("hidden", !danger || reversing);
+  if (danger) {
+    $("danger-title").textContent = danger.title;
+    $("danger-detail").textContent = danger.detail;
+    $("danger-ok").dataset.ack = danger.id;
+  }
+
+  // Chime for anything new; keep nagging every 15 s while a red one is unacknowledged
+  for (const a of loud) {
+    if (!chimed.has(a.id)) { chimed.add(a.id); chime(a.level); }
+  }
+  for (const id of [...chimed]) {
+    if (!(alerts.active || []).some((a) => a.id === id)) chimed.delete(id);   // gone: may chime again next time
+  }
+  if (danger && Date.now() - lastDangerChime > 15000) { lastDangerChime = Date.now(); chime("danger"); }
+}
+
+// A short chime made in the browser (no sound files needed): two soft notes
+// for a warning, three sharper ones for danger. Quietly does nothing if the
+// browser won't play sound yet.
+let audioCtx = null;
+function chime(level) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();   // browser paused sound until a tap
+    const notes = level === "danger" ? [880, 660, 880] : [660, 880];
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      const start = audioCtx.currentTime + i * 0.22;
+      osc.frequency.value = freq;
+      osc.type = level === "danger" ? "square" : "sine";
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(level === "danger" ? 0.25 : 0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.21);
+    });
+  } catch (err) { /* no sound available: the banner still shows */ }
 }
 
 function renderClimate(c) {
@@ -1437,6 +1511,9 @@ document.addEventListener("click", (event) => {
 
   // ---- Climate dial screen tiles (A/C, recirculate, vent modes, ...)
   if (t.dataset.clim) return climateTileTapped(t.dataset.clim);
+
+  // ---- Live warnings: X on the banner or OK on the red card = "I've seen it"
+  if (t.dataset.ack) return send({ cmd: "alerts.ack", id: t.dataset.ack });
 
   // ---- Phone screen and call card
   if (t.dataset.phoneTab) { phoneTab = t.dataset.phoneTab; return renderPhone(state.phone || {}); }

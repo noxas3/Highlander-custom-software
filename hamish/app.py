@@ -19,6 +19,7 @@ import asyncio
 import logging
 from pathlib import Path
 
+from .alerts import AlertWatcher
 from .camera.service import CameraService, FfmpegCamera, TestPatternCamera
 from .carplay.livi import CarPlayManager
 from .climate.service import ClimateService
@@ -114,6 +115,8 @@ class HeadUnit:
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.report = DriveReport(self.store)
+        # Live warnings while driving (overheating, charging, new codes, low fuel)
+        self.alerts = AlertWatcher(self.store)
         self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
         self.nas = NasUploader(self.store, c.datalog.nas_settings, self.drivelog.outbox, self.drivelog.sent)
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate,
@@ -130,7 +133,7 @@ class HeadUnit:
         for coro in (
             self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
-            self.resume.run(), self.fuel.run(), self.report.run(),
+            self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
             self.drivelog.run(), self.nas.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
@@ -167,6 +170,7 @@ class HeadUnit:
         your place. Remember what was playing FIRST, so the next drive picks
         it up, then pause."""
         report = self.report.build()
+        self.alerts.clear()
         # Save the drive as a text file and send it to the NAS if it's in reach
         # (it usually is in the driveway). The report stays on screen meanwhile.
         try:
@@ -184,6 +188,7 @@ class HeadUnit:
         (the last one is already saved, e.g. after a stop for fuel)."""
         self.resume.unfreeze()
         self.report.reset()
+        self.alerts.reset()
         self.drivelog.begin()
         self.fuel.new_drive()
         asyncio.get_running_loop().create_task(self.music.wake_up(getattr(self, "_was_playing", False)))
@@ -205,7 +210,7 @@ class HeadUnit:
     # ======================================================= screen logic
     def _on_change(self, section: str, data: dict) -> None:
         """Keep the CarPlay window in step with what should be on screen."""
-        if section in ("ui", "camera", "power", "phone"):
+        if section in ("ui", "camera", "power", "phone", "alerts"):
             asyncio.get_running_loop().create_task(self._sync_carplay_window())
         if section == "phone":
             self._phone_and_music()
@@ -237,8 +242,9 @@ class HeadUnit:
     async def _sync_carplay_window(self) -> None:
         # Hide CarPlay during the key-off countdown so the message is visible
         # ...and during a Bluetooth call, so the call screen (on the web page) shows
+        # ...and while a red warning waits to be acknowledged
         want = (self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
-                and not self.store.value("phone", "calls"))
+                and not self.store.value("phone", "calls") and not self.alerts.danger_showing())
         if want != self.store.value("carplay", "visible"):
             await (self.carplay.show() if want else self.carplay.hide())
 
@@ -297,6 +303,8 @@ class HeadUnit:
                 self.music.sources["radio"].toggle_preset()
             elif name == "music.volume":
                 await self.music.set_volume(cmd["value"])
+            elif name == "alerts.ack":
+                self.alerts.acknowledge(str(cmd.get("id", "")))
             elif name == "settings.set":
                 self.settings.change(cmd["key"], cmd["value"])
             elif name == "settings.save_theme":
@@ -379,6 +387,9 @@ class HeadUnit:
             w.dash_dim = 100 if w.dash_dim <= 10 else w.dash_dim - 30
         elif name == "sim.lights":
             w.headlights = not w.headlights
+        elif name == "sim.overheat":
+            w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
+            self.store.update("ui", sim_overheat=w.overheat)
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):

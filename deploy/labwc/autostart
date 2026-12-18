@@ -4,7 +4,10 @@
 # USB sticks: mount them as soon as they're plugged in (no pop-ups)
 udiskie --no-notify --no-tray --no-file-manager &
 
+# --autoplay-policy: lets the warning chime sound even if nobody has touched
+# the screen yet this drive (browsers normally stay silent until a tap).
 chromium --kiosk --app=http://127.0.0.1:8080 \
   --ozone-platform=wayland --touch-events=enabled \
+  --autoplay-policy=no-user-gesture-required \
   --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
   --check-for-update-interval=31536000 &

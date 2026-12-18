@@ -205,6 +205,23 @@ async def test_climate_dial_screen_opens_and_its_taps_work(unit):
     assert unit.store.value("climate", "mode") == "feet"
 
 
+async def test_overheating_warning_goes_red_and_carplay_steps_aside(unit):
+    await unit.handle_command({"cmd": "view.set", "view": "carplay"})
+    await asyncio.sleep(0.3)
+    unit.world.overheat = True          # the simulator's "Overheat" button
+    unit.world.coolant_f = 248.0        # ...skipping the minute it takes to heat up
+    for _ in range(100):                # OBD reads it, then the warning waits 3 s
+        await asyncio.sleep(0.1)
+        if unit.alerts.danger_showing():
+            break
+    assert [a["id"] for a in unit.store.value("alerts", "active")] == ["overheat"]
+    await asyncio.sleep(0.2)
+    assert unit.store.value("carplay", "visible") is not True   # red card on top
+    await unit.handle_command({"cmd": "alerts.ack", "id": "overheat"})
+    assert not unit.alerts.danger_showing()
+    assert unit.store.value("alerts", "active")[0]["acked"] is True
+
+
 @pytest.mark.parametrize("unit", [False], indirect=True)
 async def test_default_setup_without_climate_still_does_reverse_and_shutdown(unit):
     # Climate set aside: taps are ignored, but the Pico link still gives key + reverse
