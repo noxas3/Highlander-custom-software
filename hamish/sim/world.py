@@ -65,6 +65,7 @@ class World:
     battery_v: float = 12.6
     steer_deg: float = 0.0         # steering wheel angle, + = turned left (sim buttons)
     trans_f: float = 75.0          # transmission fluid: warms slower than coolant
+    overheat: bool = False         # simulator button: pretend the cooling has failed
     throttle_pct: float = 0.0
     fuel_pct: float = 64.0
     maf_gps: float = 0.0           # mass air flow, grams of air per second
@@ -179,8 +180,11 @@ class World:
                 self.rpm = 700 + self.speed_mph * 38 if self.speed_mph < 20 else 1100 + self.speed_mph * 18
             else:
                 self.rpm = 700 + self.speed_mph * 60
-            # coolant warms toward 195 F like a real thermostat
-            self.coolant_f += (195 - self.coolant_f) * 0.005 * dt
+            # coolant warms toward 195 F like a real thermostat (or creeps
+            # up to 250 F with the simulator's pretend cooling fault)
+            # (the fault heats it faster, so it's over 240 F within about a minute)
+            self.coolant_f += ((250 - self.coolant_f) * 0.04 if self.overheat
+                               else (195 - self.coolant_f) * 0.005) * dt
             # Transmission fluid settles around 175 F, a bit hotter when working hard
             self.trans_f += (165 + self.throttle_pct * 0.4 - self.trans_f) * 0.002 * dt
             self.battery_v = 14.1  # alternator charging

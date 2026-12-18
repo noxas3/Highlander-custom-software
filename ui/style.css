@@ -81,7 +81,9 @@ svg { width: 1em; height: 1em; fill: currentColor; }
 #screen {
   display: grid; height: 100vh;
   grid-template-columns: 1fr var(--panel-w);
-  grid-template-rows: 1fr var(--bar-h);
+  /* minmax(0, ...): the top row never grows past the screen, so a tall
+     status panel (say, with warning banners) can't push the bottom bar off */
+  grid-template-rows: minmax(0, 1fr) var(--bar-h);
   grid-template-areas: "main status" "bar bar";
   gap: 10px; padding: 10px;
 }
@@ -304,6 +306,7 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 #status {
   background: var(--panel); border-radius: var(--radius); padding: 2.5vh 1.6vw;
   display: flex; flex-direction: column; gap: 1.6vh;
+  min-height: 0; overflow: hidden;      /* stay inside the panel, whatever is shown */
 }
 .clock { font-size: 2.6vh; color: var(--muted); }
 .speed { font-size: 13vh; font-weight: 300; line-height: 1; }
@@ -314,11 +317,40 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 .rpm-label { font-size: 1.5vh; color: var(--muted); margin-top: -0.6vh; }   /* says what the bar above is */
 #rpm-fill { height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width 0.25s; }
 .stats { margin-bottom: auto; }
+/* If space runs out (warning banners up on a small screen), the readings list
+   gives way first: the warnings, speed and check-engine line always stay. */
+.stats { min-height: 0; overflow: hidden; }
 .stats > div { display: flex; justify-content: space-between; padding: 1vh 0; border-bottom: 1px solid var(--line); font-size: 2.2vh; }
 .stats label { color: var(--muted); }
 .engine-light { padding: 1.4vh 1vw; border-radius: 10px; background: var(--panel-2); font-size: 2vh; color: var(--ok); }
 .engine-light.on { color: var(--warn); }
 .warnings div { margin-top: 1vh; padding: 1.2vh 1vw; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 1.9vh; }
+
+/* ---- Live warnings (hamish/alerts.py), after TrailCurrent's alarm banner ----
+   New warnings sit at the very top of the status panel until X is tapped.
+   Amber = needs attention soon, red = pull over. */
+.alert-banner:empty { display: none; }
+/* While a banner is up the big speed number shrinks a little to make room */
+#status:has(.alert-banner:not(:empty)) .speed { font-size: 9vh; }
+.alert-banner { display: flex; flex-direction: column; gap: 0.8vh; margin-bottom: 1.2vh; }
+.alert { display: flex; align-items: center; gap: 0.8vw; padding: 1.2vh 0.8vw; border-radius: 12px;
+  background: #ffb020; color: #1a1200; font-size: 1.8vh; animation: alert-in 0.4s ease-out; }
+.alert.danger { background: #d92d2d; color: #fff; }
+.alert.more { justify-content: center; background: var(--panel-2); color: var(--muted); }
+.alert svg { flex: none; width: 3.2vh; height: 3.2vh; }
+.alert span { flex: 1; min-width: 0; }
+.alert b { display: block; font-size: 2.1vh; }
+.alert button { flex: none; width: 5.5vh; height: 5.5vh; border-radius: 50%; background: rgba(0,0,0,0.15); font-size: 2.4vh; }
+@keyframes alert-in { from { transform: translateY(-1vh); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .alert { animation: none; } }
+/* Red full-screen card for "pull over" warnings. Sits above everything but
+   the key-off report; never shown while reversing (app.js). */
+#danger-take { position: fixed; inset: 0; z-index: 30; background: #b3141b; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5vh; padding: 0 12vw; text-align: center; }
+#danger-take svg { width: 14vh; height: 14vh; }
+#danger-take h2 { margin: 0; font-size: 7vh; font-weight: 700; }
+#danger-take p { margin: 0; font-size: 3.2vh; line-height: 1.35; max-width: 60vw; }
+#danger-take button { margin-top: 2vh; min-width: 24vw; height: 11vh; border-radius: 14px; background: #fff; color: #b3141b; font-size: 4vh; font-weight: 700; }
 
 /* ---------------- Bottom bar ---------------- */
 #bar {
@@ -530,6 +562,8 @@ button svg, button i, button b { pointer-events: none; }
 .stats > div { font-size: calc(2.2vh * var(--ts)); }
 .engine-light { font-size: calc(2.0vh * var(--ts)); }
 .warnings div { font-size: calc(1.9vh * var(--ts)); }
+.alert { font-size: calc(1.8vh * var(--ts)); }
+.alert b { font-size: calc(2.1vh * var(--ts)); }
 .temp small { font-size: calc(2.0vh * var(--ts)); }
 .toggle { font-size: calc(2.2vh * var(--ts)); }
 .toggle.mode { font-size: calc(1.9vh * var(--ts)); }

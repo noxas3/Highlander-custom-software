@@ -35,6 +35,7 @@
     <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
     <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
+    <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
     <!-- How the pretend car drives. The lit button is the one in use. -->
     <span class="sim-group">Drive:
       <button data-sim="sim.drive" data-style="loop">Demo loop</button>
@@ -324,6 +325,9 @@
 
     <!-- ================= STATUS PANEL (right) ================= -->
     <aside id="status">
+      <!-- Live warnings (hamish/alerts.py): new ones show here with a chime
+           until the driver taps X. Styled after TrailCurrent's alarm banner. -->
+      <div class="alert-banner" id="alert-banner"></div>
       <!-- What shows here is picked in Settings > Layout > Status panel shows -->
       <div class="clock" id="clock" data-part="clock">--:--</div>
       <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>
@@ -455,6 +459,14 @@
   </div>
 
   <!-- Full-screen messages (key off, confirm dialogs) -->
+  <!-- Red full-screen warning (engine overheating). CarPlay steps aside for
+       it; it never covers the reversing camera. OK acknowledges it. -->
+  <div id="danger-take" class="hidden" role="alertdialog" aria-live="assertive">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm0 6 .9 7h-1.8L12 8zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg>
+    <h2 id="danger-title"></h2>
+    <p id="danger-detail"></p>
+    <button id="danger-ok">OK</button>
+  </div>
   <div id="overlay" class="hidden">
     <div class="dialog">
       <h2 id="overlay-title"></h2>
