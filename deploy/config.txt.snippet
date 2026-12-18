@@ -15,3 +15,7 @@ dtoverlay=gpio-poweroff,gpiopin=26
 # Faster boot (backup camera target is under 15 s)
 disable_splash=1   # hides the rainbow square; the HAMISH logo (Plymouth) shows instead
 boot_delay=0
+
+# Crash watchdog, last layer: the Pi's hardware watchdog reboots it if Linux
+# itself locks up (systemd feeds it, see deploy/systemd/hamish-watchdog.conf)
+dtparam=watchdog=on

@@ -56,6 +56,9 @@ mkdir -p /etc/hamish
 cp "$HERE/deploy/80-can0.network" /etc/systemd/network/
 systemctl enable systemd-networkd
 cp "$HERE/deploy/hamish.service" /etc/systemd/system/
+# Crash watchdog: systemd feeds the Pi's hardware watchdog, so a locked-up Pi reboots
+mkdir -p /etc/systemd/system.conf.d
+cp "$HERE/deploy/systemd/hamish-watchdog.conf" /etc/systemd/system.conf.d/
 systemctl daemon-reload
 systemctl enable hamish
 

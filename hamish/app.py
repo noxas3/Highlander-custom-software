@@ -41,6 +41,7 @@ from .report import DriveReport
 from .resume import ResumeService
 from .startup_image import StartupImage
 from .state import StateStore
+from .watchdog import Watchdog
 from .update.service import UpdateService
 from .wifi.service import NmcliWifi, SimWifi, WifiService
 from .gps.service import GpsService, SimGps
@@ -143,6 +144,7 @@ class HeadUnit:
         # Open on the screen from the last drive. The very first time: CarPlay
         # if it's available, otherwise the music screen.
         self.resume = ResumeService(self.store, c.settings.resume_path, self.music, self.settings)
+        self.watchdog = Watchdog(simulate=c.simulate)   # systemd + touchscreen freeze checks
         first_time = "carplay" if self.store.value("carplay", "available") else "music"
         self.store.update("ui", view=self.resume.start_view(first_time), simulate=c.simulate)
         self.store.subscribe(self._on_change)
@@ -152,6 +154,7 @@ class HeadUnit:
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
             self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(), self.trailer.run(),
+            self.watchdog.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -286,7 +289,9 @@ class HeadUnit:
         """
         name = cmd.get("cmd", "")
         try:
-            if name == "view.set" and cmd.get("view") in VIEWS:
+            if name == "ui.ping":
+                self.watchdog.screen_ping()   # the page is alive (crash watchdog)
+            elif name == "view.set" and cmd.get("view") in VIEWS:
                 if cmd["view"] == "climate" and not self.config.climate.enabled:
                     # Climate is set aside (Trae, 18 Dec 2026: hidden until it's
                     # built into the car), so its dial screen never opens

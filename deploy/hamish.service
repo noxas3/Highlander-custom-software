@@ -13,6 +13,10 @@ WorkingDirectory=/opt/hamish
 ExecStart=/opt/hamish/venv/bin/python /opt/hamish/launcher.py --config /etc/hamish/hamish.toml
 Restart=always
 RestartSec=2
+# Crash watchdog: the program says "still alive" every 5 s (hamish/watchdog.py).
+# If it freezes and goes quiet for 20 s, systemd kills it and starts it again.
+WatchdogSec=20
+NotifyAccess=main
 # Never give up restarting (the launcher needs the restarts to count failures)
 StartLimitIntervalSec=0
 # Reach the "pi" user's sound system (PipeWire volume, AUX, Bluetooth calls)

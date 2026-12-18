@@ -28,6 +28,10 @@ function connect() {
   socket.onclose = () => setTimeout(connect, 1000);
 }
 
+// Crash watchdog: tell the program every 5 s that this page is alive. If
+// the page freezes the pings stop, and the program restarts the browser.
+setInterval(() => send({ cmd: "ui.ping" }), 5000);
+
 function send(command) {
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(command));
