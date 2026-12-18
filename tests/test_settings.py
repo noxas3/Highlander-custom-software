@@ -252,6 +252,15 @@ def test_brightness_can_change_while_driving(settings):
     assert service.change("brightness_day", 2) is False               # below 5 %
 
 
+def test_towing_mode_can_be_switched_while_driving(settings):
+    service, store, _, _ = settings
+    assert store.value("settings", "towing") is False                  # off unless switched on
+    store.update("car", online=True, speed_mph=45)
+    assert service.change("towing", True)                             # forgot to switch it on: fine
+    assert store.value("settings", "towing") is True
+    assert service.change("towing", "yes") is False                   # on/off only
+
+
 def test_brightness_follows_headlights_and_dash_dimmer():
     from hamish.display.brightness import target_brightness
     s = {"brightness_day": 100, "brightness_night": 60, "brightness_follow_dash": True}

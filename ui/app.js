@@ -761,9 +761,16 @@ function labelWithFlag(item) {
 
 // Status panel: clock / big speed / rpm bar can be hidden, then one row per picked item
 function renderPanel(st) {
-  const picked = st.panel_items || [];
+  let picked = st.panel_items || [];
   for (const el of document.querySelectorAll("#status [data-part]")) {
     el.classList.toggle("gone", !picked.includes(el.dataset.part));
+  }
+  // Towing mode: a reminder chip, and the transmission temperature joins the
+  // readings (just after coolant) if it isn't picked already
+  $("tow-chip").classList.toggle("hidden", !st.towing);
+  if (st.towing && !picked.includes("trans_f")) {
+    const at = picked.indexOf("coolant_f");
+    picked = at >= 0 ? [...picked.slice(0, at + 1), "trans_f", ...picked.slice(at + 1)] : [...picked, "trans_f"];
   }
   $("stats").innerHTML = picked.map(catalogItem).filter(Boolean).map((item) => {
     const v = itemValue(item);
@@ -824,8 +831,17 @@ function renderFuel(f, online) {
   $("fuel-gauge-fill").style.width = `${online ? f.level_pct || 0 : 0}%`;
   $("fuel-left").textContent = online && f.level_pct != null
     ? `${Math.round(f.level_pct)}% · ${f.gallons_left} gal in the tank` : "--";
-  // The range secretly keeps a 20 mi reserve; that is deliberately NOT shown
-  $("fuel-reserve").textContent = `Based on your average of ${f.average_mpg ?? "--"} mpg.`;
+  // The range secretly keeps a 20 mi reserve; that is deliberately NOT shown.
+  // In Towing mode the range (and this line) use the towing average.
+  $("fuel-reserve").textContent = f.towing
+    ? `Towing: based on your towing average of ${f.average_mpg ?? "--"} mpg.`
+    : `Based on your average of ${f.average_mpg ?? "--"} mpg.`;
+  $("fuel-avg-label").textContent = f.towing ? "Towing average" : "Average, last ~100 mi";
+  // The switch follows the setting straight away (the numbers follow within a second)
+  const towing = !!(state.settings || {}).towing;
+  $("fuel-towing").textContent = towing ? "Towing: on" : "Towing: off";
+  $("fuel-towing").classList.toggle("on", towing);
+  $("fuel-towing").setAttribute("aria-pressed", String(towing));
   $("fuel-instant").textContent = show(f.instant_mpg);
   $("fuel-drive").textContent = f.drive_mpg != null ? `${f.drive_mpg} mpg · ${f.drive_miles} mi` : `-- mpg · ${f.drive_miles ?? 0} mi`;
   $("fuel-trip").textContent = f.trip_mpg != null ? `${f.trip_mpg} mpg · ${f.trip_miles} mi` : `-- mpg · ${f.trip_miles ?? 0} mi`;
@@ -1563,6 +1579,10 @@ document.addEventListener("click", (event) => {
     send({ cmd: "nas.save", values: nasDraft });
     nasDraft = null;
     return;
+  }
+  // Towing mode on/off (allowed while driving: it's one tap)
+  if (t.id === "fuel-towing") {
+    return send({ cmd: "settings.set", key: "towing", value: !(state.settings || {}).towing });
   }
   if (t.id === "fuel-reset") {
     return showOverlay("Reset the trip?", "Trip miles and MPG go back to zero. The average and range are not affected.",

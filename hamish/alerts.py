@@ -12,6 +12,9 @@ attention. Two levels:
             * engine running hot: coolant over the drive report's 230 F limit
             * battery not charging: under 12.8 V with the engine running
             * charging voltage too high: over 15.0 V with the engine running
+            * transmission hot: over 230 F (works hardest when towing). Only
+              once that reading is confirmed on Hamish (it's Tacoma data for
+              now, and a wrong decode mustn't set off alarms)
             * a new fault code turned up during this drive
             * low fuel: range down to 30 mi, and again at 0 mi ("fill up now").
               The range already has the hidden reserve taken off, and the
@@ -52,6 +55,7 @@ LIMITS = {key: (low, high) for key, _name, _unit, low, high, _when in CHECKS}
 HOT_COOLANT_F = LIMITS["coolant_f"][1]            # 230 F: running hot
 DANGER_COOLANT_F = 240                            # boiling over soon: pull over
 LOW_CHARGE_V, HIGH_CHARGE_V = LIMITS["battery_v"]  # 12.8 V / 15.0 V with the engine running
+HOT_TRANS_F = LIMITS["trans_f"][1]                # 230 F: fluid wears out fast above this
 LOW_FUEL_MILES = 30                               # same as the status panel and report
 
 # How far back inside the limit a reading must come before a warning clears
@@ -113,6 +117,16 @@ class AlertWatcher:
             elif volts > HIGH_CHARGE_V or ("overcharging" in up and volts > HIGH_CHARGE_V - CLEAR_MARGIN_V):
                 problems["overcharging"] = ("warn", "Charging voltage too high",
                                             f"{volts:.1f} V (normal is 13.5 to 14.8 V)", DELAY_VOLTS_S)
+
+        # Transmission temperature, only once the reading is confirmed on Hamish
+        # (the OBD service lists the readings still unverified)
+        trans = car.get("trans_f")
+        unverified = self.store.value("obd", "unverified")
+        if trans is not None and isinstance(unverified, list) and "trans_f" not in unverified:
+            if trans > HOT_TRANS_F or ("trans_hot" in up and trans > HOT_TRANS_F - CLEAR_MARGIN_F):
+                problems["trans_hot"] = ("warn", "Transmission hot",
+                                         f"{trans:.0f}°F (normal is under {HOT_TRANS_F}°F). "
+                                         "Ease off; on hills use a lower gear.", DELAY_TEMP_S)
 
         # Fault codes that weren't there when the drive started.
         # The starting list is only taken from a full, successful read

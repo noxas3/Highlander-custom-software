@@ -61,6 +61,7 @@ class DriveReport:
         self.offline_samples = 0                  # ...of which the car wasn't answering
         self.moving_s = 0.0
         self.codes_at_start: set[str] | None = None
+        self.towed = False                        # Towing mode was on at some point
         self.store.update("report", ready=False)
 
     # ------------------------------------------------------------ recording
@@ -68,6 +69,8 @@ class DriveReport:
         """Take one look at the car (called every second while driving)."""
         car = self.store.get("car")
         self.samples += 1
+        if self.store.value("settings", "towing"):
+            self.towed = True
         if not car.get("online"):
             self.offline_samples += 1
             return
@@ -137,6 +140,8 @@ class DriveReport:
             # added up from the fuel flow; steadier than the tank's float
             "fuel_used_gallons": fuel.get("drive_gallons"),
             "range_miles": rng,
+            # So a slow MPG drive can be told apart in the saved drive files
+            "towing": self.towed or bool(self.store.value("settings", "towing")),
             "checks": checks,
             "all_ok": all(c["ok"] for c in checks) and not code_list,
             "codes": code_list,

@@ -66,6 +66,7 @@ class World:
     steer_deg: float = 0.0         # steering wheel angle, + = turned left (sim buttons)
     trans_f: float = 75.0          # transmission fluid: warms slower than coolant
     overheat: bool = False         # simulator button: pretend the cooling has failed
+    towing: bool = False           # follows the screen's Towing mode: pretend there's a trailer
     throttle_pct: float = 0.0
     fuel_pct: float = 64.0
     maf_gps: float = 0.0           # mass air flow, grams of air per second
@@ -185,12 +186,16 @@ class World:
             # (the fault heats it faster, so it's over 240 F within about a minute)
             self.coolant_f += ((250 - self.coolant_f) * 0.04 if self.overheat
                                else (195 - self.coolant_f) * 0.005) * dt
-            # Transmission fluid settles around 175 F, a bit hotter when working hard
-            self.trans_f += (165 + self.throttle_pct * 0.4 - self.trans_f) * 0.002 * dt
+            # Transmission fluid settles around 175 F, a bit hotter when working
+            # hard, and hotter again pulling a trailer
+            self.trans_f += (165 + self.throttle_pct * 0.4 + (25 if self.towing else 0)
+                             - self.trans_f) * 0.002 * dt
             self.battery_v = 14.1  # alternator charging
             # Air flow: ~2.5 g/s at idle, more with throttle. Tuned so steady
             # town driving gives about 22 MPG, like the real V6.
-            self.maf_gps = 2.5 + 0.45 * self.throttle_pct
+            # A trailer needs about 40% more throttle air for the same speed
+            # (roughly 16 MPG instead of 22)
+            self.maf_gps = 2.5 + 0.45 * self.throttle_pct * (1.4 if self.towing else 1.0)
             # Burn the matching fuel out of the tank (14.7 g air per g fuel)
             gallons = self.maf_gps * dt / (14.7 * 2748.0)
             self.fuel_pct = max(0.0, self.fuel_pct - gallons / self.tank_gallons * 100)

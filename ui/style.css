@@ -180,6 +180,12 @@ body.panel-hidden #status { display: none; }
 .fuel-left { font-size: 2.2vh; }
 .fuel-rows > div { font-size: 2.1vh; padding: 1vh 0; }
 .fuel-card .pill { align-self: flex-start; background: var(--panel); }
+/* Towing mode switch (Fuel page) and its reminder chip in the status panel */
+.fuel-card .tow-toggle.on { background: var(--accent); color: #fff; }
+.tow-chip { display: flex; align-items: center; gap: 0.6vw; align-self: flex-start;
+  padding: 0.8vh 1vw; border-radius: 999px; background: var(--on-bg); color: var(--text);
+  font-size: 1.8vh; font-weight: 600; }
+.tow-chip svg { width: 2.6vh; height: 2.6vh; }
 .fuel-chart { flex: 1; display: flex; flex-direction: column; gap: 1vh; min-height: 0; }
 .fuel-chart .bars { flex: 1; display: flex; align-items: flex-end; gap: 0.5vw; border-bottom: 1px solid var(--line); min-height: 8vh; }
 .fuel-chart .bars div { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
@@ -603,6 +609,7 @@ button svg, button i, button b { pointer-events: none; }
 .tile small { font-size: calc(1.8vh * var(--ts)); }
 .codes-head .muted { font-size: calc(1.8vh * var(--ts)); }
 .pill { font-size: calc(2.0vh * var(--ts)); }
+.tow-chip { font-size: calc(1.8vh * var(--ts)); }
 #codes-list li { font-size: calc(2.2vh * var(--ts)); }
 #codes-list .tag { font-size: calc(1.5vh * var(--ts)); }
 .upd-message { font-size: calc(2.2vh * var(--ts)); }

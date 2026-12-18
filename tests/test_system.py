@@ -352,3 +352,13 @@ async def test_car_broadcasts_reach_the_screen(unit):
     assert bus["seen"] is True
     assert bus["gear"] == "R" and bus["doors_open"] == ["fl"] and bus["low_beam"] is True
     assert bus["odometer_mi"] > 0
+
+
+async def test_towing_mode_reaches_the_range_and_the_pretend_car(unit):
+    await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": True})
+    assert unit.store.value("settings", "towing") is True
+    assert unit.world.towing is True                 # the simulator now pulls a pretend trailer
+    await asyncio.sleep(1.2)                         # the fuel numbers update once a second
+    assert unit.store.value("fuel", "towing") is True
+    await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": False})
+    assert unit.world.towing is False

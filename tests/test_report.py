@@ -72,3 +72,15 @@ def test_cold_engine_after_a_long_drive_is_flagged():
     for _ in range(700):
         rep.sample(1.0)
     assert not by_name(rep.build())["Engine warm-up"]["ok"]
+
+
+def test_towing_drive_is_marked():
+    rep, store = make()
+    rep.sample(1.0)
+    assert rep.build()["towing"] is False
+    rep.reset()
+    store.update("settings", towing=True)            # trailer on for part of the drive
+    rep.sample(1.0)
+    store.update("settings", towing=False)
+    rep.sample(1.0)
+    assert rep.build()["towing"] is True

@@ -173,6 +173,7 @@ def format_report(report: dict | None, start: dt.datetime, cut_short: bool) -> s
         f"Average:        {val('average_mpg', ' mpg')}",
         f"Fuel used:      {val('fuel_used_gallons', ' gal')}",
         f"Range left:     {val('range_miles', ' mi')}",
+        f"Towing:         {'yes' if report.get('towing') else 'no'}",
         "",
         "Health check:" + ("  all good" if report.get("all_ok") else ""),
     ]

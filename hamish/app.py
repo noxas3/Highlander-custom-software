@@ -144,6 +144,7 @@ class HeadUnit:
         from .sim.world import World
 
         self.world = World()
+        self.world.towing = bool(self.store.value("settings", "towing"))   # saved Towing mode
         self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
         self.sim_ecu.start()
         self.tasks.append(asyncio.create_task(self._step_world()))
@@ -212,6 +213,9 @@ class HeadUnit:
         """Keep the CarPlay window in step with what should be on screen."""
         if section in ("ui", "camera", "power", "phone", "alerts"):
             asyncio.get_running_loop().create_task(self._sync_carplay_window())
+        if section == "settings" and self.world is not None:
+            # Simulator: Towing mode on = the pretend car pulls a pretend trailer
+            self.world.towing = bool(self.store.value("settings", "towing"))
         if section == "phone":
             self._phone_and_music()
 

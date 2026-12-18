@@ -192,6 +192,10 @@
             <div class="fuel-gauge"><i id="fuel-gauge-fill"></i></div>
             <div class="fuel-left" id="fuel-left">--</div>
             <p class="muted small" id="fuel-reserve"></p>
+            <!-- Towing mode: tap when a trailer is hooked up. The range then
+                 uses the towing MPG average and the status panel shows the
+                 transmission temperature. Works while driving (one tap). -->
+            <button class="pill tow-toggle" id="fuel-towing" aria-pressed="false">Towing: off</button>
           </div>
           <div class="fuel-card">
             <label>Right now</label>
@@ -199,7 +203,7 @@
             <div class="sys-rows fuel-rows">
               <div><label>This drive</label><span id="fuel-drive">--</span></div>
               <div><label>Trip</label><span id="fuel-trip">--</span></div>
-              <div><label>Average, last ~100 mi</label><span id="fuel-avg">--</span></div>
+              <div><label id="fuel-avg-label">Average, last ~100 mi</label><span id="fuel-avg">--</span></div>
             </div>
             <button class="pill" id="fuel-reset">Reset trip</button>
           </div>
@@ -367,6 +371,11 @@
       <!-- Live warnings (hamish/alerts.py): new ones show here with a chime
            until the driver taps X. Styled after TrailCurrent's alarm banner. -->
       <div class="alert-banner" id="alert-banner"></div>
+      <!-- Towing mode is on: a reminder (tap = Fuel page, where it's switched off) -->
+      <button class="tow-chip hidden" id="tow-chip" data-view="fuel" aria-label="Towing mode is on. Open the Fuel page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h13v10H2zM15 12h7v2h-7z"/><circle cx="7" cy="18" r="2.5"/></svg>
+        Towing
+      </button>
       <!-- What shows here is picked in Settings > Layout > Status panel shows -->
       <div class="clock" id="clock" data-part="clock">--:--</div>
       <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>

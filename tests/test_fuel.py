@@ -88,3 +88,27 @@ def test_offline_car_shows_nothing_new(fuel):
     store.update("car", online=False)
     service.step(1.0)
     assert store.value("fuel", "range_miles") is None
+
+
+def test_towing_uses_its_own_average_for_the_range(fuel, tmp_path):
+    service, store = fuel
+    normal = service.average_mpg
+    store.update("settings", towing=True)            # Towing mode switched on
+    service.step(1.0)
+    f = store.get("fuel")
+    assert f["towing"] is True
+    assert f["average_mpg"] == pytest.approx(15.0)    # the towing guess until it learns
+    assert f["range_miles"] == shown_range(50, 19.2, service.towing_average_mpg, 20.0)
+    assert f["range_miles"] < shown_range(50, 19.2, normal, 20.0)   # a trailer means less range
+    drive(service, store, 60, 60 / 12 * 14.7 * 2748 / 3600, 600)    # 10 miles towing at 12 MPG
+    assert 12 < service.towing_average_mpg < 15        # learns Hamish's towing MPG...
+    assert service.average_mpg == pytest.approx(normal)   # ...without touching the normal one
+    # Trailer off: the range goes back to the normal average straight away
+    store.update("settings", towing=False)
+    service.step(1.0)
+    assert store.value("fuel", "average_mpg") == pytest.approx(normal, abs=0.05)
+    # Both averages are kept over a restart
+    service.save()
+    again = FuelService(FuelConfig(path=str(tmp_path / "fuel.json")), store)
+    assert again.towing_average_mpg == pytest.approx(service.towing_average_mpg)
+    assert again.average_mpg == pytest.approx(service.average_mpg)

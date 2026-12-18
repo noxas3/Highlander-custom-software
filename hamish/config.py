@@ -146,6 +146,10 @@ class FuelConfig:
     default_mpg: float = 22.0
     # The average used for range covers roughly the last this-many miles
     average_over_miles: float = 100.0
+    # Towing mode (Fuel page): starting guess for the TOWING average, until
+    # Hamish has towed enough to learn its own. Pulling a trailer typically
+    # costs a V6 a quarter to a third of its MPG.
+    towing_default_mpg: float = 15.0
     # Saved trip and average numbers (must be on the writable data area)
     path: str = "/opt/hamish/fuel.json"
 

@@ -21,6 +21,10 @@ What the page shows
   * Trip: since you last pressed "Reset trip" (kept between drives).
   * Average: roughly the last 100 miles. This is what the range uses, because
     one hill or one traffic jam shouldn't swing the range wildly.
+  * Towing mode (a switch on this page; Hamish tows a trailer now and then):
+    while it's on, the miles and fuel go into a separate TOWING average and
+    the range uses that, because a trailer can cost a third of the MPG. The
+    normal average isn't touched, so it's still right once the trailer's off.
   * Range: fuel left x average MPG, MINUS a hidden 20-mile reserve.
     So when the screen says 0 mi there are still about 20 miles of fuel to
     find a gas station (Trae's rule). It never shows below 0.
@@ -83,6 +87,10 @@ class FuelService:
         # doesn't jump about.
         self.avg_miles = float(saved.get("avg_miles", 50.0))
         self.avg_gallons = float(saved.get("avg_gallons", 50.0 / config.default_mpg))
+        # Towing average: the same idea, but only learned while Towing mode is
+        # on. Starts as 50 pretend miles at the towing guess.
+        self.tow_miles = float(saved.get("tow_miles", 50.0))
+        self.tow_gallons = float(saved.get("tow_gallons", 50.0 / config.towing_default_mpg))
         self.trip_miles = float(saved.get("trip_miles", 0.0))
         self.trip_gallons = float(saved.get("trip_gallons", 0.0))
         self.drive_miles = 0.0     # "this drive" always starts at zero
@@ -109,6 +117,7 @@ class FuelService:
     def save(self) -> None:
         """Write to a temp file then rename, so a power cut can't leave half a file."""
         data = {"avg_miles": self.avg_miles, "avg_gallons": self.avg_gallons,
+                "tow_miles": self.tow_miles, "tow_gallons": self.tow_gallons,
                 "trip_miles": self.trip_miles, "trip_gallons": self.trip_gallons}
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +133,22 @@ class FuelService:
     # ---------------------------------------------------------------- maths
     @property
     def average_mpg(self) -> float:
+        """The normal (not towing) average."""
         return self.avg_miles / self.avg_gallons if self.avg_gallons > 0 else self.config.default_mpg
+
+    @property
+    def towing(self) -> bool:
+        """Towing mode switch (Fuel page; kept with the other settings)."""
+        return bool(self.store.value("settings", "towing", False))
+
+    @property
+    def towing_average_mpg(self) -> float:
+        return self.tow_miles / self.tow_gallons if self.tow_gallons > 0 else self.config.towing_default_mpg
+
+    @property
+    def range_mpg(self) -> float:
+        """The average the range is worked out from: towing or normal."""
+        return self.towing_average_mpg if self.towing else self.average_mpg
 
     def step(self, dt: float) -> None:
         """Take one reading from the car and add it up (called every second)."""
@@ -147,10 +171,15 @@ class FuelService:
             self.trip_miles += miles
             self.trip_gallons += gallons
             # Running average that forgets old driving: every mile driven
-            # shrinks the old totals a little (by e^(-miles/100))
+            # shrinks the old totals a little (by e^(-miles/100)).
+            # Miles with a trailer go into the towing average instead.
             keep = math.exp(-miles / self.config.average_over_miles)
-            self.avg_miles = self.avg_miles * keep + miles
-            self.avg_gallons = self.avg_gallons * keep + gallons
+            if self.towing:
+                self.tow_miles = self.tow_miles * keep + miles
+                self.tow_gallons = self.tow_gallons * keep + gallons
+            else:
+                self.avg_miles = self.avg_miles * keep + miles
+                self.avg_gallons = self.avg_gallons * keep + gallons
             instant = round(min(99.0, speed / gph), 1) if speed >= 1 and gph > 0 else 0.0
             self._add_to_chart(miles, gallons, dt)
 
@@ -177,7 +206,7 @@ class FuelService:
 
     def _publish(self, instant: float | None) -> None:
         c = self.config
-        avg = self.average_mpg
+        avg = self.range_mpg          # towing average while Towing mode is on
         level = self.level
         self.store.update(
             "fuel",
@@ -187,7 +216,10 @@ class FuelService:
             drive_gallons=round(self.drive_gallons, 2),
             trip_mpg=mpg(self.trip_miles, self.trip_gallons),
             trip_miles=round(self.trip_miles, 1),
-            average_mpg=round(avg, 1),
+            average_mpg=round(avg, 1),                     # the one the range uses
+            towing=self.towing,
+            normal_average_mpg=round(self.average_mpg, 1),
+            towing_average_mpg=round(self.towing_average_mpg, 1),
             level_pct=None if level is None else round(level, 1),
             gallons_left=None if level is None else round(level / 100 * c.tank_gallons, 1),
             range_miles=None if level is None else shown_range(level, c.tank_gallons, avg, c.reserve_miles),

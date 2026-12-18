@@ -143,3 +143,15 @@ def test_red_easing_off_turns_amber_straight_away():
     store.update("car", coolant_f=232.0)            # cooling, but still hot
     run_for(watcher, clock, 1)
     assert active_ids(store) == ["hot"]
+
+
+def test_hot_transmission_only_once_its_reading_is_confirmed():
+    store, clock, watcher = make()
+    store.update("car", trans_f=245.0)
+    store.update("obd", unverified=["trans_f"])      # Tacoma data, not checked on Hamish yet
+    run_for(watcher, clock, 10)
+    assert active_ids(store) == []
+    store.update("obd", unverified=[])               # confirmed in the car (verified=True)
+    run_for(watcher, clock, 6)
+    assert active_ids(store) == ["trans_hot"]
+    assert "245" in store.value("alerts", "active")[0]["detail"]
