@@ -319,6 +319,7 @@
             <button data-tab="theme">Theme</button>
             <button data-tab="layout">Layout</button>
             <button data-tab="data">Data</button>
+            <button data-tab="wheel">Wheel</button>
             <button data-tab="software">Software</button>
           </nav>
         </div>
@@ -417,6 +418,19 @@
               whenever the NAS can be reached, usually in the driveway on your home Wi-Fi.</p>
           </div>
 
+          <!-- Steering-wheel buttons: teach the screen which button is which (hamish/wheel.py) -->
+          <div class="tab-panel hidden" data-panel="wheel">
+            <p class="muted small" id="wheel-help">Teach the screen your steering-wheel buttons:
+              tap Learn buttons with your hands off the wheel, then press and hold a wheel
+              button and tap what it should do. Locked while driving.</p>
+            <div class="sys-rows" id="wheel-list"></div>
+            <p class="upd-message" id="wheel-message"></p>
+            <div class="wheel-actions hidden" id="wheel-actions"></div>
+            <div class="sys-buttons">
+              <button class="pill primary" data-cmd="wheel.learn" id="wheel-learn">Learn buttons</button>
+              <button class="pill hidden" data-cmd="wheel.done" id="wheel-done">Done</button>
+            </div>
+          </div>
           <div class="tab-panel hidden" data-panel="software">
             <div class="sys-rows">
               <div><label>Installed version</label><span id="upd-current">-</span></div>

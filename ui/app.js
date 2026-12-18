@@ -166,6 +166,7 @@ function render() {
   renderGps(state.gps || {});
   renderPower(state.power || {});
   renderUpdate(state.update || {});
+  renderWheel(state.wheel || {});
   renderSettings(state.settings || {});
   checkSplash();
 }
@@ -1522,6 +1523,31 @@ function renderUpdate(u) {
   $("upd-badge").classList.toggle("hidden", !u.available);  // dot on the gear icon
 }
 
+// ------------------------------------------------------------- wheel buttons
+// Settings > Wheel: the learned buttons, and while learning, the actions to
+// give the button being held (hamish/wheel.py)
+function renderWheel(w) {
+  const buttons = w.buttons || [];
+  $("wheel-list").innerHTML = buttons.length
+    ? buttons.map((b, i) =>
+        `<div><label>Wire ${b.wire} at ${b.reading}</label><span>${b.label}
+           <button class="pill danger" data-wheel-forget="${i}">Forget</button></span></div>`).join("")
+    : `<div><label>No buttons learned yet</label><span></span></div>`;
+  let message = w.message || "";
+  if (w.learning && w.captured) message = `Button held (wire ${w.captured.wire}, reading ${w.captured.reading}). What should it do?`;
+  $("wheel-message").textContent = message;
+  // The action choices only show while a held button is waiting for one
+  const picking = Boolean(w.learning && w.captured);
+  $("wheel-actions").classList.toggle("hidden", !picking);
+  if (picking) {
+    $("wheel-actions").innerHTML = (w.actions || []).map(([key, label]) =>
+      `<button class="pill" data-wheel-action="${key}">${label}</button>`).join("") +
+      `<button class="pill" data-wheel-action="none">Nothing</button>`;
+  }
+  $("wheel-learn").classList.toggle("hidden", Boolean(w.learning));
+  $("wheel-done").classList.toggle("hidden", !w.learning);
+}
+
 // ------------------------------------------------------------------ overlay
 function showOverlay(title, text, buttons) {
   $("overlay-title").textContent = title;
@@ -1712,6 +1738,9 @@ document.addEventListener("click", (event) => {
   if (t.dataset.dial) return send({ cmd: "phone.dial", number: t.dataset.dial });
   if (t.dataset.tone) return send({ cmd: "phone.key", key: t.dataset.tone });
   if (t.id === "call-keys-btn") { callKeysOpen = !callKeysOpen; return renderCall(state.phone || {}); }
+
+  if (t.dataset.wheelAction) return send({ cmd: "wheel.assign", action: t.dataset.wheelAction });
+  if (t.dataset.wheelForget) return send({ cmd: "wheel.forget", index: Number(t.dataset.wheelForget) });
 
   const st = state.settings || {};
   if (t.dataset.tab) {

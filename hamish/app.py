@@ -42,6 +42,7 @@ from .resume import ResumeService
 from .startup_image import StartupImage
 from .state import StateStore
 from .watchdog import Watchdog
+from .wheel import WheelButtons
 from .update.service import UpdateService
 from .wifi.service import NmcliWifi, SimWifi, WifiService
 from .gps.service import GpsService, SimGps
@@ -130,6 +131,10 @@ class HeadUnit:
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
         # Screen brightness: Day / Night / dash dimmer (needs settings + io)
         self.brightness = BrightnessService(self.store, SimBrightness() if c.simulate else pick_backend(c.display.backlight))
+        # Steering-wheel buttons, learned on Settings > Wheel (hamish/wheel.py)
+        self.wheel = WheelButtons(self.store, Path(c.settings.path).parent / "wheel.json",
+                                  self._wheel_action, moving=self.settings.moving)
+        self.climate.on_wheel = self.wheel.reading
         # The startup picture is kept next to settings.json
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
@@ -245,6 +250,39 @@ class HeadUnit:
         self.drivelog.begin()
         self.fuel.new_drive()
         asyncio.get_running_loop().create_task(self.music.wake_up(getattr(self, "_was_playing", False)))
+
+    async def _wheel_action(self, action: str) -> None:
+        """Carry out what a steering-wheel button was set to do."""
+        volume = int(self.store.value("music", "volume") or 0)
+        if action == "volume_up":
+            await self.music.set_volume(volume + 4)
+        elif action == "volume_down":
+            await self.music.set_volume(volume - 4)
+        elif action == "mute":
+            if volume > 0:
+                self._volume_before_mute = volume
+                await self.music.set_volume(0)
+            else:
+                await self.music.set_volume(getattr(self, "_volume_before_mute", 30))
+        elif action == "next":
+            await self.music.next()
+        elif action == "prev":
+            await self.music.previous()
+        elif action == "play_pause":
+            await self.music.toggle()
+        elif action == "answer_hangup":
+            calls = self.store.value("phone", "calls") or []
+            if any(c.get("state") in ("incoming", "waiting") for c in calls):
+                await self.phone.answer()
+            elif calls:
+                await self.phone.hangup()
+        elif action == "source":
+            # Step through the music inputs in the order the screen lists them
+            names = [n for n, _ in self.store.value("music", "sources") or []]
+            current = self.store.value("music", "source")
+            if names:
+                nxt = names[(names.index(current) + 1) % len(names)] if current in names else names[0]
+                await self.music.set_source(nxt)
 
     def _before_poweroff(self) -> None:
         # Save the last numbers and tell the Pico we're going down
@@ -379,6 +417,14 @@ class HeadUnit:
                 await self.music.set_volume(cmd["value"])
             elif name == "alerts.ack":
                 self.alerts.acknowledge(str(cmd.get("id", "")))
+            elif name == "wheel.learn":
+                self.wheel.start_learning()
+            elif name == "wheel.assign":
+                self.wheel.assign(str(cmd["action"]))
+            elif name == "wheel.forget":
+                self.wheel.forget(int(cmd["index"]))
+            elif name == "wheel.done":
+                self.wheel.stop_learning()
             elif name == "settings.set":
                 self.settings.change(cmd["key"], cmd["value"])
             elif name == "settings.save_theme":
@@ -491,6 +537,9 @@ class HeadUnit:
         elif name == "sim.overheat":
             w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
             self.store.update("ui", sim_overheat=w.overheat)
+        elif name == "sim.wheel" and self.sim_pico:
+            # Pretend a steering-wheel button wire settled at this reading
+            self.sim_pico.wheel(int(cmd["wire"]), int(cmd["reading"]))
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):

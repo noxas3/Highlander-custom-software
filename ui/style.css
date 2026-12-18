@@ -315,6 +315,9 @@ button.temp { background: none; padding: 0; }
 .upd-message { font-size: 2.2vh; min-height: 1.4em; margin: 0; }
 .upd-message.error { color: var(--danger); }
 .sys-buttons { display: flex; gap: 1vw; }
+/* Settings > Wheel: action choices for the held button, big enough to tap */
+.wheel-actions { display: flex; flex-wrap: wrap; gap: 1vh 1vw; margin: 1vh 0 2vh; }
+.wheel-actions .pill { min-height: 7vh; }
 .pill.primary { background: var(--accent); color: #fff; }
 .pill:disabled { opacity: 0.35; }
 .small { font-size: 1.8vh; line-height: 1.5; }

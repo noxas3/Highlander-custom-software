@@ -28,6 +28,9 @@ class SimulatedPico:
         self.holds = 0                    # how many HOLDs the Pi sent ("Keep showing")
         self.last_heartbeat = 0.0
         self.received: list[str] = []      # every line we were sent (handy in tests)
+        # Like the real Pico at start-up: both wheel-button wires settle at "no button"
+        for wire in (1, 2):
+            self.wheel(wire, 3990)
 
     # ---------------------------------------------- the "transport" methods
     async def readline(self) -> str:
@@ -63,6 +66,10 @@ class SimulatedPico:
         c = self.world.climate
         c.mode, c.ac, c.fan = "defrost", True, max(c.fan, 7)
         self._lines.put_nowait("EVENT DEFROST_BUTTON")
+
+    def wheel(self, wire: int, reading: int) -> None:
+        """Pretend a steering-wheel button wire settled at a reading (firmware swc.c)."""
+        self._lines.put_nowait(f"SWC {wire} {reading}")
 
     # ------------------------------------------------------------ internals
     def _apply(self, word: str, raw: str) -> str:
