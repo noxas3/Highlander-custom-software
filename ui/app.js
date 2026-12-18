@@ -181,13 +181,18 @@ function renderAlerts(alerts) {
   // Room for two banners; on a short screen (like the 7 inch test screen) only
   // one, so the speed and readings stay in view. The rest wait as "+N more".
   const room = window.innerHeight < 600 ? 1 : 2;
-  $("alert-banner").innerHTML = loud.slice(0, room).map((a) =>
+  const html = loud.slice(0, room).map((a) =>
     `<div class="alert ${a.level}">
        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm0 6 .9 7h-1.8L12 8zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg>
        <span><b>${escapeHtml(a.title)}</b>${escapeHtml(a.detail)}</span>
        <button data-ack="${escapeHtml(a.id)}" aria-label="Got it">✕</button>
      </div>`).join("")
     + (loud.length > room ? `<div class="alert more">+${loud.length - room} more</div>` : "");
+  // Only rebuild the banner when the warnings actually change. The screen
+  // redraws on every state update (several times a second), and rebuilding
+  // restarts each banner's slide-in animation, which made them blink.
+  const banner = $("alert-banner");
+  if (banner.dataset.html !== html) { banner.innerHTML = html; banner.dataset.html = html; }
 
   // Red card: the newest unacknowledged danger warning, unless reversing
   const danger = loud.find((a) => a.level === "danger");
