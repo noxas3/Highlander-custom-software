@@ -378,6 +378,12 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 .apps { display: flex; gap: 0.6vw; }
 .apps button { width: 8.5vh; height: 8.5vh; font-size: 4vh; display: grid; place-items: center; background: transparent; color: var(--muted); }
 .apps button.active { background: var(--panel-2); color: var(--text); }
+/* Sage and Trail themes: the open app is marked with a green line under its
+   icon instead of a grey box, like the bottom bar on TrailCurrent's Fireside */
+body[data-skin="sage"] .apps button.active, body[data-skin="trail"] .apps button.active {
+  background: transparent; color: var(--accent); }
+body[data-skin="sage"] .apps button.active::after, body[data-skin="trail"] .apps button.active::after {
+  content: ""; position: absolute; left: 18%; right: 18%; bottom: 0.4vh; height: 0.5vh; border-radius: 1vh; background: var(--accent); }
 .climate { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.9vw; }
 .chev { width: 6.5vh; height: 8.5vh; font-size: 5vh; line-height: 1; background: transparent; color: var(--muted); }
 .chev.small { width: 5.5vh; height: 6.5vh; font-size: 3.6vh; background: var(--panel-2); }
@@ -544,6 +550,11 @@ button svg, button i, button b { pointer-events: none; }
    small print bigger: 1 = normal, 1.3 = large. "Auto" picks large on
    screens under 600 px tall (see applyTextSize in app.js). */
 :root { --ts: 1; }
+/* Climate dial screen's small print */
+.clim-temps { font-size: calc(2vh * var(--ts)); }
+.clim-center small { font-size: calc(2vh * var(--ts)); }
+.clim-fan label { font-size: calc(2.2vh * var(--ts)); }
+.clim-tiles button { font-size: calc(2vh * var(--ts)); }
 .placeholder p { font-size: calc(2.2vh * var(--ts)); }
 .times { font-size: calc(1.8vh * var(--ts)); }
 .library li.drive-head { font-size: calc(1.7vh * var(--ts)); }
