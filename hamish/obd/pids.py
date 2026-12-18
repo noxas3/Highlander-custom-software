@@ -162,12 +162,27 @@ class EnhancedPid:
     decimals: int = 0
     length: int = 2          # how many data bytes the answer must carry after the data ID
     verified: bool = False   # True only once checked on Hamish itself (see above)
+    id_bytes: int = 2        # 2 for service 0x22 data IDs, 1 for Toyota's older service 0x21
+    # Other ways to ask for the same value, tried when this one gets no answer
+    backups: tuple["EnhancedPid", ...] = ()
+    for_engine: str = ""     # "v6" / "4cyl": which engine this way of asking is known from
 
+
+# BACKUP way to ask (added 18 Dec 2026): Toyota's older service 0x21 with
+# local ID 0x82. Known from a 2018 4-cylinder Tacoma and a Lexus GX460:
+# bytes A,B = pan temperature, C,D = torque converter, C = (256A+B)/256 - 40.
+# Tried when 0x22 0x1627 gets no answer. Also UNVERIFIED on Hamish.
+TRANS_TEMP_21 = EnhancedPid(
+    "trans_f", "Transmission temp", "F", 0x21, 0x82, (0x7E1, 0x701),
+    lambda d: round(((d[0] * 256 + d[1]) / 256 - 40) * 9 / 5 + 32, 1),
+    length=2, id_bytes=1, for_engine="4cyl",
+)
 
 TRANS_TEMP = EnhancedPid(
     "trans_f", "Transmission temp", "F", 0x22, 0x1627, (0x7E1, 0x701),
     # Same as (A*459/255)+(B*1.6/255)-40, i.e. Celsius = A + B/256 - 40, shown in F
     lambda d: round((d[0] * 459 / 255) + (d[1] * 1.6 / 255) - 40, 1),
+    backups=(TRANS_TEMP_21,), for_engine="v6",
 )
 ENHANCED_PIDS: list[EnhancedPid] = [TRANS_TEMP]
 

@@ -73,6 +73,8 @@ class World:
     tank_gallons: float = 19.2
     gear: str = "P"                # P, R, N, D
     acc_on: bool = True            # key in accessory/on
+    vin: str = "5TDJZRFH0KS123456"  # a made-up VIN shaped like a 2019 Toyota SUV's
+    trans_old_style: bool = False  # True = transmission only answers Toyota's older 0x21 0x82
     headlights: bool = False       # simulator button: lights on = night theme
     dash_dim: int = 100            # dash dimmer wheel, % (simulator button steps it down)
     # ---- body things the real car broadcasts on CAN (hamish/canbus)

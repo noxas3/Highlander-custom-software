@@ -123,8 +123,16 @@ class SimulatedEcu:
         self.bus.send(can.Message(arbitration_id=reply_id, data=data, is_extended_id=False))
 
     def _trans_answer(self, request: bytes) -> bytes | None:
-        """The transmission computer: only Toyota's 0x22 0x1627 (fluid temp)."""
-        if not self.world.acc_on or request[:3] != bytes([0x22, 0x16, 0x27]):
+        """The transmission computer: Toyota's 0x22 0x1627 (fluid temp), or, if
+        world.trans_old_style, only the older 0x21 0x82 (pan + converter)."""
+        if not self.world.acc_on:
+            return None
+        if getattr(self.world, "trans_old_style", False):
+            if request[:2] != bytes([0x21, 0x82]):
+                return None
+            raw = int(((self.world.trans_f - 32) * 5 / 9 + 40) * 256)   # (256A+B)/256 - 40 = C
+            return bytes([0x61, 0x82, raw >> 8, raw & 0xFF, raw >> 8, raw & 0xFF])
+        if request[:3] != bytes([0x22, 0x16, 0x27]):
             return None
         # Undo (A*459/255)+(B*1.6/255)-40: A = whole degrees C + 40, B = fraction * 256
         c = (self.world.trans_f - 32) * 5 / 9 + 40
@@ -144,6 +152,10 @@ class SimulatedEcu:
             if value is None:
                 return None
             return bytes([0x41, pid]) + value
+
+        if service == 0x09 and request[1:2] == b"\x02":
+            # VIN (made up, but shaped like a 2019 Toyota SUV's: "K" = 2019)
+            return bytes([0x49, 0x02, 0x01]) + w.vin.encode("ascii")
 
         if service in (0x03, 0x07):
             codes = w.stored_codes if service == 0x03 else w.pending_codes

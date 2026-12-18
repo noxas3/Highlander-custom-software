@@ -30,6 +30,11 @@ class ObdConfig:
     poll_interval: float = 0.25
     # How long to wait for an answer before giving up on one request.
     timeout: float = 0.5
+    # What's been looked up about the car's VIN (its engine), kept between drives
+    vin_file: str = "/opt/hamish/vin.json"
+    # Look the VIN up online (NHTSA's free decoder) when there's internet,
+    # to learn the engine and ask for the transmission temperature the right way
+    vin_lookup: bool = True
 
 
 @dataclass
@@ -265,6 +270,9 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.datalog.folder = str(Path(tempfile.gettempdir()) / "hamish-sim-drives")
         if config.datalog.nas_settings == DataLogConfig.nas_settings:
             config.datalog.nas_settings = str(Path(tempfile.gettempdir()) / "hamish-sim-nas.json")
+        if config.obd.vin_file == ObdConfig.vin_file:
+            config.obd.vin_file = str(Path(tempfile.gettempdir()) / "hamish-sim-vin.json")
+            config.obd.vin_lookup = False   # no internet look-ups from the simulator
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         config.music.radio_enabled = True   # the pretend car has the optional radio stick
