@@ -445,7 +445,8 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 #status:has(.alert-banner:not(:empty)) .speed { font-size: 9vh; }
 .alert-banner { display: flex; flex-direction: column; gap: 0.8vh; margin-bottom: 1.2vh; }
 .alert { display: flex; align-items: center; gap: 0.8vw; padding: 1.2vh 0.8vw; border-radius: 12px;
-  background: #ffb020; color: #1a1200; font-size: 1.8vh; animation: alert-in 0.4s ease-out; }
+  background: #ffb020; color: #1a1200; font-size: 1.8vh; }
+.alert.fresh { animation: alert-in 0.4s ease-out; }   /* slides in once, when it first appears */
 .alert.danger { background: #d92d2d; color: #fff; }
 .alert.more { justify-content: center; background: var(--panel-2); color: var(--muted); }
 .alert svg { flex: none; width: 3.2vh; height: 3.2vh; }
