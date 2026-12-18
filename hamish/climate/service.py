@@ -61,6 +61,8 @@ class ClimateService:
         self.transport = None
         # Called with (wire, reading) when a wheel button settles (see hamish/wheel.py)
         self.on_wheel = None
+        # Called with every raw line from the Pico (drive recording, hamish/replay.py)
+        self.on_raw_line = None
         self.auto = AutoClimate()
         self._last_status = 0.0
         # What mode/fan were before defrost, so turning defrost off restores them
@@ -115,6 +117,8 @@ class ClimateService:
 
     # ================================================ handling Pico lines
     def _handle_line(self, line: str) -> None:
+        if self.on_raw_line:
+            self.on_raw_line(line)
         message = protocol.parse_line(line)
         if message is None:
             return

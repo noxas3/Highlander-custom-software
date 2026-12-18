@@ -64,6 +64,8 @@ class HeadUnit:
         self.world = None   # the pretend car, only in simulation mode
         self.sim_ecu = None
         self.sim_pico = None
+        self.replay = None      # (recording, clock) when replaying a recorded drive
+        self.recorder = None    # records this drive (in the car)
 
     # ================================================================ setup
     async def start(self) -> None:
@@ -79,6 +81,18 @@ class HeadUnit:
         self.broadcast = BroadcastListener(self.store, c.obd.interface, c.obd.channel)
         self.fuel = FuelService(c.fuel, self.store)
         self.climate = ClimateService(c.climate, self.store, self._open_climate_transport)
+        if c.record.enabled and not c.simulate:
+            # Record this drive for desk replays (hamish/replay.py)
+            from .replay import Recorder
+
+            self.recorder = Recorder(c.record.folder, c.record.keep, c.record.all_can)
+            try:
+                self.recorder.open()
+                self.recorder.listen_to_can(c.obd.interface, c.obd.channel)
+                self.climate.on_raw_line = self.recorder.pico_line
+            except OSError as exc:
+                log.warning("Can't record this drive: %s", exc)
+                self.recorder = None
         self.camera = CameraService(c.camera, self.store)
         self.camera_source = TestPatternCamera(c.camera) if c.simulate else FfmpegCamera(c.camera)
         self.carplay = CarPlayManager(c.carplay, self.store, simulate=c.simulate)
@@ -165,7 +179,20 @@ class HeadUnit:
 
         self.world = World()
         self.world.towing = bool(self.store.value("settings", "towing"))   # saved Towing mode
-        self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
+        if self.config.replay:
+            # Replaying a real drive: the recording plays the car's part on
+            # the CAN bus instead of the pretend engine computer
+            from .replay import ReplayClock, ReplayEcu, load_recording
+
+            recording = load_recording(self.config.replay)
+            clock = ReplayClock(self.config.replay_speed)
+            self.replay = (recording, clock)
+            self.world.loop_drive_cycle = False
+            self.sim_ecu = ReplayEcu(recording, clock, channel=self.config.obd.channel)
+            log.info("Replaying %s (%.0f s of driving) at %gx", self.config.replay, recording.length,
+                     self.config.replay_speed)
+        else:
+            self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
         self.sim_ecu.start()
         self.tasks.append(asyncio.create_task(self._step_world()))
 
@@ -175,6 +202,10 @@ class HeadUnit:
             await asyncio.sleep(0.1)
 
     def _open_climate_transport(self):
+        if self.replay:
+            from .replay import ReplayPico
+
+            return ReplayPico(*self.replay)
         if self.config.simulate:
             from .sim.pico import SimulatedPico
 
@@ -221,6 +252,8 @@ class HeadUnit:
         self.fuel.save()
         asyncio.get_running_loop().create_task(self.music.go_quiet())
         self.climate.send_shutdown()
+        if self.recorder:
+            self.recorder.close()      # finish the drive recording properly
 
     async def stop(self) -> None:
         for task in self.tasks:
@@ -228,6 +261,8 @@ class HeadUnit:
         await asyncio.gather(*self.tasks, return_exceptions=True)
         if self.sim_ecu:
             self.sim_ecu.stop()
+        if self.recorder:
+            self.recorder.close()
 
     # ======================================================= screen logic
     def _in_background(self, job) -> None:

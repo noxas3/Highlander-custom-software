@@ -165,6 +165,16 @@ class DataLogConfig:
 
 
 @dataclass
+class RecordConfig:
+    # Record every drive's CAN messages and Pico lines, so the drive can be
+    # replayed at a desk (python -m hamish --replay FILE). See hamish/replay.py.
+    enabled: bool = True
+    folder: str = "/opt/hamish/recordings"   # must be on the writable data area
+    keep: int = 20                           # newest drives kept
+    all_can: bool = False                    # true = every CAN message, not just the ones we use
+
+
+@dataclass
 class GpsConfig:
     # A USB GPS dongle (any that sends standard NMEA, e.g. u-blox 7 or 8 based).
     # "auto" = find it in /dev/serial/by-id by a name with GPS, GNSS or u-blox
@@ -196,6 +206,9 @@ class ServerConfig:
 @dataclass
 class Config:
     simulate: bool = False
+    replay: str = ""              # a recorded drive to play back instead of the pretend car (--replay)
+    replay_speed: float = 1.0     # 4 = four times faster than real life
+    record: RecordConfig = field(default_factory=RecordConfig)
     obd: ObdConfig = field(default_factory=ObdConfig)
     climate: ClimateConfig = field(default_factory=ClimateConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
