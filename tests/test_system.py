@@ -378,3 +378,13 @@ async def test_wifi_join_runs_alongside_and_is_locked_while_driving(unit):
         if unit.store.value("wifi", "connected") == "Phone hotspot":
             break
     assert unit.store.value("wifi", "connected") == "Phone hotspot"
+
+
+async def test_pretend_gps_gets_a_fix(unit):
+    for _ in range(40):                      # the pretend GPS reports once a second
+        await asyncio.sleep(0.1)
+        if unit.store.value("gps", "fix"):
+            break
+    gps = unit.store.get("gps")
+    assert gps["present"] and gps["fix"]
+    assert gps["lat"] == pytest.approx(39.83, abs=0.05) and gps["clock_set_at"] is None

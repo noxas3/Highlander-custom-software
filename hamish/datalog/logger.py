@@ -49,6 +49,9 @@ COLUMNS = [
     ("fuel_pct", "fuel", "level_pct", 1),
     ("mpg_now", "fuel", "instant_mpg", 1),
     ("range_mi", "fuel", "range_miles", 0),
+    # The route, from the USB GPS (blank without one, or without a fix)
+    ("lat", "gps", "lat", 5),
+    ("lon", "gps", "lon", 5),
 ]
 FLUSH_EVERY = 10          # seconds between writes to the unfinished file
 UNFINISHED = "current-drive.part"
@@ -92,6 +95,32 @@ class DriveLogger:
             with open(self.part, "a") as fh:
                 fh.write("\n".join(self._rows) + "\n")
             self._rows.clear()
+
+    def retime(self, jump_s: float) -> None:
+        """The clock was just corrected by this many seconds (GPS, at start-up).
+        Move this drive's start time and the times already written by the same
+        amount, so the file's name and every row show the real time."""
+        if self._finished or abs(jump_s) < 1:
+            return
+        shift = dt.timedelta(seconds=jump_s)
+        self.started += shift
+
+        def fix_row(row: str) -> str:
+            stamp, tab, rest = row.partition("\t")
+            try:
+                moved = (dt.datetime.strptime(stamp, "%H:%M:%S") + shift).strftime("%H:%M:%S")
+            except ValueError:
+                return row                       # the headings line, or not a row
+            return moved + tab + rest
+
+        self._rows = [fix_row(r) for r in self._rows]
+        try:
+            lines = self.part.read_text().splitlines()
+        except OSError:
+            return
+        fixed = [f"#start {self.started.isoformat(timespec='seconds')}" if ln.startswith("#start ") else fix_row(ln)
+                 for ln in lines]
+        self.part.write_text("\n".join(fixed) + "\n")
 
     # ------------------------------------------------------------ finishing
     def finish(self, report: dict) -> Path | None:
@@ -166,6 +195,14 @@ def format_report(report: dict | None, start: dt.datetime, cut_short: bool) -> s
         v = report.get(key)
         return "--" if v is None else f"{v}{unit}"
 
+    def where(label, pos):
+        """A GPS position with a map link (nothing without a GPS)."""
+        if not pos:
+            return []
+        lat, lon = pos
+        return [f"{label + ':':<16}{lat:.5f}, {lon:.5f}  "
+                f"https://www.openstreetmap.org/?mlat={lat:.5f}&mlon={lon:.5f}#map=16/{lat:.5f}/{lon:.5f}"]
+
     out += [
         "",
         f"Distance:       {val('distance_miles', ' mi')}",
@@ -174,6 +211,8 @@ def format_report(report: dict | None, start: dt.datetime, cut_short: bool) -> s
         f"Fuel used:      {val('fuel_used_gallons', ' gal')}",
         f"Range left:     {val('range_miles', ' mi')}",
         f"Towing:         {'yes' if report.get('towing') else 'no'}",
+        *where("Started at", report.get("start_position")),
+        *where("Ended at", report.get("end_position")),
         "",
         "Health check:" + ("  all good" if report.get("all_ok") else ""),
     ]

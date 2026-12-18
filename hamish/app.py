@@ -43,6 +43,7 @@ from .startup_image import StartupImage
 from .state import StateStore
 from .update.service import UpdateService
 from .wifi.service import NmcliWifi, SimWifi, WifiService
+from .gps.service import GpsService, SimGps
 from .settings.equalizer import PipeWireEqualizer, SimEqualizer
 from .settings.service import SettingsService
 
@@ -120,6 +121,14 @@ class HeadUnit:
         self.alerts = AlertWatcher(self.store)
         self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
         self.nas = NasUploader(self.store, c.datalog.nas_settings, self.drivelog.outbox, self.drivelog.sent)
+        # USB GPS: the right time (the Pi has no clock battery), position, and
+        # the route in each drive file. The simulator's pretend GPS never
+        # touches the clock.
+        if c.simulate:
+            self.gps = GpsService(c.gps, self.store, open_source=lambda: (SimGps(self.world), "pretend GPS"),
+                                  manage_clock=False)
+        else:
+            self.gps = GpsService(c.gps, self.store, on_clock_set=self.drivelog.retime)
         # Wi-Fi setup from the screen (Settings > Data): NetworkManager on the Pi
         self.wifi = WifiService(self.store, SimWifi() if c.simulate else NmcliWifi())
         self._jobs: set[asyncio.Task] = set()     # slow screen commands running in the background
@@ -138,7 +147,7 @@ class HeadUnit:
             self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
-            self.drivelog.run(), self.nas.run(), self.wifi.run(),
+            self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 

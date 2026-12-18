@@ -165,6 +165,20 @@ class DataLogConfig:
 
 
 @dataclass
+class GpsConfig:
+    # A USB GPS dongle (any that sends standard NMEA, e.g. u-blox 7 or 8 based).
+    # "auto" = find it in /dev/serial/by-id by a name with GPS, GNSS or u-blox
+    # in it; or give its port, e.g. "/dev/ttyACM1". "" = no GPS.
+    device: str = "auto"
+    baud: int = 9600
+    # The Pi 4 has no clock battery: set its clock from GPS time when it's more
+    # than this many seconds out. {epoch} = GPS time in seconds. Needs the
+    # sudoers rule that deploy/install.sh adds.
+    clock_tolerance_s: float = 120.0
+    clock_command: str = "sudo -n /usr/bin/date -u -s @{epoch}"
+
+
+@dataclass
 class ServerConfig:
     host: str = "127.0.0.1"
     port: int = 8080
@@ -180,6 +194,7 @@ class Config:
     fuel: FuelConfig = field(default_factory=FuelConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     datalog: DataLogConfig = field(default_factory=DataLogConfig)
+    gps: GpsConfig = field(default_factory=GpsConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)

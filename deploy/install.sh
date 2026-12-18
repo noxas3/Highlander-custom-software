@@ -113,10 +113,11 @@ install -d /usr/share/plymouth/themes/hamish
 install -m 644 "$HERE"/deploy/plymouth/hamish/* /usr/share/plymouth/themes/hamish/
 plymouth-set-default-theme -R hamish   # -R rebuilds the boot image with it
 
-echo "== 4. allow safe shutdown without a password"
+echo "== 4. allow safe shutdown (and setting the clock from GPS) without a password"
 cat > /etc/sudoers.d/hamish <<'SUDO'
 pi ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff
 pi ALL=(root) NOPASSWD: /usr/bin/systemctl --no-block restart hamish
+pi ALL=(root) NOPASSWD: /usr/bin/date -u -s @*
 SUDO
 chmod 440 /etc/sudoers.d/hamish
 # Let the pi user flash the Pico with picotool without sudo

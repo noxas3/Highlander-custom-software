@@ -62,6 +62,8 @@ class DriveReport:
         self.moving_s = 0.0
         self.codes_at_start: set[str] | None = None
         self.towed = False                        # Towing mode was on at some point
+        self.start_pos: list[float] | None = None   # first GPS position this drive [lat, lon]
+        self.end_pos: list[float] | None = None     # latest one
         self.store.update("report", ready=False)
 
     # ------------------------------------------------------------ recording
@@ -71,6 +73,11 @@ class DriveReport:
         self.samples += 1
         if self.store.value("settings", "towing"):
             self.towed = True
+        gps = self.store.get("gps")
+        if gps.get("fix") and gps.get("lat") is not None:
+            self.end_pos = [gps["lat"], gps["lon"]]
+            if self.start_pos is None:
+                self.start_pos = list(self.end_pos)
         if not car.get("online"):
             self.offline_samples += 1
             return
@@ -142,6 +149,9 @@ class DriveReport:
             "range_miles": rng,
             # So a slow MPG drive can be told apart in the saved drive files
             "towing": self.towed or bool(self.store.value("settings", "towing")),
+            # From the GPS, if there is one (None otherwise)
+            "start_position": self.start_pos,
+            "end_position": self.end_pos,
             "checks": checks,
             "all_ok": all(c["ok"] for c in checks) and not code_list,
             "codes": code_list,

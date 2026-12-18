@@ -154,6 +154,7 @@ function render() {
   renderFuel(fuel, car.online);
   renderNas(state.nas || {});
   renderWifi(state.wifi || {});
+  renderGps(state.gps || {});
   renderPower(state.power || {});
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
@@ -1298,6 +1299,18 @@ function wifiTapped(ssid) {
       [{ label: "Cancel" }, { label: "Join", action: () => join("") }]);
   }
   openKeyboard(`Password for ${ssid}`, "", true, (password) => join(password));
+}
+
+// USB GPS line in Settings > Data: plugged in? satellites? was the clock set from it?
+function renderGps(g) {
+  if (g.present === undefined) return;
+  let text = g.message || "--";
+  if (g.present && g.fix) {
+    text = g.message || `${g.sats || "Some"} satellites` + (g.clock_set_at ? `, clock set from GPS at ${g.clock_set_at}` : "");
+  } else if (g.present) {
+    text = `Looking for satellites${g.sats ? ` (${g.sats} seen)` : ""}`;
+  }
+  $("gps-status").textContent = text;
 }
 
 // ------------------------------------------------------------- on-screen keyboard
