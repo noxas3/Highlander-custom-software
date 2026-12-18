@@ -192,6 +192,19 @@ async def test_bad_commands_are_ignored(unit):
     assert unit.store.value("climate", "link") is True     # still alive
 
 
+async def test_climate_dial_screen_opens_and_its_taps_work(unit):
+    # Tapping the temperature in the climate bar opens the big dial screen
+    await unit.handle_command({"cmd": "view.set", "view": "climate"})
+    assert unit.visible_view() == "climate"
+    # The dial and tiles send the same commands as the small climate bar
+    await unit.handle_command({"cmd": "climate.auto", "on": True})
+    await unit.handle_command({"cmd": "climate.setpoint", "value": 77})
+    await unit.handle_command({"cmd": "climate.set", "name": "mode", "value": "feet"})
+    await asyncio.sleep(0.6)    # the mode change goes through the (pretend) Pico first
+    assert unit.store.value("climate", "setpoint_f") == 77
+    assert unit.store.value("climate", "mode") == "feet"
+
+
 @pytest.mark.parametrize("unit", [False], indirect=True)
 async def test_default_setup_without_climate_still_does_reverse_and_shutdown(unit):
     # Climate set aside: taps are ignored, but the Pico link still gives key + reverse

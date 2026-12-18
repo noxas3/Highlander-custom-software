@@ -182,6 +182,193 @@ function renderClimate(c) {
   $("btn-rdef").classList.toggle("on", !!c.rear_defrost);
   $("btn-recirc").classList.toggle("on", !!c.recirc);
   $("btn-mode").textContent = MODE_LABELS[c.mode] || "MODE";
+  renderClimateView(c);
+}
+
+// ------------------------------------------------------------ climate dial
+// The big climate screen (view "climate"): a round dial styled after the
+// thermostat on TrailCurrent's Fireside display (MIT licence), plus big tiles.
+// The dial is a 270 degree arc, open at the bottom like a car's temperature knob.
+//   AUTO on : the dial sets the target cabin temperature, 60-85 F.
+//   AUTO off: the dial is the factory warmth knob (blend door), 0-100 %.
+const DIAL = { cx: 100, cy: 100, r: 84, start: 135, sweep: 270 };  // angles: 0 = 3 o'clock, clockwise
+let dialDrag = null;   // while a finger is on the dial: { value, lastSent }
+
+// The range and step of what the dial controls right now
+function dialRange(c) {
+  return c.auto ? { min: 60, max: 85, step: 1 } : { min: 0, max: 100, step: 5 };
+}
+
+// Point on the dial's circle at an angle (degrees, clockwise from 3 o'clock)
+function dialPoint(deg, r = DIAL.r) {
+  const rad = (deg * Math.PI) / 180;
+  return [DIAL.cx + r * Math.cos(rad), DIAL.cy + r * Math.sin(rad)];
+}
+
+// SVG path for the arc from the start of the dial to "fraction" (0..1) of the way round
+function dialArc(fraction) {
+  const end = DIAL.start + DIAL.sweep * Math.max(0.001, Math.min(1, fraction));
+  const [x1, y1] = dialPoint(DIAL.start), [x2, y2] = dialPoint(end);
+  const large = end - DIAL.start > 180 ? 1 : 0;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${DIAL.r} ${DIAL.r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+// Colour along the dial: cool blue at the cold end, a soft grey in the
+// middle, warm orange-red at the hot end (a straight blue-to-red blend
+// would turn purple in the middle, which doesn't read as a temperature)
+function dialColour(fraction) {
+  const cool = [62, 139, 255], middle = [160, 164, 170], warm = [244, 96, 54];
+  const [from, to, f] = fraction < 0.5 ? [cool, middle, fraction * 2] : [middle, warm, (fraction - 0.5) * 2];
+  const mix = from.map((v, i) => Math.round(v + (to[i] - v) * f));
+  return `rgb(${mix.join(",")})`;
+}
+
+// Words for a value: "72°" in AUTO; "LO", "50%" or "HI" for the warmth knob
+function dialText(c, value) {
+  if (c.auto) return `${Math.round(value)}°`;
+  return value <= 0 ? "LO" : value >= 100 ? "HI" : `${Math.round(value)}%`;
+}
+
+// Draw the dial for a value (used both from the car's state and while dragging)
+function drawDial(c, value) {
+  const { min, max } = dialRange(c);
+  const fraction = (value - min) / (max - min);
+  $("clim-track").setAttribute("d", dialArc(1));
+  $("clim-fill").setAttribute("d", dialArc(fraction));
+  $("clim-fill").style.stroke = dialColour(fraction);
+  const [kx, ky] = dialPoint(DIAL.start + DIAL.sweep * Math.max(0, Math.min(1, fraction)));
+  $("clim-knob").setAttribute("cx", kx.toFixed(1));
+  $("clim-knob").setAttribute("cy", ky.toFixed(1));
+  $("clim-value").textContent = dialText(c, value);
+}
+
+// Simple line icons for the tiles (24x24, drawn with strokes)
+const CLIM_ICONS = {
+  auto: '<text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor" stroke="none">AUTO</text>',
+  ac: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9 4l3 3 3-3M9 20l3-3 3 3"/>',
+  recirc: '<path d="M5 15c0-6 14-6 14 0"/><path d="M17 11l2 4 3-3"/><path d="M3 18h18"/>',
+  defrost: '<path d="M4 16c3-6 13-6 16 0"/><path d="M9 6v5M12 4v6M15 6v5"/>',
+  rear_defrost: '<rect x="4" y="6" width="16" height="11" rx="2"/><path d="M8 9v5M12 9v5M16 9v5"/>',
+  // Vent modes: a seated person with arrows to the face and/or the feet
+  face: '<circle cx="15" cy="5" r="2.2"/><path d="M15 8v6h-5v7"/><path d="M2 7h8M7 4.5 10 7 7 9.5"/>',
+  bilevel: '<circle cx="15" cy="5" r="2.2"/><path d="M15 8v6h-5v7"/><path d="M2 7h8M7 4.5 10 7 7 9.5"/><path d="M2 19h5M5 17l2 2-2 2"/>',
+  feet: '<circle cx="15" cy="5" r="2.2"/><path d="M15 8v6h-5v7"/><path d="M2 19h5M5 17l2 2-2 2"/>',
+  feet_defrost: '<path d="M2 9c3-5 9-5 12 0"/><path d="M5 4v3M8 3v3M11 4v3"/><path d="M2 19h8M7 16.5l3 2.5-3 2.5"/><circle cx="19" cy="11" r="2"/><path d="M19 14v4h-4"/>',
+  // Flame under the dial's number when it's set warm (like Fireside's heating flame)
+  flame: '<path d="M12 22a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z"/>',
+};
+
+// The tiles: [what it controls, label, is it on?]
+function climateTiles(c) {
+  return [
+    ["auto", "Auto", !!c.auto],
+    ["ac", "A/C", !!c.ac],
+    ["recirc", "Recirculate", !!c.recirc],
+    ["face", "Face", c.mode === "face"],
+    ["bilevel", "Face + feet", c.mode === "bilevel"],
+    ["feet", "Feet", c.mode === "feet"],
+    ["feet_defrost", "Feet + defrost", c.mode === "feet_defrost"],
+    ["defrost", "Defrost", c.mode === "defrost"],
+    ["rear_defrost", "Rear defrost", !!c.rear_defrost],
+  ];
+}
+
+let climTilesKey = "";  // only rebuild the tiles when something on them changed
+function renderClimateView(c) {
+  const car = state.car || {};
+  // Show a note instead of controls if the climate add-on is switched off
+  $("clim-off-note").classList.toggle("hidden", !!c.enabled);
+  $("view-climate").classList.toggle("off", !c.enabled);
+  $("view-climate").classList.toggle("offline", !!c.enabled && !c.link);
+
+  // Inside / outside temperatures, like the outside temperature on Fireside
+  $("clim-temps").innerHTML =
+    `<span>Inside <b>${num(c.cabin_f)}°</b></span><span>Outside <b>${num(car.ambient_f)}°</b></span>`;
+  $("clim-cabin").textContent = c.auto ? `Inside now ${num(c.cabin_f)}°` : "";
+  $("clim-label").textContent = c.auto ? "AUTO target" : "warmth";
+  // Little picture under the number: snowflake with A/C on, flame when set warm
+  const { min, max } = dialRange(c);
+  const value = c.auto ? (c.setpoint_f ?? 72) : (c.blend ?? 50);
+  const warm = (value - min) / (max - min) > 0.6;
+  // (drawn as SVG, not emoji: the Pi may not have a colour emoji font)
+  const icon = c.ac ? "cool" : warm ? "warm" : "";
+  if ($("clim-icon").dataset.icon !== icon) {
+    $("clim-icon").dataset.icon = icon;
+    $("clim-icon").className = "clim-icon " + icon;
+    $("clim-icon").innerHTML = icon
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CLIM_ICONS[icon === "cool" ? "ac" : "flame"]}</svg>`
+      : "";
+  }
+  // While a finger is on the dial, the dial shows the finger, not the car
+  if (!dialDrag) drawDial(c, value);
+
+  // Fan bars: same 7 steps as the bar at the bottom, just bigger
+  const bars = [];
+  for (let i = 1; i <= 7; i++) bars.push(`<i class="${i <= (c.fan || 0) ? "on" : ""}" style="height:${22 + i * 11}%"></i>`);
+  const barsHtml = bars.join("");
+  if ($("clim-fan-bars").innerHTML !== barsHtml) $("clim-fan-bars").innerHTML = barsHtml;
+
+  const tiles = climateTiles(c);
+  const key = JSON.stringify(tiles);
+  if (key !== climTilesKey) {
+    climTilesKey = key;
+    $("clim-tiles").innerHTML = tiles.map(([id, label, on]) =>
+      `<button data-clim="${id}" class="${on ? "on" : ""}">
+         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${CLIM_ICONS[id]}</svg>
+         <span>${label}</span></button>`).join("");
+  }
+}
+
+// A tile was tapped: send the same commands the small climate bar sends
+function climateTileTapped(id) {
+  const c = state.climate || {};
+  if (id === "auto") send({ cmd: "climate.auto", on: !c.auto });
+  else if (id === "ac") send({ cmd: "climate.set", name: "ac", value: !c.ac });
+  else if (id === "recirc") send({ cmd: "climate.set", name: "recirc", value: !c.recirc });
+  else if (id === "rear_defrost") send({ cmd: "climate.set", name: "rear_defrost", value: !c.rear_defrost });
+  else if (id === "defrost") send({ cmd: "climate.defrost" });   // the Pico's defrost does its own extras
+  else if (MODES.includes(id)) send({ cmd: "climate.set", name: "mode", value: id });
+}
+
+// Dragging round the dial. The finger's angle from the centre picks the value.
+// Sends at most every 250 ms while dragging, and once more on lift-off.
+function dialValueAt(event) {
+  const c = state.climate || {};
+  const box = $("clim-dial").getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * 200, y = ((event.clientY - box.top) / box.height) * 200;
+  let deg = (Math.atan2(y - DIAL.cy, x - DIAL.cx) * 180) / Math.PI;  // -180..180, 0 = 3 o'clock
+  let along = (deg - DIAL.start + 720) % 360;                         // degrees past the dial's start
+  // In the gap at the bottom of the dial: snap to whichever end is closer
+  if (along > DIAL.sweep) along = along < DIAL.sweep + (360 - DIAL.sweep) / 2 ? DIAL.sweep : 0;
+  const { min, max, step } = dialRange(c);
+  const raw = min + (along / DIAL.sweep) * (max - min);
+  return Math.max(min, Math.min(max, Math.round(raw / step) * step));
+}
+function sendDialValue(value) {
+  const c = state.climate || {};
+  if (c.auto) send({ cmd: "climate.setpoint", value });
+  else send({ cmd: "climate.set", name: "blend", value });
+}
+$("clim-dial").addEventListener("pointerdown", (event) => {
+  const c = state.climate || {};
+  if (!c.enabled || !c.link) return;           // nothing to control
+  $("clim-dial").setPointerCapture(event.pointerId);
+  dialDrag = { value: dialValueAt(event), lastSent: 0 };
+  drawDial(c, dialDrag.value);
+});
+$("clim-dial").addEventListener("pointermove", (event) => {
+  if (!dialDrag) return;
+  dialDrag.value = dialValueAt(event);
+  drawDial(state.climate || {}, dialDrag.value);
+  const now = Date.now();
+  if (now - dialDrag.lastSent > 250) { dialDrag.lastSent = now; sendDialValue(dialDrag.value); }
+});
+for (const type of ["pointerup", "pointercancel"]) {
+  $("clim-dial").addEventListener(type, () => {
+    if (!dialDrag) return;
+    sendDialValue(dialDrag.value);
+    dialDrag = null;
+  });
 }
 
 let libraryRendered = -1; // only rebuild the song list when needed
@@ -656,6 +843,9 @@ const THEMES = [
   ["daylight", "Daylight", ["#e9ecf0", "#ffffff", "#1a73e8"]],
   ["highlander-red", "Highlander red", ["#0b0c0e", "#16181c", "#e5383b"]],
   ["ocean", "Ocean", ["#06121a", "#0d1e29", "#2ec4b6"]],
+  // Two themes in TrailCurrent's colours (their Fireside screen and Overlook app)
+  ["sage", "Sage", ["#ebebeb", "#e6efdf", "#3d7b31"]],
+  ["trail", "Trail", ["#000000", "#1a1a1a", "#7bc96a"]],
 ];
 const CHOICES = {
   volume_mode: [["fixed", "Startup volume"], ["last", "Last used"]],
@@ -789,6 +979,8 @@ const THEME_BASE = {
   daylight: { bg: "#e9ecf0", panel: "#ffffff", accent: "#1a73e8", text: "#14161a" },
   "highlander-red": { bg: "#0b0c0e", panel: "#16181c", accent: "#e5383b", text: "#f2f3f5" },
   ocean: { bg: "#06121a", panel: "#0d1e29", accent: "#2ec4b6", text: "#f2f3f5" },
+  sage: { bg: "#ebebeb", panel: "#e6efdf", accent: "#3d7b31", text: "#1a1a1a" },
+  trail: { bg: "#000000", panel: "#1a1a1a", accent: "#7bc96a", text: "#ffffff" },
 };
 const SLOT_NAMES = { bg: "Background", panel: "Panels", accent: "Highlight", text: "Writing" };
 // The colour variables a custom theme sets. The four picked colours make the rest.
@@ -1242,6 +1434,9 @@ document.addEventListener("click", (event) => {
   const t = event.target.closest("button, li[data-index]");
   if (!t) return;
   const c = state.climate || {};
+
+  // ---- Climate dial screen tiles (A/C, recirculate, vent modes, ...)
+  if (t.dataset.clim) return climateTileTapped(t.dataset.clim);
 
   // ---- Phone screen and call card
   if (t.dataset.phoneTab) { phoneTab = t.dataset.phoneTab; return renderPhone(state.phone || {}); }

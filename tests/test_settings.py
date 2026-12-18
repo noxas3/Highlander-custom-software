@@ -37,6 +37,15 @@ def test_changes_are_saved_and_reloaded(settings):
     assert again.values["theme"] == "ocean" and again.values["status_panel"] == "left"
 
 
+def test_trailcurrent_style_themes(settings):
+    # Sage (light) and Trail (dark) use TrailCurrent's colours; both can be picked
+    service, store, eq, _ = settings
+    assert service.change("theme", "sage")
+    assert service.change("night_theme", "trail")
+    assert store.value("settings", "theme") == "sage"
+    assert store.value("settings", "night_theme") == "trail"
+
+
 def test_locked_while_driving(settings):
     service, store, eq, _ = settings
     store.update("car", speed_mph=35)

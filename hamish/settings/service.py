@@ -27,7 +27,8 @@ from . import equalizer
 
 log = logging.getLogger(__name__)
 
-THEMES = ("midnight", "graphite", "daylight", "highlander-red", "ocean")
+THEMES = ("midnight", "graphite", "daylight", "highlander-red", "ocean",
+          "sage", "trail")   # sage + trail: TrailCurrent colours (2026-12-18)
 # Status panel: where it sits, or "hide" to give the main area the full width
 STATUS_PANEL = ("hide", "left", "right")
 # Custom themes: the driver mixes their own colours in Settings > Theme.

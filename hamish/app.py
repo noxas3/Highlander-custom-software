@@ -46,7 +46,8 @@ from .settings.service import SettingsService
 
 log = logging.getLogger(__name__)
 
-VIEWS = ("carplay", "music", "camera", "car", "fuel", "system")
+VIEWS = ("carplay", "music", "camera", "car", "fuel", "system",
+         "climate")   # climate = big dial screen, only used with the climate add-on on
 
 
 class HeadUnit:

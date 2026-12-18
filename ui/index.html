@@ -208,6 +208,45 @@
           <div class="bars" id="fuel-chart"></div>
         </div>
       </section>
+      <!-- Climate dial: a big round dial (styled after TrailCurrent's Fireside
+           thermostat, MIT licence) plus big tiles for the climate buttons.
+           Opened by tapping the temperature in the climate bar. Only used
+           when the set-aside climate add-on is switched on. -->
+      <section id="view-climate" class="view">
+        <div class="clim-dial-card">
+          <!-- Inside / outside temperatures, top left like Fireside's -->
+          <div class="clim-temps" id="clim-temps">--</div>
+          <!-- The dial is drawn by renderClimateView(): grey track, coloured
+               fill (blue = cool, red = warm) and a round knob to drag -->
+          <svg class="clim-dial" id="clim-dial" viewBox="0 0 200 200" aria-label="Temperature dial">
+            <circle class="clim-face" cx="100" cy="100" r="70"/>
+            <path class="clim-track" id="clim-track"/>
+            <path class="clim-fill" id="clim-fill"/>
+            <circle class="clim-knob" id="clim-knob" r="9"/>
+          </svg>
+          <div class="clim-center">
+            <small id="clim-cabin"></small>
+            <b id="clim-value">--</b>
+            <small id="clim-label">warmth</small>
+            <i class="clim-icon" id="clim-icon"></i>
+          </div>
+          <button class="chev clim-step left" data-temp="-1" aria-label="Cooler">‹</button>
+          <button class="chev clim-step right" data-temp="1" aria-label="Warmer">›</button>
+        </div>
+        <div class="clim-side">
+          <!-- Fan speed: 7 steps like the factory knob -->
+          <div class="clim-fan">
+            <label>Fan</label>
+            <button class="chev" data-fan="-1" aria-label="Fan down">−</button>
+            <div class="fan-bars big" id="clim-fan-bars"></div>
+            <button class="chev" data-fan="1" aria-label="Fan up">+</button>
+          </div>
+          <!-- Tiles, Fireside style: icon above a word, lit when on -->
+          <div class="clim-tiles" id="clim-tiles"></div>
+          <p class="muted small hidden" id="clim-off-note">Climate controls are switched off.
+            Set <code>[climate] enabled = true</code> in the settings file to use them.</p>
+        </div>
+      </section>
       <!-- Settings: sound, theme, layout, software. Changes only while parked. -->
       <section id="view-system" class="view">
         <div class="set-head">
@@ -358,7 +397,8 @@
       <div class="climate" id="climate">
         <!-- Temperature: in AUTO it's the target in F; in manual it's the blend knob -->
         <button class="chev" data-temp="-1" aria-label="Cooler">‹</button>
-        <div class="temp" id="temp-display" role="button">--</div>
+        <!-- Tapping the temperature opens the big climate dial screen -->
+        <button class="temp" id="temp-display" data-view="climate" aria-label="Open climate controls">--</button>
         <button class="chev" data-temp="1" aria-label="Warmer">›</button>
 
         <div class="fan">

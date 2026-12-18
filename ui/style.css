@@ -50,6 +50,14 @@ body[data-skin="daylight"] { --bg:#e9ecf0; --panel:#ffffff; --panel-2:#e3e7ed; -
   --accent:#1a73e8; --line:#dde1e7; --on-bg:#d7e6fd; --warn-bg:#fde2e2; --warn-ink:#9b1c1c; --warn:#a15c00; --ok:#137333; }
 body[data-skin="highlander-red"] { --accent:#e5383b; --on-bg:#3a1416; }
 body[data-skin="ocean"] { --bg:#06121a; --panel:#0d1e29; --panel-2:#15303e; --accent:#2ec4b6; --line:#1b3442; --on-bg:#0e3a3a; }
+/* Sage: light, in the colours of TrailCurrent's Fireside screen (grey page,
+   pale sage cards, sage-green buttons, dark green "on" colour) */
+body[data-skin="sage"] { --bg:#ebebeb; --panel:#e6efdf; --panel-2:#d3e2c9; --text:#1a1a1a; --muted:#5d6559;
+  --accent:#3d7b31; --line:#cfdcc6; --on-bg:#b9d9ab; --warn-bg:#fde2e2; --warn-ink:#9b1c1c; --warn:#a15c00; --ok:#2e7d32; }
+/* Trail: dark, in the colours of TrailCurrent's Overlook app (black page,
+   charcoal cards, leaf-green "on" colour) */
+body[data-skin="trail"] { --bg:#000000; --panel:#1a1a1a; --panel-2:#2a2a2a; --text:#ffffff; --muted:#aaaaaa;
+  --accent:#7bc96a; --line:#333333; --on-bg:#1f3a19; }
 
 /* ---------------- layout options (Settings > Layout) ---------------- */
 body.panel-narrow { --panel-w: 20vw; }
@@ -176,6 +184,48 @@ body.panel-hidden #status { display: none; }
 .fuel-chart .bars div.gap { background: transparent; }
 .fuel-chart .bars div.now { opacity: 0.45; }   /* the 10 minutes still being filled */
 .fuel-chart .bars span { position: absolute; top: -2.4vh; left: 0; right: 0; text-align: center; font-size: 1.5vh; color: var(--muted); }
+
+/* ---------------- climate dial screen (view "climate") ----------------
+   Left: a big round dial like the thermostat on TrailCurrent's Fireside
+   screen. Right: fan speed and big tiles. Colours come from the theme. */
+#view-climate { padding: 2.5vh 2vw; gap: 1.6vw; }
+#view-climate.off .clim-dial-card, #view-climate.off .clim-fan, #view-climate.off .clim-tiles { opacity: 0.3; pointer-events: none; }
+#view-climate.offline .clim-dial-card, #view-climate.offline .clim-side { opacity: 0.45; }
+.clim-dial-card { position: relative; flex: 0 0 46%; background: var(--panel-2); border-radius: 18px;
+  display: flex; align-items: center; justify-content: center; }
+.clim-temps { position: absolute; top: 2vh; left: 1.4vw; right: 1.4vw; display: flex; justify-content: space-between;
+  font-size: 2vh; color: var(--muted); }
+.clim-temps b { color: var(--text); font-weight: 600; }
+.clim-dial { width: min(52vh, 40vw); height: min(52vh, 40vw); touch-action: none; cursor: inherit; }
+.clim-face { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+.clim-track { fill: none; stroke: var(--line); stroke-width: 14; stroke-linecap: round; }
+.clim-fill { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke 0.3s; }
+.clim-knob { fill: var(--text); stroke: var(--panel); stroke-width: 4; }
+/* The number in the middle of the dial (laid over the SVG) */
+.clim-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; pointer-events: none; }
+.clim-center b { font-size: 11vh; font-weight: 300; line-height: 1; }
+.clim-center small { font-size: 2vh; color: var(--muted); min-height: 2.4vh; }
+.clim-icon { height: 4vh; font-size: 4vh; margin-top: 0.6vh; }
+.clim-icon.warm { color: #ff5453; }
+.clim-icon.cool { color: #3e8bff; }
+.chev.clim-step { position: absolute; bottom: 2vh; width: 9vh; height: 9vh; font-size: 5vh; border-radius: 50%; background: var(--panel); }
+.clim-step.left { left: 1.4vw; }
+.clim-step.right { right: 1.4vw; }
+.clim-side { flex: 1; display: flex; flex-direction: column; gap: 1.6vh; min-width: 0; }
+.clim-fan { display: flex; align-items: center; gap: 1vw; background: var(--panel-2); border-radius: 14px; padding: 1.4vh 1.2vw; }
+.clim-fan label { font-size: 2.2vh; color: var(--muted); width: 4vw; }
+.clim-fan .chev { width: 8vh; height: 8vh; font-size: 4vh; background: var(--panel); border-radius: 12px; }
+.fan-bars.big { flex: 1; height: 7vh; gap: 0.6vw; justify-content: center; }
+.fan-bars.big i { width: 2.4vw; border-radius: 4px; background: var(--panel); }
+.fan-bars.big i.on { background: var(--accent); }
+.clim-tiles { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4vh 0.9vw; min-height: 0; }
+.clim-tiles button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8vh;
+  border-radius: 14px; font-size: 2vh; color: var(--muted); background: var(--panel-2); }
+.clim-tiles button svg { width: 5.4vh; height: 5.4vh; fill: none; }
+.clim-tiles button.on { color: var(--accent); background: var(--on-bg); font-weight: 600; }
+/* The small climate bar's temperature is a button that opens this screen */
+button.temp { background: none; padding: 0; }
 #view-car { flex-direction: column; padding: 3vh 2.5vw; gap: 3vh; }
 .car-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vw; }
 .tile { background: var(--panel-2); border-radius: 12px; padding: 2vh 1.2vw; }
