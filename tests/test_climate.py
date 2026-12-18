@@ -207,3 +207,15 @@ async def test_link_loss_is_reported(climate):
     pico._task.cancel()            # the Pico stops talking
     await asyncio.sleep(1.2)
     assert store.value("climate", "link") is False
+
+
+def test_parses_door_box_temperature_and_power_state():
+    # The extra fields the 18 Dec 2026 firmware sends (door wake, heat-safe start)
+    line = ("STATUS fan=0 blend=50 mode=face ac=0 recirc=0 rdef=0 rear=0 cabin=nan hum=nan vent=nan "
+            "acc=0 rev=0 lights=0 dim=0 bypass=1 lin=lost door=1 tc=49 trl=000 vbat=12.6 pwr=door_wait")
+    v = protocol.parse_line(line).values
+    assert v["door"] is True and v["board_c"] == 49.0
+    assert v["battery_v"] == 12.6 and v["pico_power"] == "door_wait"
+    # Wheel button readings come on their own line
+    msg = protocol.parse_line("SWC 1 1873")
+    assert msg.kind == "SWC" and msg.text == "1 1873"

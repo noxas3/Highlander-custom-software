@@ -34,7 +34,11 @@
                                     drops to straight-through bypass in ~0.15 s. Toggle in
                                     software from the main loop, never with hardware PWM, so a
                                     hung program also drops the relay. */
-#define PIN_DEFROST_BUTTON   7   /* hidden backup defrost button to GND (pull-up, active low)   */
+#define PIN_DEFROST_BUTTON   7   /* climate add-on only: hidden backup defrost button to GND      */
+#define PIN_DOOR_N           7   /* main build: driver's door switch wire, ACTIVE LOW (0 V = door open).
+                                    Wire: car door-switch wire -> Schottky diode (stripe toward the CAR
+                                    wire) -> GP7, Pico pull-up on. Draws nothing while parked, unlike an
+                                    opto. Same pin as the add-on's defrost button, so not in that build. */
 #define PIN_I2C_SDA          8   /* I2C0 -> SHT41 cabin temperature/humidity                     */
 #define PIN_I2C_SCL          9
 #define PIN_VENT_PROBE       10  /* DS18B20 1-Wire vent temperature probe                         */
@@ -96,6 +100,18 @@
 #define PIN_TRL_RIGHT_N      5   /* right stop/turn (green)  - same pin as the add-on's LIN B RX */
 #define PIN_TRL_TAIL_N       22  /* running lights (brown)                                    */
 
+/*
+ * ENABLE_DOOR_WAKE: start booting the Pi when the driver's door opens
+ * (18 Dec 2026). Needs the door wire on GP7 (see PIN_DOOR_N). Left out of a
+ * climate build, which uses GP7 for the defrost button.
+ */
+#ifndef ENABLE_DOOR_WAKE
+#  define ENABLE_DOOR_WAKE (!ENABLE_CLIMATE)
+#endif
+#if ENABLE_DOOR_WAKE && ENABLE_CLIMATE
+#  error "The door wire and the climate add-on's defrost button use the same pin (GP7)"
+#endif
+
 /* ------------------------------------------------------------ LIN */
 #define LIN_BAUD            19200  /* RAV4 precedent; CONFIRM on Hamish when sniffing */
 
@@ -126,6 +142,30 @@
 #define WATCHDOG_MS             500    /* hardware watchdog: a hung Pico resets; the relay pulse
                                           stops, so the relay drops to bypass                       */
 #define RELAY_TOGGLE_US         1000   /* flip the relay pulse pin every 1 ms                       */
+
+/* Parked: deep sleep (dormant) and waking on the driver's door */
+#define PARK_SLEEP_DELAY_MS     10000  /* parked (Pi off, latch released) this long -> Pico goes dormant */
+#define DOOR_WAKE_MS            180000 /* door wake: Pi stays up 3 min waiting for the key            */
+#define DOOR_WAKES_MAX          3      /* door wakes allowed per parking (reset when the key turns),
+                                          so unloading the car doesn't boot the Pi over and over     */
+
+/* Heat-safe start-up. Measured with the Pico's own temperature sensor,
+   which sits in the same box as the Pi, behind the dash. */
+#define HEAT_HOT_C              55.0f  /* at or above this at key-on: hold the Pi and screen off   */
+#define HEAT_COOL_C             45.0f  /* ...until the box cools below this                        */
+#define HEAT_MAX_WAIT_MS        600000 /* ...or 10 min have passed (then start anyway)              */
+
+/* Crash watchdog, layer 3: a Pi that has stopped its heartbeat for this
+   long while driving is power-cycled (systemd restarts the program long
+   before this if only the program crashed). */
+#define PI_FROZEN_MS            120000
+#define PI_FROZEN_RESTARTS_MAX  2      /* per drive, so a broken SD card can't boot-loop forever */
+
+/* Steering-wheel buttons (swc.c): the wheel is a resistor ladder on ADC1/ADC2 */
+#define SWC_SAMPLE_MS           10     /* read both wheel-button wires every 10 ms                  */
+#define SWC_STABLE_SAMPLES      3      /* same reading 3 times in a row (30 ms) = settled           */
+#define SWC_STABLE_COUNTS       40     /* "same" = within 40 ADC counts                             */
+#define SWC_CHANGE_COUNTS       120    /* report a settled reading that moved this far (out of 4095) */
 
 /* Trailer light check (trailer.c) */
 #define TRL_SAMPLE_MS           5      /* read the three trailer wires every 5 ms                   */

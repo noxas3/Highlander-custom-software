@@ -18,6 +18,11 @@ How it works:
      When Linux has finished, the Pico switches the Pi's 5 V regulators
      off, so the Pi draws nothing while parked.
 
+Woken by the driver's door (Pico "pwr=door_wait"): the key is off but that
+is expected, so no countdown. If the Pico gives up waiting for the key it
+moves to key_off and we shut down as usual, without a drive report, since
+nobody drove.
+
 If the Pico isn't connected we never shut down on our own (we can't know
 where the key is), and the Pico's own timer is the backstop.
 """
@@ -54,6 +59,7 @@ class PowerService:
         self.keep_alive = keep_alive            # sends HOLD to the Pico while "Keep showing"
         self.simulate = simulate
         self._countdown: asyncio.Task | None = None
+        self._drove = False      # the key has been on since this boot (so there is a drive to report)
         store.update("power", state="on", seconds_left=None)
         store.subscribe(self._on_change)
 
@@ -62,12 +68,17 @@ class PowerService:
         if section != "io":
             return
         acc = data.get("acc", True)
+        if acc:
+            self._drove = True
+        if data.get("pico_power") == "door_wait":
+            return   # booted early by the driver's door: key off is expected, wait for it
         if not acc and self._countdown is None and self.store.value("power", "state") == "on":
             log.info("Key off: shutting down in %.0f s unless it comes back on", self.config.shutdown_delay)
-            try:
-                self.on_key_off()
-            except Exception:
-                log.exception("on_key_off hook failed")   # never let it stop a shutdown
+            if self._drove:   # no report after a door wake where nobody drove
+                try:
+                    self.on_key_off()
+                except Exception:
+                    log.exception("on_key_off hook failed")   # never let it stop a shutdown
             self._countdown = asyncio.get_running_loop().create_task(self._count_down())
         elif acc and self._countdown is not None:
             log.info("Key back on: shutdown cancelled")

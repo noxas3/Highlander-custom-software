@@ -17,7 +17,10 @@ bool pi_halted(void);        /* Pi finished shutting down          */
 bool trl_tail_raw(void);     /* running lights                    */
 bool trl_left_raw(void);     /* left stop/turn                    */
 bool trl_right_raw(void);    /* right stop/turn                   */
+bool door_open_raw(void);    /* driver's door open (only with ENABLE_DOOR_WAKE) */
 float battery_volts(void);
+float board_temp_c(void);    /* the Pico's own chip temperature = the box behind the dash, deg C */
+int swc_raw(int channel);    /* steering-wheel button wire 1 or 2: raw ADC reading 0-4095 */
 /* Dash dimmer: call dim_measure_start(), wait DIM_WINDOW_MS, then
    dim_measure_percent() = % of that time the dash lamps were lit (0-100). */
 void dim_measure_start(void);

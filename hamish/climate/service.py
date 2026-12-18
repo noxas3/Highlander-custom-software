@@ -34,6 +34,10 @@ log = logging.getLogger(__name__)
 
 HEARTBEAT_SECONDS = 0.5
 AUTO_STEP_SECONDS = 1.0
+
+# STATUS values that describe the car and the box, not the climate: they go
+# into the store's "io" section
+IO_KEYS = ("acc", "reverse", "lights", "dash_dim", "trailer", "door", "board_c", "battery_v", "pico_power")
 DEFROST_MIN_FAN = 4
 
 # The settings AUTO is allowed to change (rear defrost and REAR stay manual)
@@ -55,6 +59,8 @@ class ClimateService:
         self.store = store
         self.open_transport = open_transport
         self.transport = None
+        # Called with (wire, reading) when a wheel button settles (see hamish/wheel.py)
+        self.on_wheel = None
         self.auto = AutoClimate()
         self._last_status = 0.0
         # What mode/fan were before defrost, so turning defrost off restores them
@@ -116,10 +122,20 @@ class ClimateService:
             self._last_status = time.monotonic()
             values = dict(message.values)
             # Key, reverse, headlights and the trailer plug belong to the "io" section, not "climate"
-            io = {k: values.pop(k) for k in ("acc", "reverse", "lights", "dash_dim", "trailer") if k in values}
+            io = {k: values.pop(k) for k in IO_KEYS if k in values}
             if io:
                 self.store.update("io", **io)
             self.store.update("climate", link=True, defrost=values.get("mode") == "defrost", **values)
+        elif message.kind == "SWC":
+            # A steering-wheel button wire settled at a new reading: "SWC 1 1873"
+            parts = message.text.split()
+            if len(parts) == 2 and parts[0] in ("1", "2") and parts[1].isdigit() and self.on_wheel:
+                try:
+                    self.on_wheel(int(parts[0]), int(parts[1]))
+                except Exception:
+                    log.exception("Wheel button handler failed")
+        elif message.kind == "EVENT" and message.text.startswith("PI_FROZEN"):
+            log.warning("The Pico restarted the Pi after it froze: %s", message.text)
         elif message.kind == "EVENT" and message.text == "DEFROST_BUTTON":
             # The Pico already turned defrost on by itself; we just note it
             log.info("Backup defrost button pressed")

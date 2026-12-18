@@ -69,11 +69,15 @@ STATUS_KEYS = {
     "bypass": "bypass",
     "lin": "lin",
     "trl": "trailer",        # trailer plug: "1F0" = running lights on, left flashing, right off
+    "door": "door",          # driver's door open (firmware with door wake)
+    "tc": "board_c",         # box temperature behind the dash (Pico's own chip sensor), deg C
+    "vbat": "battery_v",     # car battery volts
+    "pwr": "pico_power",     # the Pico's power state: running, key_off, door_wait, heat_wait, ...
 }
 
-BOOL_KEYS = {"ac", "recirc", "rear_defrost", "rear", "acc", "reverse", "lights", "bypass"}
+BOOL_KEYS = {"ac", "recirc", "rear_defrost", "rear", "acc", "reverse", "lights", "bypass", "door"}
 INT_KEYS = {"fan", "blend", "dash_dim"}
-FLOAT_KEYS = {"cabin_f", "humidity_pct", "vent_f"}
+FLOAT_KEYS = {"cabin_f", "humidity_pct", "vent_f", "board_c", "battery_v"}
 
 
 def validate_setting(name: str, value) -> None:

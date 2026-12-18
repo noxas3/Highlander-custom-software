@@ -9,7 +9,11 @@
  *      the Pi shuts down cleanly before its power is cut.
  *   3. Trailer light check: watches the trailer plug's running-light, left
  *      and right wires and sorts each into off / on / flashing (trailer.c).
- *   4. Reports everything to the Pi over USB serial, 5 times a second.
+ *   4. Reports everything to the Pi over USB serial, 5 times a second, plus
+ *      a "SWC <wire> <reading>" line whenever a wheel button settles (swc.c).
+ *   5. Parked: goes into deep sleep (sleep.c) and wakes on the key or the
+ *      driver's door. Hot day: holds the Pi off until the box cools.
+ *      Frozen Pi: power-cycles it (power_logic.c tells the whole story).
  *
  * TWO MODES
  *   SNIFF (the default after flashing, and the SAFE one):
@@ -51,6 +55,8 @@
 #include "pico/stdlib.h"
 #include "power_logic.h"
 #include "sensors.h"
+#include "sleep.h"
+#include "swc.h"
 #include "trailer.h"
 
 /* ---------------------------------------------------------------- state */
@@ -70,6 +76,7 @@ static panel_input_t shared_panel;      /* written by core 1, read by core 0 */
 static climate_settings_t shared_reported; /* written by core 0, read by core 1 */
 
 static uint32_t last_pi_heartbeat_ms;
+static bool pi_heartbeat_seen;   /* a heartbeat has arrived since the Pi was last powered on */
 
 #if ENABLE_TRAILER
 /* The three trailer plug wires: running lights, left, right */
@@ -152,7 +159,7 @@ static void handle_pi_line(const char *line)
 #endif
     switch (cmd) {
     case CMD_SET:       printf("OK\n"); break;
-    case CMD_HEARTBEAT: last_pi_heartbeat_ms = now_ms(); break;
+    case CMD_HEARTBEAT: last_pi_heartbeat_ms = now_ms(); pi_heartbeat_seen = true; break;
     case CMD_SHUTDOWN:  printf("OK\n"); break;  /* informational: we wait for the "halted" pin */
     case CMD_HOLD:      /* drive report kept on screen after key off */
         if (power_hold(&power, now_ms())) printf("OK\n");
@@ -236,7 +243,6 @@ int main(void)
 
     /* Hold our own power on first thing (the latch drops if we don't) */
     output_pin(PIN_LATCH_HOLD, 1);
-    output_pin(PIN_PI_OFF, 0);        /* Pi on */
     output_pin(PIN_AMP_ON, 0);        /* amp waits until we've seen the key */
     output_pin(PIN_CAM_EN, 0);
     output_pin(PIN_RELAY_PULSE, 0);
@@ -245,6 +251,19 @@ int main(void)
     set_pi_shutdown_request(false);
 
     sensors_init();
+
+    /* Work out the power state from the pins and our notes from before the
+       (re)boot, BEFORE touching the Pi's power, so that waking from sleep
+       never flicks a parked Pi on and a Pico reset never cuts a running Pi */
+    park_memory_t park = park_memory_load();
+    bool too_hot = board_temp_c() >= HEAT_HOT_C;
+    power_inputs_t boot_in = {
+        .acc = acc_raw(), .pi_halted = pi_halted(), .too_hot = too_hot, .reverse = reverse_raw(),
+        .door_opened = door_open_raw(), .door_wake_ok = park.door_wakes < DOOR_WAKES_MAX,
+    };
+    power_init(&power, &boot_in, park.parked, now_ms());
+    if (power.state == PWR_DOOR_WAIT) park.door_wakes++;   /* woken by the door: one wake used */
+    output_pin(PIN_PI_OFF, power.state == PWR_OFF || power.state == PWR_HEAT_WAIT);  /* low = Pi on */
     lin_init(&car_lin, uart0, PIN_LIN_CAR_TX, PIN_LIN_CAR_RX, PIN_LIN_CAR_SLP_N, LIN_BAUD);
 #if ENABLE_CLIMATE
     lin_init(&panel_lin, uart1, PIN_LIN_PANEL_TX, PIN_LIN_PANEL_RX, PIN_LIN_PANEL_SLP_N, LIN_BAUD);
@@ -255,9 +274,6 @@ int main(void)
     want = (climate_settings_t){.fan = 0, .blend = 50, .mode = VENT_FACE};
     reported = want;
     press_init(&presses);
-    /* Re-derive the power state from the pins (matters after a watchdog reset) */
-    power_inputs_t boot_in = {.acc = acc_raw(), .pi_halted = pi_halted()};
-    power_init(&power, &boot_in, now_ms());
     inputs = (board_inputs_t){.cabin_f = NAN, .humidity_pct = NAN, .vent_f = NAN};
 
     share_lock = spin_lock_init(spin_lock_claim_unused(true));
@@ -280,7 +296,17 @@ int main(void)
     trl_init(&trl_right);
     uint32_t trl_sampled_at = 0;
 #endif
-    char line[64], status[200];
+    /* Steering-wheel button wires */
+    swc_channel_t swc1, swc2;
+    swc_init(&swc1);
+    swc_init(&swc2);
+    uint32_t swc_sampled_at = 0;
+    /* Door edge, heat check and frozen-Pi restarts */
+    bool door_was_open = door_open_raw();
+    uint32_t heat_checked_at = 0;
+    int frozen_restarts = 0;
+    float board_c = board_temp_c();
+    char line[64], status[240];
 
     while (true) {
         watchdog_update();
@@ -348,10 +374,61 @@ int main(void)
         }
 #endif
 
+        /* 6e. Steering-wheel buttons: report each settled reading (swc.c) */
+        if (t - swc_sampled_at >= SWC_SAMPLE_MS) {
+            swc_sampled_at = t;
+            int settled;
+            if (swc_update(&swc1, swc_raw(1), &settled)) printf("SWC 1 %d\n", settled);
+            if (swc_update(&swc2, swc_raw(2), &settled)) printf("SWC 2 %d\n", settled);
+        }
+
+        /* 6f. Box temperature once a second, with a gap between "too hot" and
+              "cool enough" so it doesn't flip back and forth at the limit */
+        if (t - heat_checked_at >= 1000) {
+            heat_checked_at = t;
+            board_c = board_temp_c();
+            if (board_c >= HEAT_HOT_C) too_hot = true;
+            else if (board_c < HEAT_COOL_C) too_hot = false;
+        }
+
+        /* 6g. Driver's door: we only care about the moment it opens */
+        bool door_now = door_open_raw();
+        bool door_opened = door_now && !door_was_open;
+        door_was_open = door_now;
+
+        /* Key on: the driver is here, so the door-wake and restart budgets start over */
+        if (acc_debounced) { park.door_wakes = 0; }
+        if (!acc_debounced) frozen_restarts = 0;
+
         /* 7. Power state machine */
-        power_inputs_t pin = {.acc = acc_debounced, .pi_halted = pi_halted()};
+        bool pi_frozen = pi_heartbeat_seen && t - last_pi_heartbeat_ms >= PI_FROZEN_MS &&
+                         frozen_restarts < PI_FROZEN_RESTARTS_MAX;
+        power_inputs_t pin = {
+            .acc = acc_debounced, .pi_halted = pi_halted(), .too_hot = too_hot, .reverse = reverse_raw(),
+            .door_opened = door_opened, .door_wake_ok = park.door_wakes < DOOR_WAKES_MAX, .pi_frozen = pi_frozen,
+        };
+        power_state_t before = power.state;
         power_outputs_t pout = power_step(&power, &pin, t);
         apply_power_outputs(&pout);
+        if (power.state != before) {
+            if (power.state == PWR_DOOR_WAIT) park.door_wakes++;
+            if (before == PWR_RUNNING && power.state == PWR_RESTARTING && pi_frozen) {
+                frozen_restarts++;
+                printf("EVENT PI_FROZEN restarting the Pi (%d of %d)\n", frozen_restarts, PI_FROZEN_RESTARTS_MAX);
+            }
+            /* Note down whether we're parked, in case we reset or sleep */
+            park.parked = (power.state == PWR_OFF);
+            park_memory_save(&park);
+        }
+        if (pout.pi_off) pi_heartbeat_seen = false;   /* a Pi that is off can't be "frozen" */
+
+        /* 7b. Parked long enough: deep sleep until the key or the door wakes us */
+        if (power_should_sleep(&power, &pin, t)) {
+            park.parked = true;
+            park_memory_save(&park);
+            gpio_put(PIN_LED, 0);
+            sleep_until_woken(ENABLE_DOOR_WAKE && park.door_wakes < DOOR_WAKES_MAX && !too_hot);
+        }
 
         /* 8. Sensors once a second */
         if (t - last_sensor >= 1000) {
@@ -369,6 +446,8 @@ int main(void)
             inputs.dim_pct = (int)(dim_smooth + 0.5f);
             inputs.bypass = !in_line;
             inputs.lin_ok = (t - car_lin.last_frame_ms) < 1000;
+            inputs.door = door_now;
+            inputs.board_c = board_c;
 #if ENABLE_TRAILER
             /* "trl=1F0": running lights, left, right (0 off, 1 on, F flashing) */
             inputs.trailer[0] = trl_state_char(trl_tail.state);
