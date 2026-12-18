@@ -34,6 +34,7 @@ def test_drive_file_has_report_and_readings(tmp_path):
     text = path.read_text()
     assert path.parent.name == "outbox" and path.name.startswith("drive-")
     assert "Distance:       12.4 mi" in text
+    assert "Towing:         no" in text
     assert "[!!] Charging voltage" in text and "P0171" in text and "NEW this drive" in text
     rows = text.split("tab-separated):\n\n")[1].splitlines()
     assert rows[0].split("\t")[:3] == ["time", "speed_mph", "rpm"]

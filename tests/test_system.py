@@ -192,6 +192,36 @@ async def test_bad_commands_are_ignored(unit):
     assert unit.store.value("climate", "link") is True     # still alive
 
 
+async def test_climate_dial_screen_opens_and_its_taps_work(unit):
+    # Tapping the temperature in the climate bar opens the big dial screen
+    await unit.handle_command({"cmd": "view.set", "view": "climate"})
+    assert unit.visible_view() == "climate"
+    # The dial and tiles send the same commands as the small climate bar
+    await unit.handle_command({"cmd": "climate.auto", "on": True})
+    await unit.handle_command({"cmd": "climate.setpoint", "value": 77})
+    await unit.handle_command({"cmd": "climate.set", "name": "mode", "value": "feet"})
+    await asyncio.sleep(0.6)    # the mode change goes through the (pretend) Pico first
+    assert unit.store.value("climate", "setpoint_f") == 77
+    assert unit.store.value("climate", "mode") == "feet"
+
+
+async def test_overheating_warning_goes_red_and_carplay_steps_aside(unit):
+    await unit.handle_command({"cmd": "view.set", "view": "carplay"})
+    await asyncio.sleep(0.3)
+    unit.world.overheat = True          # the simulator's "Overheat" button
+    unit.world.coolant_f = 248.0        # ...skipping the minute it takes to heat up
+    for _ in range(100):                # OBD reads it, then the warning waits 3 s
+        await asyncio.sleep(0.1)
+        if unit.alerts.danger_showing():
+            break
+    assert [a["id"] for a in unit.store.value("alerts", "active")] == ["overheat"]
+    await asyncio.sleep(0.2)
+    assert unit.store.value("carplay", "visible") is not True   # red card on top
+    await unit.handle_command({"cmd": "alerts.ack", "id": "overheat"})
+    assert not unit.alerts.danger_showing()
+    assert unit.store.value("alerts", "active")[0]["acked"] is True
+
+
 @pytest.mark.parametrize("unit", [False], indirect=True)
 async def test_default_setup_without_climate_still_does_reverse_and_shutdown(unit):
     # Climate set aside: taps are ignored, but the Pico link still gives key + reverse
@@ -199,6 +229,13 @@ async def test_default_setup_without_climate_still_does_reverse_and_shutdown(uni
     await asyncio.sleep(0.5)
     assert unit.world.climate.fan == 0
     assert unit.store.value("climate", "enabled") is False
+    # The climate controls stay hidden: the dial screen won't open, the target won't move
+    unit.store.update("ui", view="music")
+    target = unit.store.value("climate", "setpoint_f")
+    await unit.handle_command({"cmd": "view.set", "view": "climate"})
+    await unit.handle_command({"cmd": "climate.setpoint", "value": 80})
+    assert unit.visible_view() == "music"
+    assert unit.store.value("climate", "setpoint_f") == target
     await unit.handle_command({"cmd": "sim.reverse"})
     await asyncio.sleep(0.5)
     assert unit.visible_view() == "camera"
@@ -322,3 +359,81 @@ async def test_car_broadcasts_reach_the_screen(unit):
     assert bus["seen"] is True
     assert bus["gear"] == "R" and bus["doors_open"] == ["fl"] and bus["low_beam"] is True
     assert bus["odometer_mi"] > 0
+
+
+async def test_towing_mode_reaches_the_range_and_the_pretend_car(unit):
+    await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": True})
+    assert unit.store.value("settings", "towing") is True
+    assert unit.world.towing is True                 # the simulator now pulls a pretend trailer
+    await asyncio.sleep(1.2)                         # the fuel numbers update once a second
+    assert unit.store.value("fuel", "towing") is True
+    await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": False})
+    assert unit.world.towing is False
+
+
+async def test_wifi_join_runs_alongside_and_is_locked_while_driving(unit):
+    unit.store.update("car", online=True, speed_mph=40)
+    await unit.handle_command({"cmd": "wifi.connect", "ssid": "Phone hotspot", "password": "goodpassword"})
+    assert "locked while driving" in unit.store.value("wifi", "message")
+    unit.store.update("car", online=True, speed_mph=0)
+    # The join takes a while; the command returns straight away so other buttons keep working
+    await unit.handle_command({"cmd": "wifi.connect", "ssid": "Phone hotspot", "password": "goodpassword"})
+    await asyncio.sleep(0.1)
+    assert unit.store.value("wifi", "busy") is True
+    for _ in range(30):
+        await asyncio.sleep(0.1)
+        if unit.store.value("wifi", "connected") == "Phone hotspot":
+            break
+    assert unit.store.value("wifi", "connected") == "Phone hotspot"
+
+
+async def test_pretend_gps_gets_a_fix(unit):
+    for _ in range(40):                      # the pretend GPS reports once a second
+        await asyncio.sleep(0.1)
+        if unit.store.value("gps", "fix"):
+            break
+    gps = unit.store.get("gps")
+    assert gps["present"] and gps["fix"]
+    assert gps["lat"] == pytest.approx(39.83, abs=0.05) and gps["clock_set_at"] is None
+
+
+async def test_trailer_plug_reaches_the_light_check(unit):
+    # The pretend Pico reports the pretend trailer plug (trl=...). Signalling
+    # left should flash its left pin and tick the light check's left step.
+    unit.world.loop_drive_cycle = False
+    assert unit.store.value("trailer", "fitted") is True        # the simulator has the hitch inputs
+    await unit.handle_command({"cmd": "view.set", "view": "trailer"})
+    assert unit.visible_view() == "trailer"
+    await unit.handle_command({"cmd": "sim.signal", "dir": "left"})
+    for _ in range(30):
+        await asyncio.sleep(0.1)
+        if unit.store.value("trailer", "checks")["left"]:
+            break
+    trailer = unit.store.get("trailer")
+    assert trailer["checks"]["left"] is True
+    assert trailer["plug"]["left"] == "flashing" and trailer["link"] is True
+    assert trailer["car"]["left"] in ("flashing", "power")      # heard on the pretend car's CAN
+    assert unit.store.value("io", "trailer")[1] == "F"
+    await unit.handle_command({"cmd": "sim.signal", "dir": "left"})   # same again cancels it
+    assert unit.world.blinker == "none"
+    await unit.handle_command({"cmd": "trailer.check_reset"})         # "Start again"
+    assert not any(unit.store.value("trailer", "checks").values())
+
+
+async def test_broken_trailer_wire_warns_only_while_towing(unit):
+    unit.world.loop_drive_cycle = False
+    await unit.handle_command({"cmd": "sim.trailer_fault"})           # the left wire "dies"
+    await unit.handle_command({"cmd": "sim.signal", "dir": "left"})
+    for _ in range(50):                                               # it waits 3 s before calling it a fault
+        await asyncio.sleep(0.1)
+        if unit.store.value("trailer", "faults"):
+            break
+    assert [f["id"] for f in unit.store.value("trailer", "faults")] == ["left-turn"]
+    alerts = lambda: [a["id"] for a in unit.store.value("alerts", "active")]   # noqa: E731
+    assert "trailer-left-turn" not in alerts()                        # Towing mode is off
+    await unit.handle_command({"cmd": "settings.set", "key": "towing", "value": True})
+    for _ in range(25):                                               # live warnings look once a second
+        await asyncio.sleep(0.1)
+        if "trailer-left-turn" in alerts():
+            break
+    assert "trailer-left-turn" in alerts()

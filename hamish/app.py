@@ -19,6 +19,7 @@ import asyncio
 import logging
 from pathlib import Path
 
+from .alerts import AlertWatcher
 from .camera.service import CameraService, FfmpegCamera, TestPatternCamera
 from .carplay.livi import CarPlayManager
 from .climate.service import ClimateService
@@ -41,12 +42,17 @@ from .resume import ResumeService
 from .startup_image import StartupImage
 from .state import StateStore
 from .update.service import UpdateService
+from .wifi.service import NmcliWifi, SimWifi, WifiService
+from .gps.service import GpsService, SimGps
+from .trailer.service import TrailerMonitor
 from .settings.equalizer import PipeWireEqualizer, SimEqualizer
 from .settings.service import SettingsService
 
 log = logging.getLogger(__name__)
 
-VIEWS = ("carplay", "music", "camera", "car", "fuel", "system")
+VIEWS = ("carplay", "music", "camera", "car", "fuel", "system",
+         "climate",   # climate = big dial screen, only used with the climate add-on on
+         "trailer")   # trailer light check, only offered when the hitch inputs are fitted
 
 
 class HeadUnit:
@@ -113,8 +119,23 @@ class HeadUnit:
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
         self.report = DriveReport(self.store)
+        # Trailer light check: is power reaching the trailer plug? (hitch inputs, schematic rev F)
+        self.trailer = TrailerMonitor(self.store, fitted=c.trailer.enabled)
+        # Live warnings while driving (overheating, charging, new codes, low fuel, trailer lights)
+        self.alerts = AlertWatcher(self.store)
         self.drivelog = DriveLogger(self.store, c.datalog.folder, keep=c.datalog.keep_sent)
         self.nas = NasUploader(self.store, c.datalog.nas_settings, self.drivelog.outbox, self.drivelog.sent)
+        # USB GPS: the right time (the Pi has no clock battery), position, and
+        # the route in each drive file. The simulator's pretend GPS never
+        # touches the clock.
+        if c.simulate:
+            self.gps = GpsService(c.gps, self.store, open_source=lambda: (SimGps(self.world), "pretend GPS"),
+                                  manage_clock=False)
+        else:
+            self.gps = GpsService(c.gps, self.store, on_clock_set=self.drivelog.retime)
+        # Wi-Fi setup from the screen (Settings > Data): NetworkManager on the Pi
+        self.wifi = WifiService(self.store, SimWifi() if c.simulate else NmcliWifi())
+        self._jobs: set[asyncio.Task] = set()     # slow screen commands running in the background
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate,
                                   on_key_off=self._key_off, on_key_on=self._key_on,
                                   keep_alive=self.climate.send_hold)
@@ -129,8 +150,8 @@ class HeadUnit:
         for coro in (
             self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
-            self.resume.run(), self.fuel.run(), self.report.run(),
-            self.drivelog.run(), self.nas.run(),
+            self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
+            self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(), self.trailer.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -140,6 +161,7 @@ class HeadUnit:
         from .sim.world import World
 
         self.world = World()
+        self.world.towing = bool(self.store.value("settings", "towing"))   # saved Towing mode
         self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
         self.sim_ecu.start()
         self.tasks.append(asyncio.create_task(self._step_world()))
@@ -166,6 +188,7 @@ class HeadUnit:
         your place. Remember what was playing FIRST, so the next drive picks
         it up, then pause."""
         report = self.report.build()
+        self.alerts.clear()
         # Save the drive as a text file and send it to the NAS if it's in reach
         # (it usually is in the driveway). The report stays on screen meanwhile.
         try:
@@ -183,6 +206,8 @@ class HeadUnit:
         (the last one is already saved, e.g. after a stop for fuel)."""
         self.resume.unfreeze()
         self.report.reset()
+        self.alerts.reset()
+        self.trailer.new_drive()
         self.drivelog.begin()
         self.fuel.new_drive()
         asyncio.get_running_loop().create_task(self.music.wake_up(getattr(self, "_was_playing", False)))
@@ -202,10 +227,20 @@ class HeadUnit:
             self.sim_ecu.stop()
 
     # ======================================================= screen logic
+    def _in_background(self, job) -> None:
+        """Run a slow command (a Wi-Fi scan or join) alongside everything
+        else, so the screen's other buttons keep working while it runs."""
+        task = asyncio.get_running_loop().create_task(job)
+        self._jobs.add(task)                       # keep it alive until it's done
+        task.add_done_callback(self._jobs.discard)
+
     def _on_change(self, section: str, data: dict) -> None:
         """Keep the CarPlay window in step with what should be on screen."""
-        if section in ("ui", "camera", "power", "phone"):
+        if section in ("ui", "camera", "power", "phone", "alerts"):
             asyncio.get_running_loop().create_task(self._sync_carplay_window())
+        if section == "settings" and self.world is not None:
+            # Simulator: Towing mode on = the pretend car pulls a pretend trailer
+            self.world.towing = bool(self.store.value("settings", "towing"))
         if section == "phone":
             self._phone_and_music()
 
@@ -236,8 +271,9 @@ class HeadUnit:
     async def _sync_carplay_window(self) -> None:
         # Hide CarPlay during the key-off countdown so the message is visible
         # ...and during a Bluetooth call, so the call screen (on the web page) shows
+        # ...and while a red warning waits to be acknowledged
         want = (self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
-                and not self.store.value("phone", "calls"))
+                and not self.store.value("phone", "calls") and not self.alerts.danger_showing())
         if want != self.store.value("carplay", "visible"):
             await (self.carplay.show() if want else self.carplay.hide())
 
@@ -251,6 +287,11 @@ class HeadUnit:
         name = cmd.get("cmd", "")
         try:
             if name == "view.set" and cmd.get("view") in VIEWS:
+                if cmd["view"] == "climate" and not self.config.climate.enabled:
+                    # Climate is set aside (Trae, 18 Dec 2026: hidden until it's
+                    # built into the car), so its dial screen never opens
+                    log.info("Ignored: the climate screen is off in the settings")
+                    return
                 if cmd["view"] == "camera":
                     self.camera.set_manual(True)
                 elif self.store.value("camera", "reason") == "manual":
@@ -296,6 +337,8 @@ class HeadUnit:
                 self.music.sources["radio"].toggle_preset()
             elif name == "music.volume":
                 await self.music.set_volume(cmd["value"])
+            elif name == "alerts.ack":
+                self.alerts.acknowledge(str(cmd.get("id", "")))
             elif name == "settings.set":
                 self.settings.change(cmd["key"], cmd["value"])
             elif name == "settings.save_theme":
@@ -332,8 +375,20 @@ class HeadUnit:
                 await self.nas.test()
             elif name == "nas.upload":
                 await self.nas.upload_now()
+            elif name == "wifi.scan":
+                self._in_background(self.wifi.scan())
+            elif name in ("wifi.connect", "wifi.forget"):
+                # Typing a Wi-Fi password isn't something to do on the move
+                if self.settings.moving():
+                    self.store.update("wifi", message="Wi-Fi changes are locked while driving")
+                elif name == "wifi.connect":
+                    self._in_background(self.wifi.connect(str(cmd.get("ssid", "")), str(cmd.get("password", ""))))
+                else:
+                    self._in_background(self.wifi.forget(str(cmd.get("ssid", ""))))
             elif name == "fuel.reset_trip":
                 self.fuel.reset_trip()
+            elif name == "trailer.check_reset":
+                self.trailer.reset_check()      # the light check's "Start again"
             elif name == "codes.read":
                 await self.obd.refresh_codes()
             elif name == "codes.clear":
@@ -378,6 +433,24 @@ class HeadUnit:
             w.dash_dim = 100 if w.dash_dim <= 10 else w.dash_dim - 30
         elif name == "sim.lights":
             w.headlights = not w.headlights
+        elif name == "sim.signal":
+            # Turn signal stalk: left / right (the same again cancels it)
+            side = (cmd or {}).get("dir")
+            w.blinker = "none" if side == w.blinker or side not in ("left", "right") else side
+            self.store.update("ui", sim_signal=w.blinker)
+        elif name == "sim.hazard":
+            w.hazard = not w.hazard
+            self.store.update("ui", sim_hazard=w.hazard)
+        elif name == "sim.brake":
+            w.brake_pedal = not w.brake_pedal      # hold the brake down (or let it go)
+            self.store.update("ui", sim_brake=w.brake_pedal)
+        elif name == "sim.trailer_fault":
+            # Pretend the trailer plug's left wire has died (blown fuse, bad pin)
+            w.trailer_fault = "" if w.trailer_fault else "left"
+            self.store.update("ui", sim_trailer_fault=bool(w.trailer_fault))
+        elif name == "sim.overheat":
+            w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
+            self.store.update("ui", sim_overheat=w.overheat)
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):

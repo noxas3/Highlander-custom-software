@@ -1,0 +1,9 @@
+// Lets the Hamish head unit (it runs as the "pi" user) join and forget
+// Wi-Fi networks from the screen (Settings > Data) without a password prompt.
+// Installed to /etc/polkit-1/rules.d/ by deploy/install.sh.
+// To take the permission away again: sudo rm /etc/polkit-1/rules.d/50-hamish-wifi.rules
+polkit.addRule(function (action, subject) {
+  if (subject.user === "pi" && action.id.indexOf("org.freedesktop.NetworkManager.") === 0) {
+    return polkit.Result.YES;
+  }
+});

@@ -107,10 +107,15 @@ host_cmd_t host_parse_line(const char *line, climate_settings_t *s, char *err, s
 int host_format_status(char *out, size_t out_len, const climate_settings_t *r, const board_inputs_t *in)
 {
     /* Temperatures are sent with one decimal: "cabin=72.4" */
-    return snprintf(out, out_len,
+    int n = snprintf(out, out_len,
                     "STATUS fan=%u blend=%u mode=%s ac=%d recirc=%d rdef=%d rear=%d "
                     "cabin=%.1f hum=%.0f vent=%.1f acc=%d rev=%d lights=%d dim=%d bypass=%d lin=%s",
                     r->fan, r->blend, vent_mode_name(r->mode), r->ac, r->recirc, r->rear_defrost, r->rear,
                     (double)in->cabin_f, (double)in->humidity_pct, (double)in->vent_f,
                     in->acc, in->reverse, in->lights, in->dim_pct, in->bypass, in->lin_ok ? "ok" : "lost");
+    /* Trailer plug states on the end, only when this firmware reads them */
+    if (in->trailer[0] != '\0' && n >= 0 && (size_t)n < out_len) {
+        n += snprintf(out + n, out_len - (size_t)n, " trl=%s", in->trailer);
+    }
+    return n;
 }

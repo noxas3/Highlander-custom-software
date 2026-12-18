@@ -62,6 +62,10 @@ function render() {
   for (const b of document.querySelectorAll("#simbar [data-style]")) {
     b.classList.toggle("on", b.dataset.style === (ui.sim_drive || "loop"));
   }
+  // Trailer buttons stay lit while they're on (stalk, hazards, brake, broken wire)
+  const simOn = { "sim-signal-left": ui.sim_signal === "left", "sim-signal-right": ui.sim_signal === "right",
+                  "sim-hazard": !!ui.sim_hazard, "sim-brake": !!ui.sim_brake, "sim-trailer-fault": !!ui.sim_trailer_fault };
+  for (const [id, on] of Object.entries(simOn)) $(id).classList.toggle("on", on);
 
   // ---- which view is visible
   const view = currentView();
@@ -137,7 +141,14 @@ function render() {
       ? "Low fuel: fill up now"
       : `Low fuel: ${fuel.range_miles} mi left`);
   }
+  // Live warnings the driver has already acknowledged stay listed here,
+  // quietly, for as long as the problem lasts (hamish/alerts.py)
+  const alerts = state.alerts || {};
+  for (const a of alerts.active || []) {
+    if (a.acked) warnings.push(`${escapeHtml(a.title)}: ${escapeHtml(a.detail)}`);
+  }
   $("warnings").innerHTML = warnings.map((w) => `<div>${w}</div>`).join("");
+  renderAlerts(alerts);
 
   renderClimate(climate);
   renderMusic(music);
@@ -145,11 +156,81 @@ function render() {
   renderCall(state.phone || {});
   renderCar(car, codes);
   renderFuel(fuel, car.online);
+  renderTrailer(state.trailer || {});
   renderNas(state.nas || {});
+  renderWifi(state.wifi || {});
+  renderGps(state.gps || {});
   renderPower(state.power || {});
   renderUpdate(state.update || {});
   renderSettings(state.settings || {});
   checkSplash();
+}
+
+// ------------------------------------------------------------ live warnings
+// hamish/alerts.py decides what's wrong; this draws it and chimes.
+//   * new warnings: a banner at the top of the status panel (always visible,
+//     even next to CarPlay), each with an X to acknowledge it
+//   * "danger" (engine overheating): a red full-screen card with OK. Never
+//     over the reversing camera; CarPlay steps aside for it (app.py).
+//   * a chime when a warning first appears; red ones repeat every 15 s
+//     until OK is tapped.
+const chimed = new Set();    // warnings already chimed for (by id)
+let lastDangerChime = 0;
+function renderAlerts(alerts) {
+  const loud = (alerts.active || []).filter((a) => !a.acked);
+  // Room for two banners; on a short screen (like the 7 inch test screen) only
+  // one, so the speed and readings stay in view. The rest wait as "+N more".
+  const room = window.innerHeight < 600 ? 1 : 2;
+  $("alert-banner").innerHTML = loud.slice(0, room).map((a) =>
+    `<div class="alert ${a.level}">
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm0 6 .9 7h-1.8L12 8zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg>
+       <span><b>${escapeHtml(a.title)}</b>${escapeHtml(a.detail)}</span>
+       <button data-ack="${escapeHtml(a.id)}" aria-label="Got it">✕</button>
+     </div>`).join("")
+    + (loud.length > room ? `<div class="alert more">+${loud.length - room} more</div>` : "");
+
+  // Red card: the newest unacknowledged danger warning, unless reversing
+  const danger = loud.find((a) => a.level === "danger");
+  const reversing = !!(state.camera && state.camera.active);
+  $("danger-take").classList.toggle("hidden", !danger || reversing);
+  if (danger) {
+    $("danger-title").textContent = danger.title;
+    $("danger-detail").textContent = danger.detail;
+    $("danger-ok").dataset.ack = danger.id;
+  }
+
+  // Chime for anything new; keep nagging every 15 s while a red one is unacknowledged
+  for (const a of loud) {
+    if (!chimed.has(a.id)) { chimed.add(a.id); chime(a.level); }
+  }
+  for (const id of [...chimed]) {
+    if (!(alerts.active || []).some((a) => a.id === id)) chimed.delete(id);   // gone: may chime again next time
+  }
+  if (danger && Date.now() - lastDangerChime > 15000) { lastDangerChime = Date.now(); chime("danger"); }
+}
+
+// A short chime made in the browser (no sound files needed): two soft notes
+// for a warning, three sharper ones for danger. Quietly does nothing if the
+// browser won't play sound yet.
+let audioCtx = null;
+function chime(level) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();   // browser paused sound until a tap
+    const notes = level === "danger" ? [880, 660, 880] : [660, 880];
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      const start = audioCtx.currentTime + i * 0.22;
+      osc.frequency.value = freq;
+      osc.type = level === "danger" ? "square" : "sine";
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(level === "danger" ? 0.25 : 0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.2);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.21);
+    });
+  } catch (err) { /* no sound available: the banner still shows */ }
 }
 
 function renderClimate(c) {
@@ -182,6 +263,193 @@ function renderClimate(c) {
   $("btn-rdef").classList.toggle("on", !!c.rear_defrost);
   $("btn-recirc").classList.toggle("on", !!c.recirc);
   $("btn-mode").textContent = MODE_LABELS[c.mode] || "MODE";
+  renderClimateView(c);
+}
+
+// ------------------------------------------------------------ climate dial
+// The big climate screen (view "climate"): a round dial styled after the
+// thermostat on TrailCurrent's Fireside display (MIT licence), plus big tiles.
+// The dial is a 270 degree arc, open at the bottom like a car's temperature knob.
+//   AUTO on : the dial sets the target cabin temperature, 60-85 F.
+//   AUTO off: the dial is the factory warmth knob (blend door), 0-100 %.
+const DIAL = { cx: 100, cy: 100, r: 84, start: 135, sweep: 270 };  // angles: 0 = 3 o'clock, clockwise
+let dialDrag = null;   // while a finger is on the dial: { value, lastSent }
+
+// The range and step of what the dial controls right now
+function dialRange(c) {
+  return c.auto ? { min: 60, max: 85, step: 1 } : { min: 0, max: 100, step: 5 };
+}
+
+// Point on the dial's circle at an angle (degrees, clockwise from 3 o'clock)
+function dialPoint(deg, r = DIAL.r) {
+  const rad = (deg * Math.PI) / 180;
+  return [DIAL.cx + r * Math.cos(rad), DIAL.cy + r * Math.sin(rad)];
+}
+
+// SVG path for the arc from the start of the dial to "fraction" (0..1) of the way round
+function dialArc(fraction) {
+  const end = DIAL.start + DIAL.sweep * Math.max(0.001, Math.min(1, fraction));
+  const [x1, y1] = dialPoint(DIAL.start), [x2, y2] = dialPoint(end);
+  const large = end - DIAL.start > 180 ? 1 : 0;
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${DIAL.r} ${DIAL.r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+// Colour along the dial: cool blue at the cold end, a soft grey in the
+// middle, warm orange-red at the hot end (a straight blue-to-red blend
+// would turn purple in the middle, which doesn't read as a temperature)
+function dialColour(fraction) {
+  const cool = [62, 139, 255], middle = [160, 164, 170], warm = [244, 96, 54];
+  const [from, to, f] = fraction < 0.5 ? [cool, middle, fraction * 2] : [middle, warm, (fraction - 0.5) * 2];
+  const mix = from.map((v, i) => Math.round(v + (to[i] - v) * f));
+  return `rgb(${mix.join(",")})`;
+}
+
+// Words for a value: "72°" in AUTO; "LO", "50%" or "HI" for the warmth knob
+function dialText(c, value) {
+  if (c.auto) return `${Math.round(value)}°`;
+  return value <= 0 ? "LO" : value >= 100 ? "HI" : `${Math.round(value)}%`;
+}
+
+// Draw the dial for a value (used both from the car's state and while dragging)
+function drawDial(c, value) {
+  const { min, max } = dialRange(c);
+  const fraction = (value - min) / (max - min);
+  $("clim-track").setAttribute("d", dialArc(1));
+  $("clim-fill").setAttribute("d", dialArc(fraction));
+  $("clim-fill").style.stroke = dialColour(fraction);
+  const [kx, ky] = dialPoint(DIAL.start + DIAL.sweep * Math.max(0, Math.min(1, fraction)));
+  $("clim-knob").setAttribute("cx", kx.toFixed(1));
+  $("clim-knob").setAttribute("cy", ky.toFixed(1));
+  $("clim-value").textContent = dialText(c, value);
+}
+
+// Simple line icons for the tiles (24x24, drawn with strokes)
+const CLIM_ICONS = {
+  auto: '<text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor" stroke="none">AUTO</text>',
+  ac: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9 4l3 3 3-3M9 20l3-3 3 3"/>',
+  recirc: '<path d="M5 15c0-6 14-6 14 0"/><path d="M17 11l2 4 3-3"/><path d="M3 18h18"/>',
+  defrost: '<path d="M4 16c3-6 13-6 16 0"/><path d="M9 6v5M12 4v6M15 6v5"/>',
+  rear_defrost: '<rect x="4" y="6" width="16" height="11" rx="2"/><path d="M8 9v5M12 9v5M16 9v5"/>',
+  // Vent modes: a seated person with arrows to the face and/or the feet
+  face: '<circle cx="15" cy="5" r="2.2"/><path d="M15 8v6h-5v7"/><path d="M2 7h8M7 4.5 10 7 7 9.5"/>',
+  bilevel: '<circle cx="15" cy="5" r="2.2"/><path d="M15 8v6h-5v7"/><path d="M2 7h8M7 4.5 10 7 7 9.5"/><path d="M2 19h5M5 17l2 2-2 2"/>',
+  feet: '<circle cx="15" cy="5" r="2.2"/><path d="M15 8v6h-5v7"/><path d="M2 19h5M5 17l2 2-2 2"/>',
+  feet_defrost: '<path d="M2 9c3-5 9-5 12 0"/><path d="M5 4v3M8 3v3M11 4v3"/><path d="M2 19h8M7 16.5l3 2.5-3 2.5"/><circle cx="19" cy="11" r="2"/><path d="M19 14v4h-4"/>',
+  // Flame under the dial's number when it's set warm (like Fireside's heating flame)
+  flame: '<path d="M12 22a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-3-2 2-3 4-3 7a6 6 0 0 0 6 6z"/>',
+};
+
+// The tiles: [what it controls, label, is it on?]
+function climateTiles(c) {
+  return [
+    ["auto", "Auto", !!c.auto],
+    ["ac", "A/C", !!c.ac],
+    ["recirc", "Recirculate", !!c.recirc],
+    ["face", "Face", c.mode === "face"],
+    ["bilevel", "Face + feet", c.mode === "bilevel"],
+    ["feet", "Feet", c.mode === "feet"],
+    ["feet_defrost", "Feet + defrost", c.mode === "feet_defrost"],
+    ["defrost", "Defrost", c.mode === "defrost"],
+    ["rear_defrost", "Rear defrost", !!c.rear_defrost],
+  ];
+}
+
+let climTilesKey = "";  // only rebuild the tiles when something on them changed
+function renderClimateView(c) {
+  const car = state.car || {};
+  // Show a note instead of controls if the climate add-on is switched off
+  $("clim-off-note").classList.toggle("hidden", !!c.enabled);
+  $("view-climate").classList.toggle("off", !c.enabled);
+  $("view-climate").classList.toggle("offline", !!c.enabled && !c.link);
+
+  // Inside / outside temperatures, like the outside temperature on Fireside
+  $("clim-temps").innerHTML =
+    `<span>Inside <b>${num(c.cabin_f)}°</b></span><span>Outside <b>${num(car.ambient_f)}°</b></span>`;
+  $("clim-cabin").textContent = c.auto ? `Inside now ${num(c.cabin_f)}°` : "";
+  $("clim-label").textContent = c.auto ? "AUTO target" : "warmth";
+  // Little picture under the number: snowflake with A/C on, flame when set warm
+  const { min, max } = dialRange(c);
+  const value = c.auto ? (c.setpoint_f ?? 72) : (c.blend ?? 50);
+  const warm = (value - min) / (max - min) > 0.6;
+  // (drawn as SVG, not emoji: the Pi may not have a colour emoji font)
+  const icon = c.ac ? "cool" : warm ? "warm" : "";
+  if ($("clim-icon").dataset.icon !== icon) {
+    $("clim-icon").dataset.icon = icon;
+    $("clim-icon").className = "clim-icon " + icon;
+    $("clim-icon").innerHTML = icon
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CLIM_ICONS[icon === "cool" ? "ac" : "flame"]}</svg>`
+      : "";
+  }
+  // While a finger is on the dial, the dial shows the finger, not the car
+  if (!dialDrag) drawDial(c, value);
+
+  // Fan bars: same 7 steps as the bar at the bottom, just bigger
+  const bars = [];
+  for (let i = 1; i <= 7; i++) bars.push(`<i class="${i <= (c.fan || 0) ? "on" : ""}" style="height:${22 + i * 11}%"></i>`);
+  const barsHtml = bars.join("");
+  if ($("clim-fan-bars").innerHTML !== barsHtml) $("clim-fan-bars").innerHTML = barsHtml;
+
+  const tiles = climateTiles(c);
+  const key = JSON.stringify(tiles);
+  if (key !== climTilesKey) {
+    climTilesKey = key;
+    $("clim-tiles").innerHTML = tiles.map(([id, label, on]) =>
+      `<button data-clim="${id}" class="${on ? "on" : ""}">
+         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${CLIM_ICONS[id]}</svg>
+         <span>${label}</span></button>`).join("");
+  }
+}
+
+// A tile was tapped: send the same commands the small climate bar sends
+function climateTileTapped(id) {
+  const c = state.climate || {};
+  if (id === "auto") send({ cmd: "climate.auto", on: !c.auto });
+  else if (id === "ac") send({ cmd: "climate.set", name: "ac", value: !c.ac });
+  else if (id === "recirc") send({ cmd: "climate.set", name: "recirc", value: !c.recirc });
+  else if (id === "rear_defrost") send({ cmd: "climate.set", name: "rear_defrost", value: !c.rear_defrost });
+  else if (id === "defrost") send({ cmd: "climate.defrost" });   // the Pico's defrost does its own extras
+  else if (MODES.includes(id)) send({ cmd: "climate.set", name: "mode", value: id });
+}
+
+// Dragging round the dial. The finger's angle from the centre picks the value.
+// Sends at most every 250 ms while dragging, and once more on lift-off.
+function dialValueAt(event) {
+  const c = state.climate || {};
+  const box = $("clim-dial").getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * 200, y = ((event.clientY - box.top) / box.height) * 200;
+  let deg = (Math.atan2(y - DIAL.cy, x - DIAL.cx) * 180) / Math.PI;  // -180..180, 0 = 3 o'clock
+  let along = (deg - DIAL.start + 720) % 360;                         // degrees past the dial's start
+  // In the gap at the bottom of the dial: snap to whichever end is closer
+  if (along > DIAL.sweep) along = along < DIAL.sweep + (360 - DIAL.sweep) / 2 ? DIAL.sweep : 0;
+  const { min, max, step } = dialRange(c);
+  const raw = min + (along / DIAL.sweep) * (max - min);
+  return Math.max(min, Math.min(max, Math.round(raw / step) * step));
+}
+function sendDialValue(value) {
+  const c = state.climate || {};
+  if (c.auto) send({ cmd: "climate.setpoint", value });
+  else send({ cmd: "climate.set", name: "blend", value });
+}
+$("clim-dial").addEventListener("pointerdown", (event) => {
+  const c = state.climate || {};
+  if (!c.enabled || !c.link) return;           // nothing to control
+  $("clim-dial").setPointerCapture(event.pointerId);
+  dialDrag = { value: dialValueAt(event), lastSent: 0 };
+  drawDial(c, dialDrag.value);
+});
+$("clim-dial").addEventListener("pointermove", (event) => {
+  if (!dialDrag) return;
+  dialDrag.value = dialValueAt(event);
+  drawDial(state.climate || {}, dialDrag.value);
+  const now = Date.now();
+  if (now - dialDrag.lastSent > 250) { dialDrag.lastSent = now; sendDialValue(dialDrag.value); }
+});
+for (const type of ["pointerup", "pointercancel"]) {
+  $("clim-dial").addEventListener(type, () => {
+    if (!dialDrag) return;
+    sendDialValue(dialDrag.value);
+    dialDrag = null;
+  });
 }
 
 let libraryRendered = -1; // only rebuild the song list when needed
@@ -500,9 +768,28 @@ function labelWithFlag(item) {
 
 // Status panel: clock / big speed / rpm bar can be hidden, then one row per picked item
 function renderPanel(st) {
-  const picked = st.panel_items || [];
+  let picked = st.panel_items || [];
   for (const el of document.querySelectorAll("#status [data-part]")) {
     el.classList.toggle("gone", !picked.includes(el.dataset.part));
+  }
+  // Towing mode: a reminder chip, and the transmission temperature joins the
+  // readings (just after coolant) if it isn't picked already
+  $("tow-chip").classList.toggle("hidden", !st.towing);
+  // With the trailer plug inputs fitted, the chip opens the trailer light
+  // check, and its arrows flash with the trailer's turn signals at the plug
+  const trl = state.trailer || {};
+  $("tow-chip").dataset.view = trl.fitted ? "trailer" : "fuel";
+  $("tow-chip").setAttribute("aria-label", trl.fitted
+    ? "Towing mode is on. Open the trailer light check" : "Towing mode is on. Open the Fuel page");
+  for (const side of ["left", "right"]) {
+    const at = (trl.plug || {})[side];
+    $(`tow-${side}`).classList.toggle("hidden", !trl.fitted);
+    $(`tow-${side}`).classList.toggle("flash", at === "flashing");
+    $(`tow-${side}`).classList.toggle("lit", at === "on");
+  }
+  if (st.towing && !picked.includes("trans_f")) {
+    const at = picked.indexOf("coolant_f");
+    picked = at >= 0 ? [...picked.slice(0, at + 1), "trans_f", ...picked.slice(at + 1)] : [...picked, "trans_f"];
   }
   $("stats").innerHTML = picked.map(catalogItem).filter(Boolean).map((item) => {
     const v = itemValue(item);
@@ -563,8 +850,18 @@ function renderFuel(f, online) {
   $("fuel-gauge-fill").style.width = `${online ? f.level_pct || 0 : 0}%`;
   $("fuel-left").textContent = online && f.level_pct != null
     ? `${Math.round(f.level_pct)}% · ${f.gallons_left} gal in the tank` : "--";
-  // The range secretly keeps a 20 mi reserve; that is deliberately NOT shown
-  $("fuel-reserve").textContent = `Based on your average of ${f.average_mpg ?? "--"} mpg.`;
+  // The range secretly keeps a 20 mi reserve; that is deliberately NOT shown.
+  // In Towing mode the range (and this line) use the towing average.
+  $("fuel-reserve").textContent = f.towing
+    ? `Towing: based on your towing average of ${f.average_mpg ?? "--"} mpg.`
+    : `Based on your average of ${f.average_mpg ?? "--"} mpg.`;
+  $("fuel-avg-label").textContent = f.towing ? "Towing average" : "Average, last ~100 mi";
+  // The switch follows the setting straight away (the numbers follow within a second)
+  const towing = !!(state.settings || {}).towing;
+  $("fuel-trailer").classList.toggle("hidden", !(state.trailer || {}).fitted);   // only with the hitch inputs
+  $("fuel-towing").textContent = towing ? "Towing: on" : "Towing: off";
+  $("fuel-towing").classList.toggle("on", towing);
+  $("fuel-towing").setAttribute("aria-pressed", String(towing));
   $("fuel-instant").textContent = show(f.instant_mpg);
   $("fuel-drive").textContent = f.drive_mpg != null ? `${f.drive_mpg} mpg · ${f.drive_miles} mi` : `-- mpg · ${f.drive_miles ?? 0} mi`;
   $("fuel-trip").textContent = f.trip_mpg != null ? `${f.trip_mpg} mpg · ${f.trip_miles} mi` : `-- mpg · ${f.trip_miles ?? 0} mi`;
@@ -584,6 +881,68 @@ function renderFuel(f, online) {
     while (bars.length < 13) bars.unshift(`<div class="gap"></div>`);   // fill from the right
     $("fuel-chart").innerHTML = bars.join("");
   }
+}
+
+// ------------------------------------------------------ trailer light check
+// hamish/trailer decides; this draws it. The picture's lamps and the chips
+// show what reaches the trailer PLUG: grey = no power, red = on (brake or
+// running lights), amber blinking = flashing (a turn signal or the hazards).
+const TRL_STEPS = [
+  // [check, what to do, what it says once seen at the plug]
+  ["tail", "Turn on the headlights", "Running lights reach the plug"],
+  ["left", "Signal left", "Left signal reaches the plug"],
+  ["right", "Signal right", "Right signal reaches the plug"],
+  ["brake", "Press the brake", "Brake lights reach the plug"],
+];
+// Which faults (hamish/trailer ids) cross out which step
+const TRL_STEP_FAULTS = { tail: ["tail"], left: ["left-turn"], right: ["right-turn"], brake: ["left-brake", "right-brake"] };
+
+function renderTrailer(t) {
+  const view = $("view-trailer");
+  const plug = t.plug || {};
+  const faults = t.faults || [];
+  const faultIds = new Set(faults.map((f) => f.id));
+  view.classList.toggle("off", !t.fitted);
+  view.classList.toggle("offline", !!t.fitted && !t.link);
+
+  // The picture: running lights glow red; each back corner lamp is red when
+  // steadily on (brake) and blinks amber when flashing
+  const look = (s) => (s === "flashing" ? "flash" : s === "on" ? "lit" : "");
+  for (const lamp of view.querySelectorAll(".trl-lamp.run")) lamp.classList.toggle("lit", plug.tail === "on");
+  for (const side of ["left", "right"]) {
+    $(`trl-lamp-${side}`).setAttribute("class", `trl-lamp side ${look(plug[side])}`);
+  }
+  $("trl-plug").classList.toggle("live", !!t.link);
+
+  // Chips under the picture; a red outline where something isn't reaching the plug
+  const bad = (prefix) => [...faultIds].some((id) => id.startsWith(prefix));
+  $("trl-chip-tail").className = `trl-chip ${plug.tail === "on" ? "lit" : ""} ${bad("tail") ? "fault" : ""}`;
+  $("trl-chip-left").className = `trl-chip ${look(plug.left)} ${bad("left") ? "fault" : ""}`;
+  $("trl-chip-right").className = `trl-chip ${look(plug.right)} ${bad("right") ? "fault" : ""}`;
+  $("trl-chip-brake").className = `trl-chip ${t.brake ? "lit" : ""} ${faultIds.has("left-brake") || faultIds.has("right-brake") ? "fault" : ""}`;
+
+  // The light check: a tick once each light has been seen at the plug, a
+  // cross while it has a fault
+  const checks = t.checks || {};
+  $("trl-steps").innerHTML = TRL_STEPS.map(([key, todo, done]) => {
+    const wrong = TRL_STEP_FAULTS[key].some((id) => faultIds.has(id));
+    const ok = !!checks[key] && !wrong;
+    return `<li class="${ok ? "ok" : wrong ? "bad" : ""}"><span class="box">${ok ? "✓" : wrong ? "✗" : ""}</span>
+      <span>${escapeHtml(ok ? done : todo)}</span></li>`;
+  }).join("");
+  $("trl-faults").innerHTML = faults.map((f) =>
+    `<div class="trl-fault"><b>${escapeHtml(f.title)}</b><span>${escapeHtml(f.detail)}</span></div>`).join("");
+
+  // Small print: what it can't see, and anything it's missing right now
+  const notes = [];
+  if (!t.fitted) {
+    notes.push("The trailer plug inputs aren't fitted. Once they're wired at the hitch, set [trailer] enabled = true in the settings file.");
+  } else {
+    notes.push("This checks for power at Hamish's trailer plug. It can't see the trailer's own bulbs, so look at those too.");
+    if (!t.link) notes.push("No reading from the trailer plug right now: the Pico isn't reporting.");
+    else if (!t.car_data) notes.push("Hamish's turn signal and brake data isn't coming through, so only the running lights can be warned about.");
+  }
+  $("trl-note").textContent = notes.join("\n");
 }
 
 function renderPower(p) {
@@ -656,6 +1015,9 @@ const THEMES = [
   ["daylight", "Daylight", ["#e9ecf0", "#ffffff", "#1a73e8"]],
   ["highlander-red", "Highlander red", ["#0b0c0e", "#16181c", "#e5383b"]],
   ["ocean", "Ocean", ["#06121a", "#0d1e29", "#2ec4b6"]],
+  // Two themes in TrailCurrent's colours (their Fireside screen and Overlook app)
+  ["sage", "Sage", ["#ebebeb", "#e6efdf", "#3d7b31"]],
+  ["trail", "Trail", ["#000000", "#1a1a1a", "#7bc96a"]],
 ];
 const CHOICES = {
   volume_mode: [["fixed", "Startup volume"], ["last", "Last used"]],
@@ -789,6 +1151,8 @@ const THEME_BASE = {
   daylight: { bg: "#e9ecf0", panel: "#ffffff", accent: "#1a73e8", text: "#14161a" },
   "highlander-red": { bg: "#0b0c0e", panel: "#16181c", accent: "#e5383b", text: "#f2f3f5" },
   ocean: { bg: "#06121a", panel: "#0d1e29", accent: "#2ec4b6", text: "#f2f3f5" },
+  sage: { bg: "#ebebeb", panel: "#e6efdf", accent: "#3d7b31", text: "#1a1a1a" },
+  trail: { bg: "#000000", panel: "#1a1a1a", accent: "#7bc96a", text: "#ffffff" },
 };
 const SLOT_NAMES = { bg: "Background", panel: "Panels", accent: "Highlight", text: "Writing" };
 // The colour variables a custom theme sets. The four picked colours make the rest.
@@ -967,17 +1331,81 @@ function renderNas(n) {
   $("nas-save").disabled = !nasDraft;
 }
 
+// ------------------------------------------------------------- Wi-Fi (Settings > Data)
+// hamish/wifi/service.py scans and joins; this draws the list. Tap a network:
+// join it (a new one with a lock asks for its password on the keyboard below),
+// or forget it. Joining and forgetting are locked while driving.
+const LOCK_SVG = `<svg class="wifi-lock" viewBox="0 0 24 24" aria-label="needs a password"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>`;
+let wifiKey = "";
+
+// Four bars like a phone: more bars = stronger signal
+function wifiBars(signal) {
+  const n = signal == null ? 0 : signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1;
+  return `<span class="wifi-bars" aria-hidden="true">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
+}
+
+function renderWifi(w) {
+  if (w.state === undefined) return;
+  $("wifi-status").textContent = !w.available ? "Can't be set up on this computer"
+    : w.connected ? `Connected to ${w.connected}` : w.state === "off" ? "Wi-Fi is off" : "Not connected";
+  $("wifi-scan").disabled = !!w.scanning || !!w.busy || !w.available;
+  $("wifi-scan").textContent = w.scanning ? "Scanning..." : "Scan";
+  $("wifi-message").textContent = w.message || "";
+  const key = JSON.stringify([w.networks, w.busy, w.scanned]);
+  if (key === wifiKey) return;   // only rebuild the list when it changed
+  wifiKey = key;
+  const nets = w.networks || [];
+  $("wifi-list").innerHTML = nets.length ? nets.map((n) => {
+    const notes = [n.active ? "Connected" : "", n.saved ? "Saved" : "",
+                   n.signal == null && w.scanned ? "Not in range" : "", n.secure ? "" : "Open"].filter(Boolean).join(" · ");
+    return `<button class="wifi-net ${n.active ? "active" : ""}" data-wifi="${escapeHtml(n.ssid)}" ${w.busy ? "disabled" : ""}>
+        ${wifiBars(n.signal)}<span class="wifi-name">${escapeHtml(n.ssid)}${notes ? `<small>${notes}</small>` : ""}</span>
+        ${n.secure ? LOCK_SVG : ""}</button>`;
+  }).join("") : `<p class="muted small">Tap Scan to look for networks.</p>`;
+}
+
+function wifiTapped(ssid) {
+  const n = ((state.wifi || {}).networks || []).find((x) => x.ssid === ssid);
+  if (!n) return;
+  const join = (password) => send({ cmd: "wifi.connect", ssid, password: password || "" });
+  const forget = { label: "Forget", danger: true, action: () => send({ cmd: "wifi.forget", ssid }) };
+  if (n.active) return showOverlay(ssid, "Hamish is connected to this network.", [{ label: "Close" }, forget]);
+  if (n.saved) {
+    return showOverlay(`Join ${ssid}?`, "Hamish already knows this network's password.",
+      [{ label: "Cancel" }, forget, { label: "Join", action: () => join("") }]);
+  }
+  if (!n.secure) {
+    return showOverlay(`Join ${ssid}?`, "This network is open: anyone nearby can see what's sent over it.",
+      [{ label: "Cancel" }, { label: "Join", action: () => join("") }]);
+  }
+  openKeyboard(`Password for ${ssid}`, "", true, (password) => join(password));
+}
+
+// USB GPS line in Settings > Data: plugged in? satellites? was the clock set from it?
+function renderGps(g) {
+  if (g.present === undefined) return;
+  let text = g.message || "--";
+  if (g.present && g.fix) {
+    text = g.message || `${g.sats || "Some"} satellites` + (g.clock_set_at ? `, clock set from GPS at ${g.clock_set_at}` : "");
+  } else if (g.present) {
+    text = `Looking for satellites${g.sats ? ` (${g.sats} seen)` : ""}`;
+  }
+  $("gps-status").textContent = text;
+}
+
 // ------------------------------------------------------------- on-screen keyboard
 // A simple touch keyboard: letters, digits and the symbols server names and
 // folders need. Done saves the text, Cancel leaves it as it was.
 const KB_ROWS = {
   abc: ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm.-_/"],   // . - _ / here too: IPs and folders
-  sym: ["1234567890", "-_./\\:@", "!#$%&*+=?", "()[]{}~'"],
+  // Wi-Fi passwords can use any of these, so they're all here
+  sym: ["1234567890", "-_./\\:@,;", "!#$%&*+=?^", "()[]{}~'\"<>|`"],
 };
-let kb = null;   // { text, secret, shift, mode, done }
+let kb = null;   // { text, secret, canReveal, shift, mode, done }
 
 function openKeyboard(label, text, secret, done) {
-  kb = { text: text || "", secret, shift: false, mode: "abc", done };
+  // secret = shown as dots; a Show key lets the driver check what they typed
+  kb = { text: text || "", secret, canReveal: !!secret, shift: false, mode: "abc", done };
   $("kb-label").textContent = label;
   $("keyboard").classList.remove("hidden");
   drawKeyboard();
@@ -995,6 +1423,7 @@ function drawKeyboard() {
       <button class="wide" data-kb-act="mode">${kb.mode === "abc" ? "#+=" : "abc"}</button>
       <button class="space" data-kb=" ">space</button>
       <button class="wide" data-kb-act="back">⌫</button>
+      ${kb.canReveal ? `<button class="wide" data-kb-act="reveal">${kb.secret ? "Show" : "Hide"}</button>` : ""}
       <button class="wide" data-kb-act="cancel">Cancel</button>
       <button class="wide done" data-kb-act="done">Done</button></div>`);
   $("kb-keys").innerHTML = rows.join("");
@@ -1009,6 +1438,7 @@ function keyboardTap(t) {
     if (act === "shift") kb.shift = !kb.shift;
     else if (act === "mode") kb.mode = kb.mode === "abc" ? "sym" : "abc";
     else if (act === "back") kb.text = kb.text.slice(0, -1);
+    else if (act === "reveal") kb.secret = !kb.secret;
     else {
       const k = kb;
       kb = null;
@@ -1243,6 +1673,15 @@ document.addEventListener("click", (event) => {
   if (!t) return;
   const c = state.climate || {};
 
+  // ---- Climate dial screen tiles (A/C, recirculate, vent modes, ...)
+  if (t.dataset.clim) return climateTileTapped(t.dataset.clim);
+
+  // ---- Wi-Fi list (Settings > Data)
+  if (t.dataset.wifi !== undefined) return wifiTapped(t.dataset.wifi);
+
+  // ---- Live warnings: X on the banner or OK on the red card = "I've seen it"
+  if (t.dataset.ack) return send({ cmd: "alerts.ack", id: t.dataset.ack });
+
   // ---- Phone screen and call card
   if (t.dataset.phoneTab) { phoneTab = t.dataset.phoneTab; return renderPhone(state.phone || {}); }
   if (t.dataset.digit) {
@@ -1264,6 +1703,8 @@ document.addEventListener("click", (event) => {
     // Settings tabs only change what's shown, so they work while driving
     for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("active", b === t);
     for (const p of document.querySelectorAll(".tab-panel")) p.classList.toggle("hidden", p.dataset.panel !== t.dataset.tab);
+    // Opening the Data tab looks for Wi-Fi networks straight away (just looking, so fine while driving)
+    if (t.dataset.tab === "data" && !(state.wifi || {}).scanning) send({ cmd: "wifi.scan" });
     return;
   }
   if (t.id === "startup-preview") {
@@ -1291,6 +1732,10 @@ document.addEventListener("click", (event) => {
     send({ cmd: "nas.save", values: nasDraft });
     nasDraft = null;
     return;
+  }
+  // Towing mode on/off (allowed while driving: it's one tap)
+  if (t.id === "fuel-towing") {
+    return send({ cmd: "settings.set", key: "towing", value: !(state.settings || {}).towing });
   }
   if (t.id === "fuel-reset") {
     return showOverlay("Reset the trip?", "Trip miles and MPG go back to zero. The average and range are not affected.",

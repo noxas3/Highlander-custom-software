@@ -71,6 +71,31 @@
 #define ENABLE_CLIMATE 0
 #endif
 
+/*
+ * ENABLE_TRAILER: the trailer light check (schematic rev F, 18 Dec 2026).
+ * Reads the trailer plug's running-light, left and right wires (through
+ * opto board U34) and reports each as off / on / flashing ("trl=" in the
+ * STATUS line, see trailer.h). Its left and right inputs are GP4/GP5, which
+ * the climate add-on needs for the panel-side LIN, so it is left out
+ * whenever ENABLE_CLIMATE is on.
+ */
+#ifndef ENABLE_TRAILER
+#  if ENABLE_CLIMATE
+#    define ENABLE_TRAILER 0
+#  else
+#    define ENABLE_TRAILER 1
+#  endif
+#endif
+#if ENABLE_TRAILER && ENABLE_CLIMATE
+#  error "The trailer inputs (GP4/GP5) and the climate add-on's panel-side LIN use the same pins"
+#endif
+
+/* Trailer plug inputs (only with ENABLE_TRAILER). All ACTIVE LOW: the opto
+   pulls the pin low while the wire at the plug has 12 V on it. */
+#define PIN_TRL_LEFT_N       4   /* left stop/turn (yellow)  - same pin as the add-on's LIN B TX */
+#define PIN_TRL_RIGHT_N      5   /* right stop/turn (green)  - same pin as the add-on's LIN B RX */
+#define PIN_TRL_TAIL_N       22  /* running lights (brown)                                    */
+
 /* ------------------------------------------------------------ LIN */
 #define LIN_BAUD            19200  /* RAV4 precedent; CONFIRM on Hamish when sniffing */
 
@@ -101,6 +126,16 @@
 #define WATCHDOG_MS             500    /* hardware watchdog: a hung Pico resets; the relay pulse
                                           stops, so the relay drops to bypass                       */
 #define RELAY_TOGGLE_US         1000   /* flip the relay pulse pin every 1 ms                       */
+
+/* Trailer light check (trailer.c) */
+#define TRL_SAMPLE_MS           5      /* read the three trailer wires every 5 ms                   */
+#define TRL_HOLD_MS             30     /* high at any moment in the last 30 ms = lit, so a lamp feed
+                                          pulsed fast to dim it still reads as steadily on          */
+#define TRL_FLASH_PERIOD_MS     1200   /* lit up twice within 1.2 s = flashing (flashers run at
+                                          60-120 flashes a minute)                                   */
+#define TRL_STEADY_MS           800    /* lit 0.8 s without a break = steadily on (brake or running
+                                          lights); longer than one turn-signal flash, even from a
+                                          slow flasher that stays lit 3/4 of each 1 s flash         */
 
 /* Front defrost from the hidden button: always works, even with no Pi */
 #define DEFROST_BUTTON_FAN      7

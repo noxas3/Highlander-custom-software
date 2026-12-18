@@ -35,6 +35,16 @@
     <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
     <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
     <button data-sim="sim.defrost_button">Backup defrost btn</button>
+    <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
+    <!-- Trailer light check: the turn signal stalk, hazards, brake pedal, and a
+         pretend broken wire at the trailer plug. Lit while on. -->
+    <span class="sim-group">Trailer:
+      <button data-sim="sim.signal" data-dir="left" id="sim-signal-left">Signal ◀</button>
+      <button data-sim="sim.signal" data-dir="right" id="sim-signal-right">Signal ▶</button>
+      <button data-sim="sim.hazard" id="sim-hazard">Hazards</button>
+      <button data-sim="sim.brake" id="sim-brake">Brake</button>
+      <button data-sim="sim.trailer_fault" id="sim-trailer-fault">Break left wire</button>
+    </span>
     <!-- How the pretend car drives. The lit button is the one in use. -->
     <span class="sim-group">Drive:
       <button data-sim="sim.drive" data-style="loop">Demo loop</button>
@@ -191,6 +201,14 @@
             <div class="fuel-gauge"><i id="fuel-gauge-fill"></i></div>
             <div class="fuel-left" id="fuel-left">--</div>
             <p class="muted small" id="fuel-reserve"></p>
+            <!-- Towing mode: tap when a trailer is hooked up. The range then
+                 uses the towing MPG average and the status panel shows the
+                 transmission temperature. Works while driving (one tap). -->
+            <div class="tow-row">
+              <button class="pill tow-toggle" id="fuel-towing" aria-pressed="false">Towing: off</button>
+              <!-- Only when the trailer plug inputs are fitted ([trailer] enabled) -->
+              <button class="pill hidden" id="fuel-trailer" data-view="trailer">Trailer lights</button>
+            </div>
           </div>
           <div class="fuel-card">
             <label>Right now</label>
@@ -198,7 +216,7 @@
             <div class="sys-rows fuel-rows">
               <div><label>This drive</label><span id="fuel-drive">--</span></div>
               <div><label>Trip</label><span id="fuel-trip">--</span></div>
-              <div><label>Average, last ~100 mi</label><span id="fuel-avg">--</span></div>
+              <div><label id="fuel-avg-label">Average, last ~100 mi</label><span id="fuel-avg">--</span></div>
             </div>
             <button class="pill" id="fuel-reset">Reset trip</button>
           </div>
@@ -206,6 +224,90 @@
         <div class="fuel-chart">
           <label>Average MPG every 10 minutes, last 2 hours</label>
           <div class="bars" id="fuel-chart"></div>
+        </div>
+      </section>
+      <!-- Climate dial: a big round dial (styled after TrailCurrent's Fireside
+           thermostat, MIT licence) plus big tiles for the climate buttons.
+           Opened by tapping the temperature in the climate bar. Only used
+           when the set-aside climate add-on is switched on. -->
+      <section id="view-climate" class="view">
+        <div class="clim-dial-card">
+          <!-- Inside / outside temperatures, top left like Fireside's -->
+          <div class="clim-temps" id="clim-temps">--</div>
+          <!-- The dial is drawn by renderClimateView(): grey track, coloured
+               fill (blue = cool, red = warm) and a round knob to drag -->
+          <svg class="clim-dial" id="clim-dial" viewBox="0 0 200 200" aria-label="Temperature dial">
+            <circle class="clim-face" cx="100" cy="100" r="70"/>
+            <path class="clim-track" id="clim-track"/>
+            <path class="clim-fill" id="clim-fill"/>
+            <circle class="clim-knob" id="clim-knob" r="9"/>
+          </svg>
+          <div class="clim-center">
+            <small id="clim-cabin"></small>
+            <b id="clim-value">--</b>
+            <small id="clim-label">warmth</small>
+            <i class="clim-icon" id="clim-icon"></i>
+          </div>
+          <button class="chev clim-step left" data-temp="-1" aria-label="Cooler">‹</button>
+          <button class="chev clim-step right" data-temp="1" aria-label="Warmer">›</button>
+        </div>
+        <div class="clim-side">
+          <!-- Fan speed: 7 steps like the factory knob -->
+          <div class="clim-fan">
+            <label>Fan</label>
+            <button class="chev" data-fan="-1" aria-label="Fan down">−</button>
+            <div class="fan-bars big" id="clim-fan-bars"></div>
+            <button class="chev" data-fan="1" aria-label="Fan up">+</button>
+          </div>
+          <!-- Tiles, Fireside style: icon above a word, lit when on -->
+          <div class="clim-tiles" id="clim-tiles"></div>
+          <p class="muted small hidden" id="clim-off-note">Climate controls are switched off.
+            Set <code>[climate] enabled = true</code> in the settings file to use them.</p>
+        </div>
+      </section>
+      <!-- Trailer light check (hamish/trailer): is power reaching the trailer
+           plug? Left: Hamish and the trailer seen from above, the trailer's
+           lamps lit the way its plug is being fed, with chips underneath like
+           TrailCurrent's Spotter screen (MIT licence; no code copied).
+           Right: a walk-round light check that ticks itself off. -->
+      <section id="view-trailer" class="view">
+        <div class="trl-card">
+          <svg class="trl-pic" id="trl-pic" viewBox="0 0 200 290" aria-label="Hamish and the trailer from above">
+            <!-- Hamish, front at the top -->
+            <rect class="trl-car" x="58" y="6" width="84" height="122" rx="22"/>
+            <rect class="trl-glass" x="68" y="30" width="64" height="20" rx="6"/>
+            <rect class="trl-glass" x="70" y="100" width="60" height="14" rx="5"/>
+            <!-- Hitch and the plug between them -->
+            <path class="trl-hitch" d="M100 128 V152"/>
+            <circle class="trl-plug" id="trl-plug" cx="100" cy="140" r="5"/>
+            <!-- The trailer -->
+            <rect class="trl-body" x="34" y="152" width="132" height="122" rx="8"/>
+            <!-- Running lights: side markers and the rear lamps' tail glow -->
+            <rect class="trl-lamp run" x="30" y="160" width="5" height="12" rx="2"/>
+            <rect class="trl-lamp run" x="165" y="160" width="5" height="12" rx="2"/>
+            <rect class="trl-lamp run" x="30" y="254" width="5" height="12" rx="2"/>
+            <rect class="trl-lamp run" x="165" y="254" width="5" height="12" rx="2"/>
+            <!-- Stop/turn lamps at the back corners (left is on the left) -->
+            <rect class="trl-lamp side" id="trl-lamp-left" x="40" y="268" width="36" height="14" rx="5"/>
+            <rect class="trl-lamp side" id="trl-lamp-right" x="124" y="268" width="36" height="14" rx="5"/>
+          </svg>
+          <!-- Spotter-style chips: lit while that wire at the plug has power -->
+          <div class="trl-chips">
+            <span class="trl-chip" id="trl-chip-tail">Running</span>
+            <span class="trl-chip" id="trl-chip-left">◀ Left</span>
+            <span class="trl-chip" id="trl-chip-brake">Brake</span>
+            <span class="trl-chip" id="trl-chip-right">Right ▶</span>
+          </div>
+        </div>
+        <div class="trl-side">
+          <div class="trl-head">
+            <h2>Light check</h2>
+            <button class="pill" data-cmd="trailer.check_reset">Start again</button>
+          </div>
+          <!-- Four steps, ticked when each light is seen at the plug (renderTrailer) -->
+          <ol class="trl-steps" id="trl-steps"></ol>
+          <div class="trl-faults" id="trl-faults"></div>
+          <p class="muted small" id="trl-note"></p>
         </div>
       </section>
       <!-- Settings: sound, theme, layout, software. Changes only while parked. -->
@@ -284,6 +386,19 @@
 
           <!-- Data: every drive is saved as a text file and sent to the home NAS -->
           <div class="tab-panel hidden" data-panel="data">
+            <!-- Wi-Fi (hamish/wifi/service.py), after TrailCurrent's Fireside
+                 scan-and-pick screen. Home Wi-Fi is what NAS uploads and
+                 software updates use. Scan, tap a network, type its password. -->
+            <div class="wifi-head">
+              <h3>Wi-Fi</h3>
+              <span class="muted" id="wifi-status">--</span>
+              <button class="pill" data-cmd="wifi.scan" id="wifi-scan">Scan</button>
+            </div>
+            <div class="wifi-list" id="wifi-list"></div>
+            <p class="upd-message" id="wifi-message"></p>
+            <!-- USB GPS (hamish/gps/service.py): sets the clock, adds the route to drive files -->
+            <div class="set-row"><label>GPS</label><span id="gps-status">--</span></div>
+            <h3 class="data-sub">Drive files</h3>
             <div class="set-row"><label>Send drives to my NAS</label><div class="choice" id="nas-enabled">
               <button data-nas-enabled="1">On</button><button data-nas-enabled="0">Off</button></div></div>
             <div class="nas-fields" id="nas-fields"></div>
@@ -324,6 +439,18 @@
 
     <!-- ================= STATUS PANEL (right) ================= -->
     <aside id="status">
+      <!-- Live warnings (hamish/alerts.py): new ones show here with a chime
+           until the driver taps X. Styled after TrailCurrent's alarm banner. -->
+      <div class="alert-banner" id="alert-banner"></div>
+      <!-- Towing mode is on: a reminder (tap = Fuel page, where it's switched off) -->
+      <!-- With the trailer plug inputs fitted, tapping it opens the trailer page,
+           and its arrows flash with the trailer's turn signals at the plug -->
+      <button class="tow-chip hidden" id="tow-chip" data-view="fuel" aria-label="Towing mode is on. Open the Fuel page">
+        <i class="tow-arrow hidden" id="tow-left" aria-hidden="true">◀</i>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h13v10H2zM15 12h7v2h-7z"/><circle cx="7" cy="18" r="2.5"/></svg>
+        Towing
+        <i class="tow-arrow hidden" id="tow-right" aria-hidden="true">▶</i>
+      </button>
       <!-- What shows here is picked in Settings > Layout > Status panel shows -->
       <div class="clock" id="clock" data-part="clock">--:--</div>
       <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>
@@ -358,7 +485,8 @@
       <div class="climate" id="climate">
         <!-- Temperature: in AUTO it's the target in F; in manual it's the blend knob -->
         <button class="chev" data-temp="-1" aria-label="Cooler">‹</button>
-        <div class="temp" id="temp-display" role="button">--</div>
+        <!-- Tapping the temperature opens the big climate dial screen -->
+        <button class="temp" id="temp-display" data-view="climate" aria-label="Open climate controls">--</button>
         <button class="chev" data-temp="1" aria-label="Warmer">›</button>
 
         <div class="fan">
@@ -455,6 +583,14 @@
   </div>
 
   <!-- Full-screen messages (key off, confirm dialogs) -->
+  <!-- Red full-screen warning (engine overheating). CarPlay steps aside for
+       it; it never covers the reversing camera. OK acknowledges it. -->
+  <div id="danger-take" class="hidden" role="alertdialog" aria-live="assertive">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm0 6 .9 7h-1.8L12 8zm0 9.2a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6z"/></svg>
+    <h2 id="danger-title"></h2>
+    <p id="danger-detail"></p>
+    <button id="danger-ok">OK</button>
+  </div>
   <div id="overlay" class="hidden">
     <div class="dialog">
       <h2 id="overlay-title"></h2>

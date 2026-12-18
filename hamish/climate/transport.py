@@ -21,15 +21,17 @@ log = logging.getLogger(__name__)
 class SerialTransport:
     """Reads and writes lines on a serial port using a background thread."""
 
-    def __init__(self, port: str, baud: int = 115200) -> None:
+    def __init__(self, port: str, baud: int = 115200, name: str = "pico") -> None:
         import serial  # imported here so the simulator doesn't need pyserial
+
+        self.name = name   # "pico" or "gps": only used in log messages
 
         # timeout=0.2 lets the reader thread check regularly if it should stop
         self._serial = serial.Serial(port, baud, timeout=0.2)
         self._loop = asyncio.get_running_loop()
         self._lines: asyncio.Queue[str] = asyncio.Queue()
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._reader, name="pico-serial", daemon=True)
+        self._thread = threading.Thread(target=self._reader, name=f"{name}-serial", daemon=True)
         self._thread.start()
 
     def _reader(self) -> None:
@@ -38,7 +40,7 @@ class SerialTransport:
             try:
                 raw = self._serial.readline()
             except Exception as exc:  # USB unplugged
-                log.warning("Pico serial read failed: %s", exc)
+                log.warning("%s serial read failed: %s", self.name, exc)
                 self._loop.call_soon_threadsafe(self._lines.put_nowait, "\x00DISCONNECTED")
                 return
             if raw:
@@ -48,7 +50,7 @@ class SerialTransport:
     async def readline(self) -> str:
         line = await self._lines.get()
         if line == "\x00DISCONNECTED":
-            raise ConnectionError("Pico disconnected")
+            raise ConnectionError(f"{self.name} disconnected")
         return line
 
     def write(self, line: str) -> None:

@@ -38,7 +38,7 @@ Run the tests:
 
 ```bash
 python -m pytest                              # Python tests
-make -C firmware/pico_interceptor/test        # Pico firmware logic: 61 checks
+make -C firmware/pico_interceptor/test        # Pico firmware logic: 93 checks
 ```
 
 ## Picking up where you left off
@@ -117,6 +117,29 @@ up, including a fix so the Pi's built-in Bluetooth chip passes call audio
 to Linux. If calls connect but are silent, a USB Bluetooth dongle is the
 fallback. In the simulator, the **Ring** button makes a call come in.
 
+## Trailer light check
+
+With the hitch inputs fitted (electronics rev F: a plug-in Y-splitter at
+the trailer plug feeds three spare opto inputs on the Pico), the screen can
+tell whether power is reaching the trailer plug. Tap the Towing chip in the
+status panel, or **Trailer lights** on the Fuel page, for a light check:
+turn on the headlights, signal left, signal right and press the brake, and
+each step ticks once the plug shows it. While Towing mode is on, a warning
+comes up if Hamish is signalling, braking or has its lights on but that
+plug wire stays dead for 3 seconds (`hamish/trailer/service.py`).
+
+It sees power at the plug, not the trailer's own bulbs, so still walk round
+the trailer. Once the inputs are wired, switch it on in the settings file:
+
+```toml
+[trailer]
+enabled = true
+```
+
+In the simulator, the **Trailer** buttons on the simulator bar work the turn
+signals, hazards and brake, and **Break left wire** pretends the plug's left
+wire has died.
+
 ## What's in here
 
 | Folder | What it is |
@@ -129,6 +152,7 @@ fallback. In the simulator, the **Ring** button makes a call come in.
 | `hamish/phone/` | Hands-free calls over Bluetooth, contacts and recent calls |
 | `hamish/power/` | Key-off countdown and safe shutdown |
 | `hamish/carplay/` | Starting LIVI (CarPlay) and placing its window |
+| `hamish/trailer/` | Trailer light check: is power reaching the trailer plug? |
 | `hamish/sim/` | The pretend car: engine computer, climate board, cabin temperature |
 | `ui/` | The touchscreen page (HTML, CSS, JavaScript; no build step) |
 | `firmware/pico_interceptor/` | Pico firmware in C (climate LIN interceptor + power control) |
@@ -165,7 +189,9 @@ Hold BOOTSEL on the Pico, plug it in, and copy `build/pico/hamish_interceptor.uf
 to the drive that appears.
 
 With climate off (the default build), the relay is never switched in and
-SET / MODE RUN commands are refused. **The firmware starts in SNIFF mode, which is safe**: the relay leaves the
+SET / MODE RUN commands are refused. The default build also reads the
+trailer plug inputs (GP4, GP5, GP22); the climate build leaves them out,
+because the climate add-on needs GP4 and GP5. **The firmware starts in SNIFF mode, which is safe**: the relay leaves the
 factory climate panel wired straight to the car, and the Pico only listens
 and prints every LIN frame. That's step 1 of the plan (decode Hamish's
 climate messages). Only type `MODE RUN` after the frame IDs in `config.h`
@@ -190,3 +216,8 @@ These parts are written but can only be finished or confirmed in Hamish:
   the driver (headliner or A-pillar) to sound good.
 * **Which OBD2 values Hamish supports**: the software stops asking for ones
   the car doesn't answer.
+* **Trailer light check**: which trailer plug Hamish has (4-way flat or
+  7-way) and where its converter box sits, and whether Hamish broadcasts
+  its turn signals and brake on the CAN bus we listen to (the message IDs
+  come from other Toyotas). Without those broadcasts, only the running
+  lights are judged.

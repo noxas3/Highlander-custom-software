@@ -37,6 +37,15 @@ def test_changes_are_saved_and_reloaded(settings):
     assert again.values["theme"] == "ocean" and again.values["status_panel"] == "left"
 
 
+def test_trailcurrent_style_themes(settings):
+    # Sage (light) and Trail (dark) use TrailCurrent's colours; both can be picked
+    service, store, eq, _ = settings
+    assert service.change("theme", "sage")
+    assert service.change("night_theme", "trail")
+    assert store.value("settings", "theme") == "sage"
+    assert store.value("settings", "night_theme") == "trail"
+
+
 def test_locked_while_driving(settings):
     service, store, eq, _ = settings
     store.update("car", speed_mph=35)
@@ -241,6 +250,15 @@ def test_brightness_can_change_while_driving(settings):
     assert service.change("brightness_night", 30)                     # allowed on the move
     assert service.change("theme", "ocean") is False                  # other settings still locked
     assert service.change("brightness_day", 2) is False               # below 5 %
+
+
+def test_towing_mode_can_be_switched_while_driving(settings):
+    service, store, _, _ = settings
+    assert store.value("settings", "towing") is False                  # off unless switched on
+    store.update("car", online=True, speed_mph=45)
+    assert service.change("towing", True)                             # forgot to switch it on: fine
+    assert store.value("settings", "towing") is True
+    assert service.change("towing", "yes") is False                   # on/off only
 
 
 def test_brightness_follows_headlights_and_dash_dimmer():

@@ -9,6 +9,10 @@
  *   SHUTDOWN   (Pi is powering off)
  *   MODE SNIFF | MODE RUN   (sniff = print every LIN frame, send nothing on LIN)
  *
+ * The STATUS line back ends with "trl=..." when the firmware has the
+ * trailer light check (ENABLE_TRAILER): running lights, left, right, each
+ * 0 = off, 1 = on, F = flashing (see trailer.h).
+ *
  * Pure C with no Pico calls, so it's tested on a PC (see ../test).
  */
 #ifndef HAMISH_HOST_PROTO_H
@@ -64,6 +68,8 @@ typedef struct {
     int dim_pct;      /* dash dimmer: % of the time the dash lamps are lit (100 = brightest) */
     bool bypass;      /* relay is in bypass (factory panel in control) */
     bool lin_ok;      /* we heard the A/C amplifier recently */
+    char trailer[4];  /* trailer plug: running lights, left, right as '0' / '1' / 'F' (trailer.h);
+                         empty string = this firmware has no trailer inputs, so no "trl=" */
 } board_inputs_t;
 
 /* Build "STATUS fan=3 blend=55 ..." into out. Returns number of chars written. */

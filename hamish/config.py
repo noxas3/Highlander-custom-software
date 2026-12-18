@@ -146,6 +146,10 @@ class FuelConfig:
     default_mpg: float = 22.0
     # The average used for range covers roughly the last this-many miles
     average_over_miles: float = 100.0
+    # Towing mode (Fuel page): starting guess for the TOWING average, until
+    # Hamish has towed enough to learn its own. Pulling a trailer typically
+    # costs a V6 a quarter to a third of its MPG.
+    towing_default_mpg: float = 15.0
     # Saved trip and average numbers (must be on the writable data area)
     path: str = "/opt/hamish/fuel.json"
 
@@ -158,6 +162,29 @@ class DataLogConfig:
     keep_sent: int = 50          # how many already-uploaded drives to keep on the Pi
     # NAS server, share, folder, user and password (set in Settings > Data)
     nas_settings: str = "/opt/hamish/nas.json"
+
+
+@dataclass
+class GpsConfig:
+    # A USB GPS dongle (any that sends standard NMEA, e.g. u-blox 7 or 8 based).
+    # "auto" = find it in /dev/serial/by-id by a name with GPS, GNSS or u-blox
+    # in it; or give its port, e.g. "/dev/ttyACM1". "" = no GPS.
+    device: str = "auto"
+    baud: int = 9600
+    # The Pi 4 has no clock battery: set its clock from GPS time when it's more
+    # than this many seconds out. {epoch} = GPS time in seconds. Needs the
+    # sudoers rule that deploy/install.sh adds.
+    clock_tolerance_s: float = 120.0
+    clock_command: str = "sudo -n /usr/bin/date -u -s @{epoch}"
+
+
+@dataclass
+class TrailerConfig:
+    # Trailer light check: true once the hitch inputs are wired (schematic
+    # rev F: a plug-in Y-splitter at the trailer plug -> opto board U34 ->
+    # Pico GP22/GP4/GP5). Until then the screen has no trailer page and never
+    # warns about trailer lights. The simulator always has them.
+    enabled: bool = False
 
 
 @dataclass
@@ -176,6 +203,8 @@ class Config:
     fuel: FuelConfig = field(default_factory=FuelConfig)
     display: DisplayConfig = field(default_factory=DisplayConfig)
     datalog: DataLogConfig = field(default_factory=DataLogConfig)
+    gps: GpsConfig = field(default_factory=GpsConfig)
+    trailer: TrailerConfig = field(default_factory=TrailerConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     carplay: CarPlayConfig = field(default_factory=CarPlayConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
@@ -222,6 +251,7 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         config.music.radio_enabled = True   # the pretend car has the optional radio stick
+        config.trailer.enabled = True       # ...and the trailer plug inputs
         if config.settings.media_root == SettingsConfig.media_root:
             # Pretend USB drive: put a startup.png in this folder to try it out
             config.settings.media_root = str(Path(tempfile.gettempdir()) / "hamish-sim-usb")

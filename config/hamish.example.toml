@@ -44,6 +44,11 @@ folder = "/opt/hamish/drives"    # drive text files (outbox/ until sent to the N
 keep_sent = 50                   # uploaded drives kept on the Pi
 # NAS details are set on the screen: Settings > Data (saved in /opt/hamish/nas.json)
 
+[trailer]
+# Trailer light check: set to true once the hitch inputs are wired
+# (electronics rev F: Y-splitter at the trailer plug -> opto board -> Pico)
+enabled = false
+
 [power]
 shutdown_delay = 30.0     # seconds the drive report shows after key-off before shutdown
 max_hold = 900.0          # "Keep showing" keeps the screen on at most this long (15 min)

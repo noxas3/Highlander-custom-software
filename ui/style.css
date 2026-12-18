@@ -50,6 +50,14 @@ body[data-skin="daylight"] { --bg:#e9ecf0; --panel:#ffffff; --panel-2:#e3e7ed; -
   --accent:#1a73e8; --line:#dde1e7; --on-bg:#d7e6fd; --warn-bg:#fde2e2; --warn-ink:#9b1c1c; --warn:#a15c00; --ok:#137333; }
 body[data-skin="highlander-red"] { --accent:#e5383b; --on-bg:#3a1416; }
 body[data-skin="ocean"] { --bg:#06121a; --panel:#0d1e29; --panel-2:#15303e; --accent:#2ec4b6; --line:#1b3442; --on-bg:#0e3a3a; }
+/* Sage: light, in the colours of TrailCurrent's Fireside screen (grey page,
+   pale sage cards, sage-green buttons, dark green "on" colour) */
+body[data-skin="sage"] { --bg:#ebebeb; --panel:#e6efdf; --panel-2:#d3e2c9; --text:#1a1a1a; --muted:#5d6559;
+  --accent:#3d7b31; --line:#cfdcc6; --on-bg:#b9d9ab; --warn-bg:#fde2e2; --warn-ink:#9b1c1c; --warn:#a15c00; --ok:#2e7d32; }
+/* Trail: dark, in the colours of TrailCurrent's Overlook app (black page,
+   charcoal cards, leaf-green "on" colour) */
+body[data-skin="trail"] { --bg:#000000; --panel:#1a1a1a; --panel-2:#2a2a2a; --text:#ffffff; --muted:#aaaaaa;
+  --accent:#7bc96a; --line:#333333; --on-bg:#1f3a19; }
 
 /* ---------------- layout options (Settings > Layout) ---------------- */
 body.panel-narrow { --panel-w: 20vw; }
@@ -81,7 +89,9 @@ svg { width: 1em; height: 1em; fill: currentColor; }
 #screen {
   display: grid; height: 100vh;
   grid-template-columns: 1fr var(--panel-w);
-  grid-template-rows: 1fr var(--bar-h);
+  /* minmax(0, ...): the top row never grows past the screen, so a tall
+     status panel (say, with warning banners) can't push the bottom bar off */
+  grid-template-rows: minmax(0, 1fr) var(--bar-h);
   grid-template-areas: "main status" "bar bar";
   gap: 10px; padding: 10px;
 }
@@ -170,12 +180,115 @@ body.panel-hidden #status { display: none; }
 .fuel-left { font-size: 2.2vh; }
 .fuel-rows > div { font-size: 2.1vh; padding: 1vh 0; }
 .fuel-card .pill { align-self: flex-start; background: var(--panel); }
+/* Towing mode switch (Fuel page) and its reminder chip in the status panel */
+.fuel-card .tow-toggle.on { background: var(--accent); color: #fff; }
+.tow-chip { display: flex; align-items: center; gap: 0.6vw; align-self: flex-start;
+  padding: 0.8vh 1vw; border-radius: 999px; background: var(--on-bg); color: var(--text);
+  font-size: 1.8vh; font-weight: 600; }
+.tow-chip svg { width: 2.6vh; height: 2.6vh; }
+/* Its arrows (trailer plug inputs fitted): flash amber with the trailer's
+   turn signals, red while that side is steadily on (brake) */
+.tow-arrow { font-style: normal; font-size: 1.5vh; opacity: 0.35; }
+.tow-arrow.lit { color: #ff3b30; opacity: 1; }
+.tow-arrow.flash { opacity: 1; animation: tow-blink 0.7s steps(1) infinite; }
+@keyframes tow-blink { 0% { color: #ffb020; } 50% { color: var(--muted); } }
+.tow-row { display: flex; flex-wrap: wrap; gap: 0.8vw; }
 .fuel-chart { flex: 1; display: flex; flex-direction: column; gap: 1vh; min-height: 0; }
 .fuel-chart .bars { flex: 1; display: flex; align-items: flex-end; gap: 0.5vw; border-bottom: 1px solid var(--line); min-height: 8vh; }
 .fuel-chart .bars div { flex: 1; background: var(--accent); border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
 .fuel-chart .bars div.gap { background: transparent; }
 .fuel-chart .bars div.now { opacity: 0.45; }   /* the 10 minutes still being filled */
 .fuel-chart .bars span { position: absolute; top: -2.4vh; left: 0; right: 0; text-align: center; font-size: 1.5vh; color: var(--muted); }
+
+/* ---------------- trailer light check (view "trailer") ----------------
+   Left: Hamish and the trailer from above, lamps showing what reaches the
+   trailer plug (grey = no power, red = on, amber blinking = flashing), and
+   chips like TrailCurrent's Spotter screen. Right: the light check. */
+#view-trailer { padding: 2.5vh 2vw; gap: 1.6vw; }
+.trl-card { flex: 0 0 42%; min-height: 0; background: var(--panel-2); border-radius: 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 2vh; padding: 2.5vh 1vw; }
+.trl-pic { flex: 1; min-height: 0; width: 100%; }
+.trl-car, .trl-body { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+.trl-glass { fill: var(--line); }
+.trl-hitch { stroke: var(--muted); stroke-width: 5; stroke-linecap: round; }
+.trl-plug { fill: var(--line); stroke: var(--muted); stroke-width: 1.5; }
+.trl-plug.live { fill: var(--accent); }
+.trl-lamp { fill: var(--line); stroke: var(--muted); stroke-width: 1; }
+.trl-lamp.run.lit { fill: #b3261e; }
+.trl-lamp.side.lit { fill: #ff3b30; }
+.trl-lamp.side.flash { animation: trl-lamp-blink 0.7s steps(1) infinite; }
+@keyframes trl-lamp-blink { 0% { fill: #ffb020; } 50% { fill: var(--line); } }
+.trl-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6vw; }
+.trl-chip { padding: 1vh 1.2vw; border-radius: 999px; background: var(--panel); color: var(--muted);
+  border: 2px solid transparent; font-weight: 700; letter-spacing: 0.06em; font-size: 1.9vh; }
+.trl-chip.lit { background: #ff3b30; color: #fff; }
+.trl-chip.flash { animation: trl-chip-blink 0.7s steps(1) infinite; }
+@keyframes trl-chip-blink { 0% { background: #ffb020; color: #1a1a1a; } 50% { background: var(--panel); color: var(--muted); } }
+.trl-chip.fault { border-color: var(--danger); }
+.trl-side { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.6vh; }
+.trl-head { display: flex; align-items: center; justify-content: space-between; gap: 1vw; }
+.trl-head h2 { margin: 0; font-size: 3vh; }
+.trl-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1vh; }
+.trl-steps li { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 1vw; border-radius: 12px; background: var(--panel-2); font-size: 2.3vh; }
+.trl-steps .box { flex: none; width: 3.6vh; height: 3.6vh; border-radius: 8px; border: 2px solid var(--muted);
+  display: grid; place-items: center; font-weight: 700; }
+.trl-steps li.ok .box { background: var(--ok); border-color: var(--ok); color: #fff; }
+.trl-steps li.bad .box { background: var(--danger); border-color: var(--danger); color: #fff; }
+.trl-faults { display: flex; flex-direction: column; gap: 1vh; }
+.trl-faults:empty { display: none; }
+.trl-fault { display: flex; flex-direction: column; gap: 0.4vh; padding: 1.2vh 1vw; border-radius: 12px;
+  background: var(--warn-bg); color: var(--warn-ink); font-size: 2vh; }
+.trl-fault b { font-size: 2.2vh; }
+#trl-note { margin: 0; white-space: pre-line; }
+#view-trailer.off .trl-card, #view-trailer.off .trl-steps, #view-trailer.off .trl-head .pill { opacity: 0.3; pointer-events: none; }
+#view-trailer.offline .trl-card { opacity: 0.45; }
+@media (prefers-reduced-motion: reduce) {
+  .trl-lamp.side.flash { animation: none; fill: #ffb020; }
+  .trl-chip.flash { animation: none; background: #ffb020; color: #1a1a1a; }
+  .tow-arrow.flash { animation: none; color: #ffb020; }
+}
+
+/* ---------------- climate dial screen (view "climate") ----------------
+   Left: a big round dial like the thermostat on TrailCurrent's Fireside
+   screen. Right: fan speed and big tiles. Colours come from the theme. */
+#view-climate { padding: 2.5vh 2vw; gap: 1.6vw; }
+#view-climate.off .clim-dial-card, #view-climate.off .clim-fan, #view-climate.off .clim-tiles { opacity: 0.3; pointer-events: none; }
+#view-climate.offline .clim-dial-card, #view-climate.offline .clim-side { opacity: 0.45; }
+.clim-dial-card { position: relative; flex: 0 0 46%; background: var(--panel-2); border-radius: 18px;
+  display: flex; align-items: center; justify-content: center; }
+.clim-temps { position: absolute; top: 2vh; left: 1.4vw; right: 1.4vw; display: flex; justify-content: space-between;
+  font-size: 2vh; color: var(--muted); }
+.clim-temps b { color: var(--text); font-weight: 600; }
+.clim-dial { width: min(52vh, 40vw); height: min(52vh, 40vw); touch-action: none; cursor: inherit; }
+.clim-face { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+.clim-track { fill: none; stroke: var(--line); stroke-width: 14; stroke-linecap: round; }
+.clim-fill { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke 0.3s; }
+.clim-knob { fill: var(--text); stroke: var(--panel); stroke-width: 4; }
+/* The number in the middle of the dial (laid over the SVG) */
+.clim-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; pointer-events: none; }
+.clim-center b { font-size: 11vh; font-weight: 300; line-height: 1; }
+.clim-center small { font-size: 2vh; color: var(--muted); min-height: 2.4vh; }
+.clim-icon { height: 4vh; font-size: 4vh; margin-top: 0.6vh; }
+.clim-icon.warm { color: #ff5453; }
+.clim-icon.cool { color: #3e8bff; }
+.chev.clim-step { position: absolute; bottom: 2vh; width: 9vh; height: 9vh; font-size: 5vh; border-radius: 50%; background: var(--panel); }
+.clim-step.left { left: 1.4vw; }
+.clim-step.right { right: 1.4vw; }
+.clim-side { flex: 1; display: flex; flex-direction: column; gap: 1.6vh; min-width: 0; }
+.clim-fan { display: flex; align-items: center; gap: 1vw; background: var(--panel-2); border-radius: 14px; padding: 1.4vh 1.2vw; }
+.clim-fan label { font-size: 2.2vh; color: var(--muted); width: 4vw; }
+.clim-fan .chev { width: 8vh; height: 8vh; font-size: 4vh; background: var(--panel); border-radius: 12px; }
+.fan-bars.big { flex: 1; height: 7vh; gap: 0.6vw; justify-content: center; }
+.fan-bars.big i { width: 2.4vw; border-radius: 4px; background: var(--panel); }
+.fan-bars.big i.on { background: var(--accent); }
+.clim-tiles { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4vh 0.9vw; min-height: 0; }
+.clim-tiles button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8vh;
+  border-radius: 14px; font-size: 2vh; color: var(--muted); background: var(--panel-2); }
+.clim-tiles button svg { width: 5.4vh; height: 5.4vh; fill: none; }
+.clim-tiles button.on { color: var(--accent); background: var(--on-bg); font-weight: 600; }
+/* The small climate bar's temperature is a button that opens this screen */
+button.temp { background: none; padding: 0; }
 #view-car { flex-direction: column; padding: 3vh 2.5vw; gap: 3vh; }
 .car-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vw; }
 .tile { background: var(--panel-2); border-radius: 12px; padding: 2vh 1.2vw; }
@@ -304,6 +417,7 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 #status {
   background: var(--panel); border-radius: var(--radius); padding: 2.5vh 1.6vw;
   display: flex; flex-direction: column; gap: 1.6vh;
+  min-height: 0; overflow: hidden;      /* stay inside the panel, whatever is shown */
 }
 .clock { font-size: 2.6vh; color: var(--muted); }
 .speed { font-size: 13vh; font-weight: 300; line-height: 1; }
@@ -314,11 +428,40 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 .rpm-label { font-size: 1.5vh; color: var(--muted); margin-top: -0.6vh; }   /* says what the bar above is */
 #rpm-fill { height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width 0.25s; }
 .stats { margin-bottom: auto; }
+/* If space runs out (warning banners up on a small screen), the readings list
+   gives way first: the warnings, speed and check-engine line always stay. */
+.stats { min-height: 0; overflow: hidden; }
 .stats > div { display: flex; justify-content: space-between; padding: 1vh 0; border-bottom: 1px solid var(--line); font-size: 2.2vh; }
 .stats label { color: var(--muted); }
 .engine-light { padding: 1.4vh 1vw; border-radius: 10px; background: var(--panel-2); font-size: 2vh; color: var(--ok); }
 .engine-light.on { color: var(--warn); }
 .warnings div { margin-top: 1vh; padding: 1.2vh 1vw; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 1.9vh; }
+
+/* ---- Live warnings (hamish/alerts.py), after TrailCurrent's alarm banner ----
+   New warnings sit at the very top of the status panel until X is tapped.
+   Amber = needs attention soon, red = pull over. */
+.alert-banner:empty { display: none; }
+/* While a banner is up the big speed number shrinks a little to make room */
+#status:has(.alert-banner:not(:empty)) .speed { font-size: 9vh; }
+.alert-banner { display: flex; flex-direction: column; gap: 0.8vh; margin-bottom: 1.2vh; }
+.alert { display: flex; align-items: center; gap: 0.8vw; padding: 1.2vh 0.8vw; border-radius: 12px;
+  background: #ffb020; color: #1a1200; font-size: 1.8vh; animation: alert-in 0.4s ease-out; }
+.alert.danger { background: #d92d2d; color: #fff; }
+.alert.more { justify-content: center; background: var(--panel-2); color: var(--muted); }
+.alert svg { flex: none; width: 3.2vh; height: 3.2vh; }
+.alert span { flex: 1; min-width: 0; }
+.alert b { display: block; font-size: 2.1vh; }
+.alert button { flex: none; width: 5.5vh; height: 5.5vh; border-radius: 50%; background: rgba(0,0,0,0.15); font-size: 2.4vh; }
+@keyframes alert-in { from { transform: translateY(-1vh); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .alert { animation: none; } }
+/* Red full-screen card for "pull over" warnings. Sits above everything but
+   the key-off report; never shown while reversing (app.js). */
+#danger-take { position: fixed; inset: 0; z-index: 30; background: #b3141b; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5vh; padding: 0 12vw; text-align: center; }
+#danger-take svg { width: 14vh; height: 14vh; }
+#danger-take h2 { margin: 0; font-size: 7vh; font-weight: 700; }
+#danger-take p { margin: 0; font-size: 3.2vh; line-height: 1.35; max-width: 60vw; }
+#danger-take button { margin-top: 2vh; min-width: 24vw; height: 11vh; border-radius: 14px; background: #fff; color: #b3141b; font-size: 4vh; font-weight: 700; }
 
 /* ---------------- Bottom bar ---------------- */
 #bar {
@@ -328,6 +471,12 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 .apps { display: flex; gap: 0.6vw; }
 .apps button { width: 8.5vh; height: 8.5vh; font-size: 4vh; display: grid; place-items: center; background: transparent; color: var(--muted); }
 .apps button.active { background: var(--panel-2); color: var(--text); }
+/* Sage and Trail themes: the open app is marked with a green line under its
+   icon instead of a grey box, like the bottom bar on TrailCurrent's Fireside */
+body[data-skin="sage"] .apps button.active, body[data-skin="trail"] .apps button.active {
+  background: transparent; color: var(--accent); }
+body[data-skin="sage"] .apps button.active::after, body[data-skin="trail"] .apps button.active::after {
+  content: ""; position: absolute; left: 18%; right: 18%; bottom: 0.4vh; height: 0.5vh; border-radius: 1vh; background: var(--accent); }
 .climate { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.9vw; }
 .chev { width: 6.5vh; height: 8.5vh; font-size: 5vh; line-height: 1; background: transparent; color: var(--muted); }
 .chev.small { width: 5.5vh; height: 6.5vh; font-size: 3.6vh; background: var(--panel-2); }
@@ -352,6 +501,23 @@ fieldset:disabled { opacity: 0.3; filter: grayscale(1); pointer-events: none; }
 
 /* ---------------- Overlay dialogs ---------------- */
 /* ---------------- Settings > Data (NAS) ---------------- */
+/* Wi-Fi list (Settings > Data) */
+.wifi-head { display: flex; align-items: center; gap: 1.4vw; }
+.wifi-head h3, .data-sub { margin: 0; font-size: 2.6vh; font-weight: 500; }
+.wifi-head span { flex: 1; font-size: 2vh; }
+.data-sub { margin-top: 2.4vh; }
+.wifi-list { display: flex; flex-direction: column; margin: 1vh 0; }
+.wifi-net { display: flex; align-items: center; gap: 1.2vw; padding: 1.4vh 1vw; text-align: left;
+  background: none; border-bottom: 1px solid var(--line); border-radius: 0; font-size: 2.2vh; }
+.wifi-net.active { color: var(--accent); }
+.wifi-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wifi-name small { display: block; font-size: 1.7vh; color: var(--muted); }
+.wifi-lock { width: 2.4vh; height: 2.4vh; fill: var(--muted); flex: none; }
+.wifi-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 2.6vh; flex: none; }
+.wifi-bars i { width: 0.5vh; min-width: 4px; background: var(--line); border-radius: 1px; }
+.wifi-bars i:nth-child(1) { height: 25%; } .wifi-bars i:nth-child(2) { height: 50%; }
+.wifi-bars i:nth-child(3) { height: 75%; } .wifi-bars i:nth-child(4) { height: 100%; }
+.wifi-bars i.on { background: currentColor; }
 .nas-fields { margin: 1vh 0 2vh; }
 .nas-fields button { width: 100%; display: flex; justify-content: space-between; align-items: center;
   background: transparent; border-bottom: 1px solid var(--line); border-radius: 0; padding: 1.5vh 0; font-size: 2vh; }
@@ -425,7 +591,9 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 .dialog-buttons .danger { background: var(--danger); color: #fff; }
 
 /* ---------------- Simulator bar ---------------- */
-#simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px; }
+#simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px;
+  overflow-x: auto; white-space: nowrap; }   /* scrolls sideways when the buttons don't fit */
+#simbar > *, #simbar .sim-group > * { flex: none; }
 #simbar span { font-weight: 700; letter-spacing: 0.1em; margin-right: 8px; }
 #simbar button { padding: 4px 10px; font-size: 12px; background: #3b331a; }
 #simbar .sim-group { display: flex; align-items: center; gap: 4px; font-weight: 400; letter-spacing: 0; margin: 0 0 0 8px; }
@@ -494,6 +662,11 @@ button svg, button i, button b { pointer-events: none; }
    small print bigger: 1 = normal, 1.3 = large. "Auto" picks large on
    screens under 600 px tall (see applyTextSize in app.js). */
 :root { --ts: 1; }
+/* Climate dial screen's small print */
+.clim-temps { font-size: calc(2vh * var(--ts)); }
+.clim-center small { font-size: calc(2vh * var(--ts)); }
+.clim-fan label { font-size: calc(2.2vh * var(--ts)); }
+.clim-tiles button { font-size: calc(2vh * var(--ts)); }
 .placeholder p { font-size: calc(2.2vh * var(--ts)); }
 .times { font-size: calc(1.8vh * var(--ts)); }
 .library li.drive-head { font-size: calc(1.7vh * var(--ts)); }
@@ -510,6 +683,14 @@ button svg, button i, button b { pointer-events: none; }
 .tile small { font-size: calc(1.8vh * var(--ts)); }
 .codes-head .muted { font-size: calc(1.8vh * var(--ts)); }
 .pill { font-size: calc(2.0vh * var(--ts)); }
+.tow-chip { font-size: calc(1.8vh * var(--ts)); }
+.trl-chip { font-size: calc(1.9vh * var(--ts)); }
+.trl-steps li { font-size: calc(2.3vh * var(--ts)); }
+.trl-fault { font-size: calc(2vh * var(--ts)); }
+.trl-fault b { font-size: calc(2.2vh * var(--ts)); }
+.wifi-net { font-size: calc(2.2vh * var(--ts)); }
+.wifi-name small { font-size: calc(1.7vh * var(--ts)); }
+.wifi-head span { font-size: calc(2vh * var(--ts)); }
 #codes-list li { font-size: calc(2.2vh * var(--ts)); }
 #codes-list .tag { font-size: calc(1.5vh * var(--ts)); }
 .upd-message { font-size: calc(2.2vh * var(--ts)); }
@@ -530,6 +711,8 @@ button svg, button i, button b { pointer-events: none; }
 .stats > div { font-size: calc(2.2vh * var(--ts)); }
 .engine-light { font-size: calc(2.0vh * var(--ts)); }
 .warnings div { font-size: calc(1.9vh * var(--ts)); }
+.alert { font-size: calc(1.8vh * var(--ts)); }
+.alert b { font-size: calc(2.1vh * var(--ts)); }
 .temp small { font-size: calc(2.0vh * var(--ts)); }
 .toggle { font-size: calc(2.2vh * var(--ts)); }
 .toggle.mode { font-size: calc(1.9vh * var(--ts)); }

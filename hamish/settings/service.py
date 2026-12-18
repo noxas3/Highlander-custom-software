@@ -27,7 +27,8 @@ from . import equalizer
 
 log = logging.getLogger(__name__)
 
-THEMES = ("midnight", "graphite", "daylight", "highlander-red", "ocean")
+THEMES = ("midnight", "graphite", "daylight", "highlander-red", "ocean",
+          "sage", "trail")   # sage + trail: TrailCurrent colours (2026-12-18)
 # Status panel: where it sits, or "hide" to give the main area the full width
 STATUS_PANEL = ("hide", "left", "right")
 # Custom themes: the driver mixes their own colours in Settings > Theme.
@@ -50,7 +51,8 @@ MAX_RESUME_VOLUME = 75
 MAX_STARTUP_TEXT = 20
 
 TEXT_SIZES = ("auto", "normal", "large")
-DRIVING_OK = {"brightness_day", "brightness_night", "brightness_follow_dash"}
+DRIVING_OK = {"brightness_day", "brightness_night", "brightness_follow_dash",
+              "towing"}   # one tap, and a forgotten switch shouldn't wait for a stop
 CAMERA_GUIDES = {"show": True, "follow": True, "flip": False, "up": 0, "width": 100, "shift": 0}
 # Allowed range for each guide-line nudge (in % of the screen; width in % of normal)
 GUIDE_LIMITS = {"up": (-30, 30), "width": (60, 140), "shift": (-20, 20)}
@@ -90,6 +92,10 @@ DEFAULTS = {
     "brightness_night": 60,
     "brightness_follow_dash": True,
     "panel_items": list(display_items.DEFAULT_PANEL),
+    # Towing mode (Fuel page): a trailer is hooked up. The range then uses
+    # the towing MPG average, and the status panel shows the transmission
+    # temperature. Stays on between drives until switched off.
+    "towing": False,
 }
 
 
@@ -184,7 +190,7 @@ class SettingsService:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not 5 <= value <= 100:
                 raise ValueError("brightness must be 5-100")
             return int(value)
-        if key == "brightness_follow_dash":
+        if key in ("brightness_follow_dash", "towing"):
             if not isinstance(value, bool):
                 raise ValueError("must be true or false")
             return value
@@ -246,7 +252,8 @@ class SettingsService:
     def change(self, key: str, value) -> bool:
         """Change one setting from the screen. Returns False if refused."""
         # Brightness can be changed while driving (it's dark, the screen's too
-        # bright: that can't wait). Everything else waits until parked.
+        # bright: that can't wait), and so can Towing mode. Everything else
+        # waits until parked.
         if self.moving() and key not in DRIVING_OK:
             self.store.update("settings", message="Settings are locked while driving")
             return False

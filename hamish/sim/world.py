@@ -65,6 +65,8 @@ class World:
     battery_v: float = 12.6
     steer_deg: float = 0.0         # steering wheel angle, + = turned left (sim buttons)
     trans_f: float = 75.0          # transmission fluid: warms slower than coolant
+    overheat: bool = False         # simulator button: pretend the cooling has failed
+    towing: bool = False           # follows the screen's Towing mode: pretend there's a trailer
     throttle_pct: float = 0.0
     fuel_pct: float = 64.0
     maf_gps: float = 0.0           # mass air flow, grams of air per second
@@ -76,12 +78,29 @@ class World:
     # ---- body things the real car broadcasts on CAN (hamish/canbus)
     odometer_mi: float = 48_210.0
     doors_open: list[str] = field(default_factory=list)   # "fl", "fr", "rl", "rr"
-    blinker: str = "none"          # "left", "right" or "none"
+    blinker: str = "none"          # "left", "right" or "none" (simulator buttons)
+    hazard: bool = False           # hazard lights (simulator button)
+    brake: bool = False            # brake pedal down: slowing down, holding still in D, or the button
+    brake_pedal: bool = False      # simulator button: hold the brake down (the parked light check)
+    trailer_fault: str = ""        # simulator button: "" = trailer wiring fine, "left" = left wire dead
     seatbelt_on: bool = True
     locked: bool = False
     loop_drive_cycle: bool = True  # set False in tests to control things by hand
     drive_style: str = "loop"      # loop, slow, moderate, fast or stop (see top of file)
     style_t: float = 0.0           # seconds since the current style was picked
+
+    def trailer_plug(self) -> str:
+        """What the trailer plug's wires are doing, as the real Pico reports it
+        ("trl=" letters: running lights, left, right; 0 off, 1 on, F flashing).
+        Like the converter box in a real car: a side flashes for its turn
+        signal or the hazards, and is steadily on for the brake."""
+        def side(name: str) -> str:
+            if self.trailer_fault == name:
+                return "0"                       # pretend broken wire: never any power
+            if self.blinker == name or self.hazard:
+                return "F"
+            return "1" if self.brake else "0"
+        return ("1" if self.headlights else "0") + side("left") + side("right")
 
     # ---- fault codes the pretend car has stored
     refuse_clear: bool = False     # tests: act like an engine computer that says no
@@ -99,8 +118,13 @@ class World:
     def step(self, dt: float) -> None:
         """Move the world forward by dt seconds."""
         self.t += dt
+        before = self.speed_mph
         if self.loop_drive_cycle:
             self._drive_cycle(dt)
+        # The brake lights: the pedal button, or slowing down faster than
+        # coasting would, or holding the car still in Drive
+        slowing = dt > 0 and (before - self.speed_mph) / dt > 1.0
+        self.brake = self.acc_on and (self.brake_pedal or slowing or (self.speed_mph == 0 and self.gear == "D"))
         self._engine(dt)
         self._cabin(dt)
 
@@ -179,14 +203,21 @@ class World:
                 self.rpm = 700 + self.speed_mph * 38 if self.speed_mph < 20 else 1100 + self.speed_mph * 18
             else:
                 self.rpm = 700 + self.speed_mph * 60
-            # coolant warms toward 195 F like a real thermostat
-            self.coolant_f += (195 - self.coolant_f) * 0.005 * dt
-            # Transmission fluid settles around 175 F, a bit hotter when working hard
-            self.trans_f += (165 + self.throttle_pct * 0.4 - self.trans_f) * 0.002 * dt
+            # coolant warms toward 195 F like a real thermostat (or creeps
+            # up to 250 F with the simulator's pretend cooling fault)
+            # (the fault heats it faster, so it's over 240 F within about a minute)
+            self.coolant_f += ((250 - self.coolant_f) * 0.04 if self.overheat
+                               else (195 - self.coolant_f) * 0.005) * dt
+            # Transmission fluid settles around 175 F, a bit hotter when working
+            # hard, and hotter again pulling a trailer
+            self.trans_f += (165 + self.throttle_pct * 0.4 + (25 if self.towing else 0)
+                             - self.trans_f) * 0.002 * dt
             self.battery_v = 14.1  # alternator charging
             # Air flow: ~2.5 g/s at idle, more with throttle. Tuned so steady
             # town driving gives about 22 MPG, like the real V6.
-            self.maf_gps = 2.5 + 0.45 * self.throttle_pct
+            # A trailer needs about 40% more throttle air for the same speed
+            # (roughly 16 MPG instead of 22)
+            self.maf_gps = 2.5 + 0.45 * self.throttle_pct * (1.4 if self.towing else 1.0)
             # Burn the matching fuel out of the tank (14.7 g air per g fuel)
             gallons = self.maf_gps * dt / (14.7 * 2748.0)
             self.fuel_pct = max(0.0, self.fuel_pct - gallons / self.tank_gallons * 100)
