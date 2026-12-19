@@ -54,7 +54,15 @@
              recents: [{ name: "Mom", number: "+13125550142", kind: "missed", when: new Date(Date.now() - 3.6e6).toISOString() },
                        { name: "Auto Shop", number: "3125550199", kind: "dialed", when: new Date(Date.now() - 9e7).toISOString() }] },
     steering: { angle_deg: 0, seen: true },   // the pretend car's steering wheel (+ = left)
-    radio: { freq: 101.1, presets: [93.1, 101.1, 104.3], playing: false, message: "" },
+    radio: { freq: 101.1, presets: [93.1, 101.1, 104.3], playing: false, message: "", station: "", radiotext: "" },
+    // Tire pressures (hamish/tpms.py): four pretend sensors already learned
+    tpms: { enabled: true, learned: 4, low: [], low_psi: 30, lowest_psi: 35.2,
+            tires: [{ id: "a", psi: 35.6 }, { id: "b", psi: 35.2 }, { id: "c", psi: 36.0 }, { id: "d", psi: 35.8 }] },
+    // Steering-wheel buttons (hamish/wheel.py), learned on Settings > Wheel
+    wheel: { learning: false, captured: null, buttons: [], message: "",
+             actions: [["volume_up", "Volume +"], ["volume_down", "Volume −"], ["next", "Next song"],
+                       ["prev", "Previous song"], ["play_pause", "Play / pause"], ["mute", "Mute"],
+                       ["answer_hangup", "Answer / hang up"], ["source", "Change input"]] },
     power: { state: "on", seconds_left: null },
     ui: { view: "music", simulate: true, sim_drive: "manual" },   // starts parked
     update: { current: "v0.1.0", previous: null, available: null, source: null, status: "idle", message: "" },
@@ -557,12 +565,59 @@
       case "power.shutdown_now":
         if (S.power.state === "shutting_down" || S.power.state === "holding") S.power = { state: "off", seconds_left: 0 };
         break;
+      case "ui.ping": return;   // crash watchdog ping: the preview page is alive
+      // ---- Steering-wheel buttons (same rules as hamish/wheel.py)
+      case "wheel.learn":
+        if (S.settings.locked) { S.wheel.message = "Wheel setup is locked while driving"; break; }
+        Object.assign(S.wheel, { learning: true, captured: null, message: "Press and hold a wheel button (Wheel btn on the sim bar)" });
+        break;
+      case "wheel.assign": {
+        const w = S.wheel, label = (w.actions.find(([k]) => k === cmd.action) || [0, "nothing"])[1];
+        if (!w.learning || !w.captured) break;
+        w.buttons = w.buttons.filter((b) => Math.abs(b.reading - w.captured.reading) > 150);
+        if (cmd.action !== "none") w.buttons.push({ wire: 1, reading: w.captured.reading, action: cmd.action, label });
+        Object.assign(w, { captured: null, message: `Saved: ${label}. Press the next button, or tap Done.` });
+        break;
+      }
+      case "wheel.forget": S.wheel.buttons.splice(cmd.index, 1); break;
+      case "wheel.done": Object.assign(S.wheel, { learning: false, captured: null, message: "" }); break;
+      case "sim.wheel": {   // pretend a wheel button was pressed (6 pretend buttons, in turn)
+        const readings = [600, 1200, 1800, 2400, 3000, 3500];
+        wheelPress = (wheelPress + 1) % readings.length;
+        const reading = readings[wheelPress];
+        if (S.wheel.learning) { S.wheel.captured = { wire: 1, reading }; break; }
+        const b = S.wheel.buttons.find((x) => Math.abs(x.reading - reading) <= 150);
+        if (!b) { S.wheel.message = `Wheel button (reading ${reading}) not learned yet`; break; }
+        if (b.action === "volume_up") m.volume = Math.min(100, m.volume + 4);
+        else if (b.action === "volume_down") m.volume = Math.max(0, m.volume - 4);
+        else if (b.action === "mute") m.volume = m.volume ? 0 : 40;
+        else if (b.action === "next" || b.action === "prev") handle({ cmd: b.action === "next" ? "music.next" : "music.prev" });
+        else if (b.action === "play_pause") handle({ cmd: "music.toggle" });
+        else if (b.action === "source") {
+          const names = m.sources.map(([n]) => n);
+          setSource(names[(names.indexOf(m.source) + 1) % names.length]);
+        } else if (b.action === "answer_hangup") handle({ cmd: S.phone.calls.some((c) => c.state === "incoming") ? "phone.answer" : "phone.hangup" });
+        break;
+      }
+      case "sim.tire": {   // let air out of a pretend tire (low-tire warning under 30 psi)
+        const tire = S.tpms.tires[1];
+        tire.psi = tire.psi < 30 ? 35.2 : 26.5;
+        break;
+      }
       case "sim.climate":  // preview-only: show the set-aside climate controls
         cl.enabled = !cl.enabled; if (!cl.enabled) cl.auto = false;
         break;
     }
+    // Tire numbers and the FM station's own name (RDS), like the real unit
+    const known = S.tpms.tires.map((x) => x.psi);
+    S.tpms.lowest_psi = Math.min(...known);
+    S.tpms.low = known.filter((p) => p < S.tpms.low_psi);
+    S.radio.station = S.radio.playing ? (STATIONS[S.radio.freq.toFixed(1)] || `FM ${S.radio.freq.toFixed(1)}`) : "";
+    S.radio.radiotext = S.radio.playing ? "Pretend radio: the station's own name and song text show here" : "";
     push();
   }
+  let wheelPress = -1;
+  const STATIONS = { "93.1": "WXRT", "101.1": "WKQX", "104.3": "WJMK" };
 
   // ---------------------------------------------- fake WebSocket for app.js
   let sock = null;
