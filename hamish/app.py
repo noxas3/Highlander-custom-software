@@ -542,8 +542,23 @@ class HeadUnit:
             w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
             self.store.update("ui", sim_overheat=w.overheat)
         elif name == "sim.wheel" and self.sim_pico:
-            # Pretend a steering-wheel button wire settled at this reading
+            # Pretend a steering-wheel button wire settled at this reading. The
+            # sim bar's "Wheel btn" sends none: step through 6 pretend buttons.
+            if "reading" not in cmd:
+                self._sim_wheel = (getattr(self, "_sim_wheel", -1) + 1) % 6
+                cmd = {"wire": 1, "reading": (600, 1200, 1800, 2400, 3000, 3500)[self._sim_wheel]}
+                self.sim_pico.wheel(1, cmd["reading"])
+                self.sim_pico.wheel(1, 3990)   # ...and let go again
+                return
             self.sim_pico.wheel(int(cmd["wire"]), int(cmd["reading"]))
+        elif name == "sim.tire":
+            # Let air out of a pretend tire (or pump it back up): low-tire warning
+            if not self.tpms.ours:
+                self.tpms.ours = ["sim-a", "sim-b", "sim-c", "sim-d"]
+                for tire in self.tpms.ours:
+                    self.tpms.heard({"id": tire, "psi": 35.0, "temp_c": 20})
+            low = (self.store.value("tpms", "low") or [])
+            self.tpms.heard({"id": "sim-b", "psi": 35.0 if low else 26.5, "temp_c": 20})
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):
