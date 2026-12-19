@@ -70,7 +70,7 @@ void sensors_init(void)
     input_pullup(PIN_REVERSE_N);
     input_pullup(PIN_IG_N);
     input_pullup(PIN_ILL_N);
-    input_pullup(PIN_DEFROST_BUTTON);
+    input_pullup(PIN_DEFROST_BUTTON);   /* same pin as the door wire (GP7): pull-up either way */
 #if ENABLE_TRAILER
     /* Trailer plug wires: same opto board type, same active-low wiring */
     input_pullup(PIN_TRL_TAIL_N);
@@ -102,6 +102,7 @@ void sensors_init(void)
     adc_gpio_init(PIN_VBAT_ADC);
     adc_gpio_init(PIN_SWC1_ADC);
     adc_gpio_init(PIN_SWC2_ADC);
+    adc_set_temp_sensor_enabled(true);   /* ADC4 = the chip's own temperature sensor */
 }
 
 /* ---- dash dimmer duty measurement ---- */
@@ -129,6 +130,11 @@ bool reverse_raw(void)    { return !gpio_get(PIN_REVERSE_N); }
 bool lights_raw(void)     { return !gpio_get(PIN_ILL_N); }      /* low pin = lights on */
 bool defrost_button(void) { return !gpio_get(PIN_DEFROST_BUTTON); }
 bool pi_halted(void)      { return gpio_get(PIN_PI_HALTED); }
+#if ENABLE_DOOR_WAKE
+bool door_open_raw(void)  { return !gpio_get(PIN_DOOR_N); }     /* low pin = door switch closed = door open */
+#else
+bool door_open_raw(void)  { return false; }
+#endif
 #if ENABLE_TRAILER
 /* Trailer plug: true = 12 V on that wire at the plug now, or a moment ago */
 bool trl_tail_raw(void)   { return trl_read(PIN_TRL_TAIL_N, 0); }
@@ -168,4 +174,24 @@ float sensors_vent_f(void)
     /* TODO: DS18B20 1-Wire driver on PIN_VENT_PROBE (e.g. via a PIO program).
        NAN tells the Pi "no reading" until it's written. */
     return NAN;
+}
+
+/* Chip temperature, from the RP2040 datasheet formula: 27 C at 0.706 V,
+   falling 1.721 mV per degree. Accurate to a few degrees, which is plenty
+   to tell "hot box on a summer afternoon" from "fine". Averaged over 8
+   readings because single ADC readings are noisy. */
+float board_temp_c(void)
+{
+    adc_select_input(4);
+    uint32_t sum = 0;
+    for (int i = 0; i < 8; i++) sum += adc_read();
+    float volts = (float)sum / 8.0f * 3.3f / 4095.0f;
+    return 27.0f - (volts - 0.706f) / 0.001721f;
+}
+
+/* Raw steering-wheel button reading: wire 1 = ADC1 (GP27), wire 2 = ADC2 (GP28) */
+int swc_raw(int channel)
+{
+    adc_select_input(channel == 1 ? 1 : 2);
+    return adc_read();
 }

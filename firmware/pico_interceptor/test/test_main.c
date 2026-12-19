@@ -4,7 +4,8 @@
  *
  * Covers: LIN parity/checksum, the Pi command parser, the STATUS line,
  * button-press logic, the power/shutdown state machine, and the trailer
- * light check (off / on / flashing).
+ * light check (off / on / flashing), parked sleep, door wake, heat-safe
+ * start-up, the frozen-Pi restart and the wheel-button filter.
  */
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +15,7 @@
 #include "../src/host_proto.h"
 #include "../src/lin_frame.h"
 #include "../src/power_logic.h"
+#include "../src/swc.h"
 #include "../src/trailer.h"
 
 static int failures = 0, checks = 0;
@@ -75,8 +77,9 @@ static void test_host_proto(void)
     CHECK(host_parse_line("FLY", &s, err, sizeof err) == CMD_ERROR);
 
     /* STATUS line uses the exact words the Pi's parser expects */
-    board_inputs_t in = {.cabin_f = 72.44f, .humidity_pct = 41, .vent_f = 55.1f, .acc = true, .lin_ok = true};
-    char line[200];
+    board_inputs_t in = {.cabin_f = 72.44f, .humidity_pct = 41, .vent_f = 55.1f, .acc = true, .lin_ok = true,
+                         .door = true, .board_c = 48.6f};
+    char line[240];
     host_format_status(line, sizeof line, &s, &in);
     CHECK(strstr(line, "STATUS fan=5 blend=100 mode=feet_defrost ac=1") == line);
     CHECK(strstr(line, "cabin=72.4") != NULL);
@@ -86,7 +89,7 @@ static void test_host_proto(void)
     /* With them: running lights on, left flashing, right off, on the end */
     snprintf(in.trailer, sizeof in.trailer, "1F0");
     host_format_status(line, sizeof line, &s, &in);
-    CHECK(strstr(line, "lin=ok trl=1F0") != NULL);
+    CHECK(strstr(line, "lin=ok door=1 tc=49 trl=1F0") != NULL);
 }
 
 /* --------------------------------------------------- trailer light check */
@@ -238,7 +241,7 @@ static void test_power(void)
     const power_inputs_t on = {.acc = true, .pi_halted = false};
 
     /* Normal: key off -> amp off at once -> Pi halts -> settle -> everything off */
-    power_init(&m, &on, 0);
+    power_init(&m, &on, false, 0);
     o = step(&m, true, false, 10);
     CHECK(o.amp_on && o.cam_en && !o.pi_off && o.latch_hold && !o.shutdown_req);
     o = step(&m, false, false, 1000);
@@ -249,13 +252,13 @@ static void test_power(void)
     CHECK(m.state == PWR_OFF && o.pi_off && !o.latch_hold);
 
     /* Quick stop: key back on before the Pi halts -> nothing lost */
-    power_init(&m, &on, 0);
+    power_init(&m, &on, false, 0);
     step(&m, false, false, 100);
     o = step(&m, true, false, 5000);
     CHECK(m.state == PWR_RUNNING && o.amp_on);
 
     /* Backstop: the Pi never shuts down by itself -> we ask it */
-    power_init(&m, &on, 0);
+    power_init(&m, &on, false, 0);
     step(&m, false, false, 0);
     o = step(&m, false, false, PI_SELF_SHUTDOWN_MS);
     CHECK(m.state == PWR_REQUESTED && o.shutdown_req);
@@ -264,7 +267,7 @@ static void test_power(void)
     CHECK(m.state == PWR_HALTED);
 
     /* Key back on AFTER the Pi halted -> power-cycle it so it boots again */
-    power_init(&m, &on, 0);
+    power_init(&m, &on, false, 0);
     step(&m, false, false, 0);
     step(&m, false, true, 30000);
     o = step(&m, true, true, 30000 + PI_HALT_SETTLE_MS);
@@ -274,7 +277,7 @@ static void test_power(void)
 
     /* Pico reset with the key off: straight into the key-off wait, not "running" */
     power_inputs_t off = {.acc = false, .pi_halted = false};
-    power_init(&m, &off, 5000);
+    power_init(&m, &off, false, 5000);
     CHECK(m.state == PWR_KEY_OFF);
     o = step(&m, false, false, 5000);
     CHECK(!o.amp_on && o.latch_hold);
@@ -282,12 +285,12 @@ static void test_power(void)
     CHECK(m.state == PWR_REQUESTED);            /* key-off timer started at the reset */
     /* Pico reset after the Pi already halted: settle, then cut */
     off.pi_halted = true;
-    power_init(&m, &off, 0);
+    power_init(&m, &off, false, 0);
     step(&m, false, true, PI_HALT_SETTLE_MS);
     CHECK(m.state == PWR_OFF);
 
     /* HOLD (drive report "Keep showing"): each one restarts the 60 s timer... */
-    power_init(&m, &on, 0);
+    power_init(&m, &on, false, 0);
     step(&m, false, false, 1000);                     /* key off at 1 s */
     CHECK(power_hold(&m, 50000));
     step(&m, false, false, 50000 + PI_SELF_SHUTDOWN_MS - 1);
@@ -298,14 +301,139 @@ static void test_power(void)
     step(&m, false, false, 1000 + MAX_KEY_OFF_HOLD_MS - 1 + PI_SELF_SHUTDOWN_MS);
     CHECK(m.state == PWR_REQUESTED);
     /* HOLD does nothing with the key on */
-    power_init(&m, &on, 0);
+    power_init(&m, &on, false, 0);
     CHECK(!power_hold(&m, 10));
 
     /* Timer wrap-around after 49 days doesn't break the timing */
-    power_init(&m, &on, 0xFFFFF000u);
+    power_init(&m, &on, false, 0xFFFFF000u);
     step(&m, false, false, 0xFFFFF000u);
     step(&m, false, false, 0xFFFFF000u + 1000);       /* wraps past zero */
     CHECK(m.state == PWR_KEY_OFF);
+}
+
+/* ---------------------------------- parked sleep, door wake, heat, frozen Pi */
+static power_outputs_t step_in(power_machine_t *m, power_inputs_t in, uint32_t t)
+{
+    return power_step(m, &in, t);
+}
+
+static void test_power_parked(void)
+{
+    power_machine_t m;
+    power_outputs_t o;
+    power_inputs_t off = {.door_wake_ok = true}, on = {.acc = true, .door_wake_ok = true};
+
+    /* Parked: sleep only after PWR_OFF has lasted PARK_SLEEP_DELAY_MS */
+    power_init(&m, &off, true, 1000);
+    CHECK(m.state == PWR_OFF);
+    CHECK(!power_should_sleep(&m, &off, 1000 + PARK_SLEEP_DELAY_MS - 1));
+    CHECK(power_should_sleep(&m, &off, 1000 + PARK_SLEEP_DELAY_MS));
+    /* Woken by the key while parked: start the Pi straight away (it is already off) */
+    power_init(&m, &on, true, 0);
+    o = step_in(&m, on, 1);
+    CHECK(m.state == PWR_RUNNING && !o.pi_off && o.amp_on);
+    /* A reset while parked never switches the Pi on (old behaviour did) */
+    power_init(&m, &off, true, 0);
+    o = step_in(&m, off, 1);
+    CHECK(m.state == PWR_OFF && o.pi_off && !o.latch_hold);
+
+    /* Door wake: woken by the door -> Pi on, amp off, holds its own power */
+    power_inputs_t door = off;
+    door.door_opened = true;
+    power_init(&m, &door, true, 0);
+    o = step_in(&m, off, 10);
+    CHECK(m.state == PWR_DOOR_WAIT && !o.pi_off && !o.amp_on && o.latch_hold);
+    /* ...key turns: carry on as normal */
+    o = step_in(&m, on, 20000);
+    CHECK(m.state == PWR_RUNNING && o.amp_on);
+    /* ...or nobody drives: normal key-off shutdown after DOOR_WAKE_MS */
+    power_init(&m, &door, true, 0);
+    step_in(&m, off, DOOR_WAKE_MS - 1);
+    CHECK(m.state == PWR_DOOR_WAIT);
+    step_in(&m, off, DOOR_WAKE_MS);
+    CHECK(m.state == PWR_KEY_OFF);
+    /* Door opened while in PWR_OFF (not asleep yet) also wakes */
+    power_init(&m, &off, true, 0);
+    step_in(&m, door, 5);
+    CHECK(m.state == PWR_DOOR_WAIT);
+    /* No door wakes left, or too hot: stay parked */
+    door.door_wake_ok = false;
+    power_init(&m, &door, true, 0);
+    CHECK(m.state == PWR_OFF);
+    door.door_wake_ok = true;
+    door.too_hot = true;
+    power_init(&m, &door, true, 0);
+    CHECK(m.state == PWR_OFF);
+
+    /* Heat-safe start: key on while hot -> Pi held off */
+    power_inputs_t hot = on;
+    hot.too_hot = true;
+    power_init(&m, &hot, true, 0);
+    o = step_in(&m, hot, 10);
+    CHECK(m.state == PWR_HEAT_WAIT && o.pi_off && !o.amp_on && o.latch_hold);
+    /* ...cools down -> start */
+    o = step_in(&m, on, 60000);
+    CHECK(m.state == PWR_RUNNING && !o.pi_off);
+    /* ...reverse gear starts it at once (backup camera) */
+    power_init(&m, &hot, true, 0);
+    power_inputs_t hot_rev = hot;
+    hot_rev.reverse = true;
+    step_in(&m, hot_rev, 10);
+    CHECK(m.state == PWR_RUNNING);
+    /* ...never waits longer than HEAT_MAX_WAIT_MS */
+    power_init(&m, &hot, true, 0);
+    step_in(&m, hot, HEAT_MAX_WAIT_MS - 1);
+    CHECK(m.state == PWR_HEAT_WAIT);
+    step_in(&m, hot, HEAT_MAX_WAIT_MS);
+    CHECK(m.state == PWR_RUNNING);
+    /* ...key off while waiting -> parked again */
+    power_init(&m, &hot, true, 0);
+    step_in(&m, (power_inputs_t){.too_hot = true}, 100);
+    CHECK(m.state == PWR_OFF);
+    /* Heat applies after a key-off/key-on restart too */
+    power_init(&m, &off, true, 0);
+    step_in(&m, hot, 10);
+    CHECK(m.state == PWR_RESTARTING);
+    step_in(&m, hot, 10 + PI_RESTART_OFF_MS);
+    CHECK(m.state == PWR_HEAT_WAIT);
+    /* A Pico reset with the key on while the Pi runs is NOT held for heat */
+    power_init(&m, &hot, false, 0);
+    CHECK(m.state == PWR_RUNNING);
+
+    /* Frozen Pi while driving: power-cycle it, then run again */
+    power_init(&m, &on, false, 0);
+    power_inputs_t frozen = on;
+    frozen.pi_frozen = true;
+    o = step_in(&m, frozen, 1000);
+    CHECK(m.state == PWR_RESTARTING && o.pi_off);
+    o = step_in(&m, on, 1000 + PI_RESTART_OFF_MS);
+    CHECK(m.state == PWR_RUNNING && !o.pi_off);
+    CHECK(strcmp(power_state_name(PWR_DOOR_WAIT), "door_wait") == 0);
+    CHECK(strcmp(power_state_name(PWR_HEAT_WAIT), "heat_wait") == 0);
+}
+
+/* ------------------------------------------------- steering-wheel buttons */
+static void test_swc(void)
+{
+    swc_channel_t ch;
+    int v = 0;
+    swc_init(&ch);
+    /* Idle reading: reported once it has settled for SWC_STABLE_SAMPLES */
+    CHECK(!swc_update(&ch, 4000, &v));
+    CHECK(!swc_update(&ch, 4010, &v));
+    CHECK(swc_update(&ch, 3995, &v) && v == 3995);
+    CHECK(!swc_update(&ch, 4001, &v));            /* same again: nothing new */
+    /* Bouncing button: no report until it settles */
+    CHECK(!swc_update(&ch, 2500, &v));
+    CHECK(!swc_update(&ch, 1200, &v));
+    CHECK(!swc_update(&ch, 1210, &v));
+    CHECK(swc_update(&ch, 1205, &v) && v == 1205);
+    /* Small drift (heat, voltage) is not a new press */
+    for (int i = 0; i < 5; i++) CHECK(!swc_update(&ch, 1205 + 60, &v));
+    /* Release: back to idle is reported */
+    swc_update(&ch, 4000, &v);
+    swc_update(&ch, 4000, &v);
+    CHECK(swc_update(&ch, 4000, &v) && v == 4000);
 }
 
 int main(void)
@@ -315,6 +443,8 @@ int main(void)
     test_presses();
     test_power();
     test_trailer();
+    test_power_parked();
+    test_swc();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -33,3 +33,17 @@ def test_fm_frequencies_snap_to_us_stations():
     assert clamp_freq(99.9) == 99.9
     assert clamp_freq(80) == 87.9         # below the band
     assert clamp_freq(120) == 107.9       # above the band
+
+
+def test_rds_station_name_and_text():
+    from hamish.music.sources import parse_rds
+    assert parse_rds('{"pi":"0x1234","ps":"WXRT    "}') == {"station": "WXRT"}
+    assert parse_rds('{"radiotext":"Now playing: a song"}') == {"radiotext": "Now playing: a song"}
+    assert parse_rds("garbage") == {} and parse_rds('{"ps":"   "}') == {}
+
+
+def test_even_loudness_options():
+    from hamish.music.player import loudness_args
+    assert any("loudnorm" in a for a in loudness_args("live"))
+    assert "--replaygain=track" in loudness_args("tags")
+    assert loudness_args("off") == []

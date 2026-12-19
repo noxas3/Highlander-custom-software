@@ -140,6 +140,27 @@ In the simulator, the **Trailer** buttons on the simulator bar work the turn
 signals, hazards and brake, and **Break left wire** pretends the plug's left
 wire has died.
 
+## Reliability and car features (18 Dec 2026)
+
+* **Parked**: the Pico deep-sleeps (~1 mA) and wakes on the key or the
+  driver's door. **Door wake** boots the Pi early (needs the door-switch wire
+  on GP7 through a diode, see `firmware/pico_interceptor/src/config.h`).
+* **Hot day**: key-on with the box over 55 °C keeps the Pi and screen off
+  until under 45 °C (reverse gear or 10 min starts it anyway).
+* **Crash watchdog**: systemd restarts a frozen program, a frozen page
+  restarts the browser, the hardware watchdog reboots a locked Pi, and the
+  Pico power-cycles a Pi that's gone silent while driving (`hamish/watchdog.py`).
+* **Record and replay**: every drive is recorded to `/opt/hamish/recordings`;
+  `python -m hamish --replay FILE --speed 4` plays it back at a desk.
+* **Read-only SD card**: `deploy/readonly-sd.sh`, see `docs/READONLY_SD.md`.
+* **CarPlay locked to LIVI 8.3.0**: `deploy/install-livi.sh`.
+* **Steering-wheel buttons**: Settings > Wheel learns each button.
+* **Transmission temp**: a backup request (0x21 0x82) and a VIN read that
+  picks which request to try first.
+* **Tire pressures**: a second RTL-SDR stick + rtl_433 (`[tpms] enabled`).
+* **Echo cancelling** for calls: `deploy/pipewire/hamish-echo-cancel.conf`.
+* **FM station names** (redsea) and **even loudness** between songs.
+
 ## What's in here
 
 | Folder | What it is |
@@ -208,7 +229,11 @@ These parts are written but can only be finished or confirmed in Hamish:
 * **LIVI**: its window app id and exact placement need checking on the Pi.
 * **Camera guide lines**: positions in `ui/index.html` need lining up with
   Hamish's real camera.
-* **Steering wheel buttons**: the ADC values need measuring in the car.
+* **Steering wheel buttons**: learned on screen (Settings > Wheel); the two
+  wires (radio plug pins 21/22, ground 23) still need checking with a meter.
+* **Door wake**: the driver's door-switch wire needs finding and confirming
+  it drops to 0 V when the door opens.
+* **Transmission temp**: neither request is confirmed on Hamish yet.
 * **Vent temperature probe (DS18B20)**: driver not written yet; AUTO works
   without it, a little less precisely.
 * **Phone calls**: written against PipeWire's Telephony service and BlueZ

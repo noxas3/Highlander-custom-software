@@ -32,6 +32,7 @@ from ..config import ObdConfig
 from ..state import StateStore
 from .client import NRC_NOT_SUPPORTED, ObdClient, ObdError, ObdRefused, ObdTimeout
 from .pids import ENHANCED_PIDS, LIVE_PIDS, describe_dtc
+from .vin import VinInfo, maker, model_year
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +61,9 @@ class ObdService:
         self._last_codes_read = 0.0
         # PIDs the car says it has (asked once per connection; None = not asked yet)
         self._supported: set[int] | None = None
+        self.vin_info = VinInfo(config.vin_file)
+        self._vin: str | None = None        # read once per connection
+        self._engine = ""                   # "v6" / "4cyl" / "" (unknown), from the VIN
         self._reset_read_state()
         store.update("car", online=False)
         # "supported": item keys this car has; "checked": False until we've asked.
@@ -109,6 +113,7 @@ class ObdService:
             self._bus.shutdown()
         self.client, self._bus = None, None
         self._supported = None   # ask again next time (could be a different car!)
+        self._vin = None
         self._reset_read_state() # and give every paused PID a fresh chance
 
     def _mark_offline(self) -> bool:
@@ -159,6 +164,8 @@ class ObdService:
         assert self.client
         if self._supported is None:
             await self._discover()
+        if self._vin is None and self._supported is not None:
+            await self._read_vin()
         values: dict[str, float | None] = {}
         failed: dict[int, ObdError] = {}
         for pid in LIVE_PIDS:
@@ -247,6 +254,37 @@ class ObdService:
             # say. _poll_round tells those apart.
             self._supported = None
 
+    async def _read_vin(self) -> None:
+        """Read the VIN once per connection: which car (and engine) this is."""
+        assert self.client
+        try:
+            vin = await self.client.read_vin()
+        except Exception as exc:   # ObdError, or anything odd: never stop the live data for it
+            log.info("OBD: no VIN from this car (%s)", exc)
+            self._vin = ""        # this car won't say; don't keep asking
+            return
+        self._vin = vin
+        self._engine = self.vin_info.engine(vin)
+        self.store.update("car", vin=vin, vin_year=model_year(vin), vin_maker=maker(vin), engine=self._engine or None)
+        log.info("OBD: VIN %s (%s %s), engine %s", vin, model_year(vin), maker(vin), self._engine or "not known yet")
+        if not self._engine and self.config.vin_lookup:
+            asyncio.get_running_loop().create_task(self._look_up_engine(vin))
+
+    async def _look_up_engine(self, vin: str) -> None:
+        engine = await self.vin_info.look_up(vin)
+        if engine and vin == self._vin:
+            self._engine = engine
+            self._enhanced_target.clear()   # ask the right way first from now on
+            self.store.update("car", engine=engine)
+
+    def _routes(self, pid) -> list:
+        """Every (way of asking, computer) pair for a value. The ways known
+        from this car's engine (from the VIN) come first."""
+        ways = [pid, *pid.backups]
+        if self._engine:
+            ways.sort(key=lambda way: way.for_engine != self._engine)
+        return [(way, target) for way in ways for target in way.request_ids]
+
     async def _read_enhanced(self, pid, round_number: int = 0) -> float | None:
         """Read a maker-specific value, trying each possible computer until
         one answers. After 3 rounds of nobody answering it pauses, and is
@@ -255,15 +293,19 @@ class ObdService:
         assert self.client
         if round_number < self._enhanced_retry.get(pid.key, 0):
             return None
-        targets = [self._enhanced_target[pid.key]] if pid.key in self._enhanced_target else pid.request_ids
-        for target in targets:
+        # The way that answered last time, otherwise every way (main, then backups)
+        routes = [self._enhanced_target[pid.key]] if pid.key in self._enhanced_target else self._routes(pid)
+        for way, target in routes:
             try:
-                value = await self.client.read_enhanced(pid, target)
+                value = await self.client.read_enhanced(way, target)
             except ObdError:
                 continue
             except (IndexError, ValueError, ZeroDivisionError):
                 continue   # formula choked on a bad answer: treat as no answer
-            self._enhanced_target[pid.key] = target
+            if self._enhanced_target.get(pid.key) != (way, target):
+                log.info("OBD: %s answers to service %02X ID %X at %03X", pid.label, way.service, way.data_id, target)
+                self.store.update("obd", **{f"{pid.key}_route": f"{way.service:02X} {way.data_id:X} @ {target:03X}"})
+            self._enhanced_target[pid.key] = (way, target)
             self._enhanced_misses[pid.key] = 0
             self._enhanced_retry.pop(pid.key, None)
             self._enhanced_backoff.pop(pid.key, None)

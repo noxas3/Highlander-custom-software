@@ -142,3 +142,18 @@ async def test_toyota_transmission_temp(car):
 def test_steering_angle_round_trip(deg):
     from hamish.camera.steering import decode_angle, encode_angle
     assert decode_angle(encode_angle(deg)) == deg
+
+
+async def test_backup_transmission_temp_request(car):
+    # A transmission that only knows the older 0x21 0x82 question
+    from hamish.obd.pids import TRANS_TEMP_21
+    world, client = car
+    world.trans_f, world.trans_old_style = 190.0, True
+    assert await client.read_enhanced(TRANS_TEMP_21, 0x7E1) == pytest.approx(190.0, abs=0.5)
+    with pytest.raises(ObdError):
+        await client.read_enhanced(TRANS_TEMP, 0x7E1)   # the newer question gets no answer
+
+
+async def test_reads_the_vin(car):
+    world, client = car
+    assert await client.read_vin() == world.vin

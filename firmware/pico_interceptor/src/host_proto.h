@@ -9,6 +9,11 @@
  *   SHUTDOWN   (Pi is powering off)
  *   MODE SNIFF | MODE RUN   (sniff = print every LIN frame, send nothing on LIN)
  *
+ *   (the reply to these is always on its own line; unsolicited lines are
+ *    STATUS, EVENT and "SWC <wire> <reading>" for the wheel buttons)
+ *
+ * STATUS also carries door= (driver's door open, firmware with door wake)
+ * and tc= (the box temperature in deg C, from the Pico's own sensor).
  * The STATUS line back ends with "trl=..." when the firmware has the
  * trailer light check (ENABLE_TRAILER): running lights, left, right, each
  * 0 = off, 1 = on, F = flashing (see trailer.h).
@@ -68,6 +73,8 @@ typedef struct {
     int dim_pct;      /* dash dimmer: % of the time the dash lamps are lit (100 = brightest) */
     bool bypass;      /* relay is in bypass (factory panel in control) */
     bool lin_ok;      /* we heard the A/C amplifier recently */
+    bool door;        /* driver's door open */
+    float board_c;    /* box temperature behind the dash (Pico chip sensor), deg C */
     char trailer[4];  /* trailer plug: running lights, left, right as '0' / '1' / 'F' (trailer.h);
                          empty string = this firmware has no trailer inputs, so no "trl=" */
 } board_inputs_t;

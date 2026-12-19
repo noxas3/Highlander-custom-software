@@ -26,6 +26,8 @@ add_executable(hamish_interceptor
     src/power_logic.c
     src/sensors.c
     src/trailer.c        # trailer light check: off / on / flashing
+    src/swc.c            # steering-wheel buttons: report settled readings
+    src/sleep.c          # deep sleep while parked
 )
 
 target_link_libraries(hamish_interceptor
@@ -37,6 +39,9 @@ target_link_libraries(hamish_interceptor
     hardware_pwm         # times the dash dimmer signal
     hardware_watchdog
     hardware_sync
+    hardware_clocks      # deep sleep: switch clocks to the crystal
+    hardware_pll
+    hardware_xosc
 )
 
 # The Pi talks to us over USB serial, not the UART pins (those are LIN)

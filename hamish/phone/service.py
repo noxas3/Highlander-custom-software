@@ -12,6 +12,10 @@ How it works on the Pi:
     service to dial, answer and hang up (org.pipewire.Telephony, see
     PipeWire's spa/plugins/bluez5/README-Telephony.md). TelephonyBackend
     below talks to it.
+  * Echo cancelling (deploy/pipewire/hamish-echo-cancel.conf): PipeWire's
+    WebRTC echo canceller cleans the microphone (removes the caller's own
+    voice coming back from the speakers, and road noise) and is the default
+    input, so calls use it with nothing to do here.
   * Contacts and recent calls come from the phone through BlueZ's "obexd"
     phone book service (PBAP). iPhones ask "Allow Hamish to sync contacts?"
     the first time; Android has a "Contacts" switch in the device settings.

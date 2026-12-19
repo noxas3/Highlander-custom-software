@@ -200,17 +200,32 @@ class ObdClient:
 
     async def read_enhanced(self, pid: EnhancedPid, target: int) -> float:
         """Ask one computer for a maker-specific value (e.g. Toyota's
-        transmission temperature) with service 0x22 and a 2-byte data ID."""
-        data_id = pid.data_id.to_bytes(2, "big")
+        transmission temperature) with service 0x22 and a 2-byte data ID
+        (or Toyota's older service 0x21 and a 1-byte ID)."""
+        data_id = pid.data_id.to_bytes(pid.id_bytes, "big")
         answers = await self.query(pid.service, data_id, target=target)
         payload = next(iter(answers.values()))
         if payload[:1] == bytes([NEGATIVE_RESPONSE]):
             raise _refusal(payload, f"data ID {pid.data_id:04X} at {target:03X}")
-        if len(payload) < 3 or payload[0] != pid.service + 0x40 or payload[1:3] != data_id:
+        start = 1 + pid.id_bytes   # where the value starts, after the reply byte and the ID
+        if len(payload) < start or payload[0] != pid.service + 0x40 or payload[1:start] != data_id:
             raise ObdProtocolError(f"{target:03X} sent {payload.hex()} for data ID {pid.data_id:04X}")
-        if len(payload) < 3 + pid.length:
+        if len(payload) < start + pid.length:
             raise ObdProtocolError(f"{target:03X} answer too short for data ID {pid.data_id:04X}")
-        return pid.decode(payload[3 : 3 + pid.length])
+        return pid.decode(payload[start : start + pid.length])
+
+    async def read_vin(self) -> str:
+        """The car's 17-character VIN (service 09, item 02)."""
+        answers = await self.query(0x09, bytes([0x02]))
+        payload = answers.get(ENGINE_RESPONSE_ID) or next(iter(answers.values()))
+        if payload[:2] != bytes([0x49, 0x02]):
+            raise ObdProtocolError(f"VIN answer looks wrong: {payload.hex()}")
+        # CAN cars put a "number of items" byte (01) before the 17 letters
+        text = payload[3:] if len(payload) >= 20 else payload[2:]
+        vin = text.decode("ascii", "replace").strip("\x00 ")
+        if len(vin) != 17:
+            raise ObdProtocolError(f"VIN should be 17 characters, got {vin!r}")
+        return vin
 
     async def read_monitor_status(self) -> tuple[bool, int]:
         """Returns (check_engine_light_on, number_of_stored_codes)."""

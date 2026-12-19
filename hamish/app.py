@@ -41,6 +41,9 @@ from .report import DriveReport
 from .resume import ResumeService
 from .startup_image import StartupImage
 from .state import StateStore
+from .watchdog import Watchdog
+from .wheel import WheelButtons
+from .tpms import TpmsService
 from .update.service import UpdateService
 from .wifi.service import NmcliWifi, SimWifi, WifiService
 from .gps.service import GpsService, SimGps
@@ -63,6 +66,8 @@ class HeadUnit:
         self.world = None   # the pretend car, only in simulation mode
         self.sim_ecu = None
         self.sim_pico = None
+        self.replay = None      # (recording, clock) when replaying a recorded drive
+        self.recorder = None    # records this drive (in the car)
 
     # ================================================================ setup
     async def start(self) -> None:
@@ -78,6 +83,18 @@ class HeadUnit:
         self.broadcast = BroadcastListener(self.store, c.obd.interface, c.obd.channel)
         self.fuel = FuelService(c.fuel, self.store)
         self.climate = ClimateService(c.climate, self.store, self._open_climate_transport)
+        if c.record.enabled and not c.simulate:
+            # Record this drive for desk replays (hamish/replay.py)
+            from .replay import Recorder
+
+            self.recorder = Recorder(c.record.folder, c.record.keep, c.record.all_can)
+            try:
+                self.recorder.open()
+                self.recorder.listen_to_can(c.obd.interface, c.obd.channel)
+                self.climate.on_raw_line = self.recorder.pico_line
+            except OSError as exc:
+                log.warning("Can't record this drive: %s", exc)
+                self.recorder = None
         self.camera = CameraService(c.camera, self.store)
         self.camera_source = TestPatternCamera(c.camera) if c.simulate else FfmpegCamera(c.camera)
         self.carplay = CarPlayManager(c.carplay, self.store, simulate=c.simulate)
@@ -95,7 +112,7 @@ class HeadUnit:
                 # demo songs + made-up songs for each pretend USB stick (sim.usb)
                 return [t for d in drives for t in library.sim_usb_tracks(d.name)] + library.demo_library()
         else:
-            player, volume = MpvPlayer(c.music.mpv_socket), WpctlVolume()
+            player, volume = MpvPlayer(c.music.mpv_socket, c.music.loudness), WpctlVolume()
             inputs = [BluetoothSource(self.store), AuxSource(self.store, c.music.aux_capture)]
             if c.music.radio_enabled:
                 inputs.append(RadioSource(self.store, radio_path))
@@ -115,6 +132,10 @@ class HeadUnit:
                                         SimEqualizer() if c.simulate else PipeWireEqualizer())
         # Screen brightness: Day / Night / dash dimmer (needs settings + io)
         self.brightness = BrightnessService(self.store, SimBrightness() if c.simulate else pick_backend(c.display.backlight))
+        # Steering-wheel buttons, learned on Settings > Wheel (hamish/wheel.py)
+        self.wheel = WheelButtons(self.store, Path(c.settings.path).parent / "wheel.json",
+                                  self._wheel_action, moving=self.settings.moving)
+        self.climate.on_wheel = self.wheel.reading
         # The startup picture is kept next to settings.json
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
@@ -143,6 +164,8 @@ class HeadUnit:
         # Open on the screen from the last drive. The very first time: CarPlay
         # if it's available, otherwise the music screen.
         self.resume = ResumeService(self.store, c.settings.resume_path, self.music, self.settings)
+        self.watchdog = Watchdog(simulate=c.simulate)
+        self.tpms = TpmsService(c.tpms, self.store)   # tire pressures (second radio stick)   # systemd + touchscreen freeze checks
         first_time = "carplay" if self.store.value("carplay", "available") else "music"
         self.store.update("ui", view=self.resume.start_view(first_time), simulate=c.simulate)
         self.store.subscribe(self._on_change)
@@ -152,6 +175,7 @@ class HeadUnit:
             self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
             self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
             self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(), self.trailer.run(),
+            self.watchdog.run(), self.tpms.run(),
         ):
             self.tasks.append(asyncio.create_task(coro))
 
@@ -162,7 +186,20 @@ class HeadUnit:
 
         self.world = World()
         self.world.towing = bool(self.store.value("settings", "towing"))   # saved Towing mode
-        self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
+        if self.config.replay:
+            # Replaying a real drive: the recording plays the car's part on
+            # the CAN bus instead of the pretend engine computer
+            from .replay import ReplayClock, ReplayEcu, load_recording
+
+            recording = load_recording(self.config.replay)
+            clock = ReplayClock(self.config.replay_speed)
+            self.replay = (recording, clock)
+            self.world.loop_drive_cycle = False
+            self.sim_ecu = ReplayEcu(recording, clock, channel=self.config.obd.channel)
+            log.info("Replaying %s (%.0f s of driving) at %gx", self.config.replay, recording.length,
+                     self.config.replay_speed)
+        else:
+            self.sim_ecu = SimulatedEcu(self.world, channel=self.config.obd.channel)
         self.sim_ecu.start()
         self.tasks.append(asyncio.create_task(self._step_world()))
 
@@ -172,6 +209,10 @@ class HeadUnit:
             await asyncio.sleep(0.1)
 
     def _open_climate_transport(self):
+        if self.replay:
+            from .replay import ReplayPico
+
+            return ReplayPico(*self.replay)
         if self.config.simulate:
             from .sim.pico import SimulatedPico
 
@@ -212,12 +253,47 @@ class HeadUnit:
         self.fuel.new_drive()
         asyncio.get_running_loop().create_task(self.music.wake_up(getattr(self, "_was_playing", False)))
 
+    async def _wheel_action(self, action: str) -> None:
+        """Carry out what a steering-wheel button was set to do."""
+        volume = int(self.store.value("music", "volume") or 0)
+        if action == "volume_up":
+            await self.music.set_volume(volume + 4)
+        elif action == "volume_down":
+            await self.music.set_volume(volume - 4)
+        elif action == "mute":
+            if volume > 0:
+                self._volume_before_mute = volume
+                await self.music.set_volume(0)
+            else:
+                await self.music.set_volume(getattr(self, "_volume_before_mute", 30))
+        elif action == "next":
+            await self.music.next()
+        elif action == "prev":
+            await self.music.previous()
+        elif action == "play_pause":
+            await self.music.toggle()
+        elif action == "answer_hangup":
+            calls = self.store.value("phone", "calls") or []
+            if any(c.get("state") in ("incoming", "waiting") for c in calls):
+                await self.phone.answer()
+            elif calls:
+                await self.phone.hangup()
+        elif action == "source":
+            # Step through the music inputs in the order the screen lists them
+            names = [n for n, _ in self.store.value("music", "sources") or []]
+            current = self.store.value("music", "source")
+            if names:
+                nxt = names[(names.index(current) + 1) % len(names)] if current in names else names[0]
+                await self.music.set_source(nxt)
+
     def _before_poweroff(self) -> None:
         # Save the last numbers and tell the Pico we're going down
         self.resume.final_save()       # no-op if already saved at key-off
         self.fuel.save()
         asyncio.get_running_loop().create_task(self.music.go_quiet())
         self.climate.send_shutdown()
+        if self.recorder:
+            self.recorder.close()      # finish the drive recording properly
 
     async def stop(self) -> None:
         for task in self.tasks:
@@ -225,6 +301,8 @@ class HeadUnit:
         await asyncio.gather(*self.tasks, return_exceptions=True)
         if self.sim_ecu:
             self.sim_ecu.stop()
+        if self.recorder:
+            self.recorder.close()
 
     # ======================================================= screen logic
     def _in_background(self, job) -> None:
@@ -286,7 +364,9 @@ class HeadUnit:
         """
         name = cmd.get("cmd", "")
         try:
-            if name == "view.set" and cmd.get("view") in VIEWS:
+            if name == "ui.ping":
+                self.watchdog.screen_ping()   # the page is alive (crash watchdog)
+            elif name == "view.set" and cmd.get("view") in VIEWS:
                 if cmd["view"] == "climate" and not self.config.climate.enabled:
                     # Climate is set aside (Trae, 18 Dec 2026: hidden until it's
                     # built into the car), so its dial screen never opens
@@ -339,6 +419,16 @@ class HeadUnit:
                 await self.music.set_volume(cmd["value"])
             elif name == "alerts.ack":
                 self.alerts.acknowledge(str(cmd.get("id", "")))
+            elif name == "tpms.relearn":
+                self.tpms.relearn()
+            elif name == "wheel.learn":
+                self.wheel.start_learning()
+            elif name == "wheel.assign":
+                self.wheel.assign(str(cmd["action"]))
+            elif name == "wheel.forget":
+                self.wheel.forget(int(cmd["index"]))
+            elif name == "wheel.done":
+                self.wheel.stop_learning()
             elif name == "settings.set":
                 self.settings.change(cmd["key"], cmd["value"])
             elif name == "settings.save_theme":
@@ -451,6 +541,9 @@ class HeadUnit:
         elif name == "sim.overheat":
             w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
             self.store.update("ui", sim_overheat=w.overheat)
+        elif name == "sim.wheel" and self.sim_pico:
+            # Pretend a steering-wheel button wire settled at this reading
+            self.sim_pico.wheel(int(cmd["wire"]), int(cmd["reading"]))
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):

@@ -19,12 +19,17 @@ apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrct
   plymouth plymouth-themes \
   udiskie \
   bluez bluez-tools bluez-obexd libspa-0.2-bluetooth playerctl \
-  pipewire-bin alsa-utils rtl-sdr \
+  pipewire-bin alsa-utils rtl-sdr rtl-433 sox \
   ddcutil
 # udiskie: mounts USB sticks by itself (music + startup picture)
 # bluez*/playerctl: the Pi as a Bluetooth speaker with song info + buttons
 # bluez-obexd: reads contacts and recent calls from the phone (Phone screen)
 # pipewire-bin (pw-loopback): AUX line-in; rtl-sdr + alsa-utils: optional FM radio
+# rtl-433: tire pressures from a second radio stick (hamish/tpms.py)
+# sox: FM sound when station names are on (with redsea below)
+# redsea reads FM station names and song text (RDS). Not every OS version
+# packages it; without it the radio still plays, just without names.
+apt-get install -y redsea || echo "redsea not packaged here: build it from https://github.com/windytan/redsea for station names"
 
 echo "== 2. program files (as the first installed version)"
 # Layout (see hamish/update/layout.py):
@@ -56,6 +61,9 @@ mkdir -p /etc/hamish
 cp "$HERE/deploy/80-can0.network" /etc/systemd/network/
 systemctl enable systemd-networkd
 cp "$HERE/deploy/hamish.service" /etc/systemd/system/
+# Crash watchdog: systemd feeds the Pi's hardware watchdog, so a locked-up Pi reboots
+mkdir -p /etc/systemd/system.conf.d
+cp "$HERE/deploy/systemd/hamish-watchdog.conf" /etc/systemd/system.conf.d/
 systemctl daemon-reload
 systemctl enable hamish
 
@@ -106,6 +114,8 @@ install -d -o pi -g pi /home/pi/.config/pipewire/pipewire.conf.d
 (cd "$BASE/current" && "$BASE/venv/bin/python" -m hamish.settings.equalizer) \
   > /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
 chown pi:pi /home/pi/.config/pipewire/pipewire.conf.d/hamish-eq.conf
+# Echo cancelling + road-noise removal for hands-free calls (the cleaned-up mic becomes the default input)
+install -o pi -g pi -m 644 "$HERE/deploy/pipewire/hamish-echo-cancel.conf" /home/pi/.config/pipewire/pipewire.conf.d/
 
 # Boot logo: the HAMISH wordmark on black instead of Linux boot text.
 # Undo any time with: sudo plymouth-set-default-theme -R pix
@@ -138,5 +148,5 @@ echo "For the boot logo, the line in /boot/firmware/cmdline.txt must contain:"
 echo "  quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0"
 echo
 echo "Done. Next: add deploy/config.txt.snippet to /boot/firmware/config.txt,"
-echo "install LIVI (https://github.com/f-io/LIVI/releases), set its path in"
-echo "/etc/hamish/hamish.toml, enable desktop autologin in raspi-config, then reboot."
+echo "install LIVI 8.3.0 with: sudo bash deploy/install-livi.sh (it stays locked at 8.3.0),"
+echo "enable desktop autologin in raspi-config, then reboot."

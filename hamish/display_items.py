@@ -40,6 +40,8 @@ ITEMS: list[dict] = (
         _item("average_mpg", "Average MPG", "mpg", "fuel", 1),
         # From the car's own CAN broadcasts, not OBD (hamish/canbus/signals.py)
         _item("odometer_mi", "Odometer", "mi", "bus", 0, "From the car's own messages, untested on Hamish"),
+        # From the tire sensors, heard with a second radio stick (hamish/tpms.py)
+        _item("lowest_psi", "Lowest tire", "psi", "tpms", 1, "Needs the tire-pressure radio stick"),
     ]
 )
 ITEM_KEYS = [i["key"] for i in ITEMS]

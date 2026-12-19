@@ -30,6 +30,11 @@ class ObdConfig:
     poll_interval: float = 0.25
     # How long to wait for an answer before giving up on one request.
     timeout: float = 0.5
+    # What's been looked up about the car's VIN (its engine), kept between drives
+    vin_file: str = "/opt/hamish/vin.json"
+    # Look the VIN up online (NHTSA's free decoder) when there's internet,
+    # to learn the engine and ask for the transmission temperature the right way
+    vin_lookup: bool = True
 
 
 @dataclass
@@ -71,6 +76,14 @@ class MusicConfig:
     aux_capture: str = ""
     # FM radio needs an RTL-SDR USB tuner stick; switch on once it's fitted
     radio_enabled: bool = False
+    # Even loudness from song to song (hamish/music/player.py):
+    #   "live" = mpv evens out every song as it plays (EBU R128 loudnorm). Works
+    #            on any file and never writes to the music files (good with a
+    #            read-only SD card and other people's USB sticks).
+    #   "tags" = use ReplayGain tags already in the files (add them on a PC
+    #            with tools/tag-loudness.sh); untagged songs play as they are.
+    #   "off"  = play every song as it was made.
+    loudness: str = "live"
 
 
 @dataclass
@@ -92,7 +105,11 @@ class CarPlayConfig:
     # CarPlay itself is handled by LIVI (open-source, talks to the Carlinkit
     # dongle). We start it and place its window over the main screen area.
     enabled: bool = True
-    command: list[str] = field(default_factory=lambda: ["livi"])
+    command: list[str] = field(default_factory=lambda: ["/opt/livi/livi"])
+    # LIVI is locked to 8.3.0, the last version that drives the stock
+    # CPC200-CCPA dongle (deploy/install-livi.sh). We check this file at start-up.
+    version_file: str = "/opt/livi/VERSION"
+    required_version: str = "8.3.0"
     # labwc's settings file. When the screen layout changes, we rewrite the
     # window rule in it so LIVI's window lines up with the new main area.
     labwc_rc: str = "~/.config/labwc/rc.xml"
@@ -165,6 +182,27 @@ class DataLogConfig:
 
 
 @dataclass
+class TpmsConfig:
+    # Tire pressures from the car's tire sensors, heard by a SECOND RTL-SDR
+    # USB stick running rtl_433 (hamish/tpms.py). Off until that stick is fitted.
+    enabled: bool = False
+    device: str = "1"            # rtl_433 -d: stick number (the FM radio stick is 0)
+    frequency: str = "315M"      # US tire sensors
+    low_psi: float = 30.0        # warn below this (Hamish's door sticker says 36 psi cold)
+    path: str = "/opt/hamish/tpms.json"   # the four learned sensor IDs
+
+
+@dataclass
+class RecordConfig:
+    # Record every drive's CAN messages and Pico lines, so the drive can be
+    # replayed at a desk (python -m hamish --replay FILE). See hamish/replay.py.
+    enabled: bool = True
+    folder: str = "/opt/hamish/recordings"   # must be on the writable data area
+    keep: int = 20                           # newest drives kept
+    all_can: bool = False                    # true = every CAN message, not just the ones we use
+
+
+@dataclass
 class GpsConfig:
     # A USB GPS dongle (any that sends standard NMEA, e.g. u-blox 7 or 8 based).
     # "auto" = find it in /dev/serial/by-id by a name with GPS, GNSS or u-blox
@@ -196,6 +234,10 @@ class ServerConfig:
 @dataclass
 class Config:
     simulate: bool = False
+    replay: str = ""              # a recorded drive to play back instead of the pretend car (--replay)
+    replay_speed: float = 1.0     # 4 = four times faster than real life
+    record: RecordConfig = field(default_factory=RecordConfig)
+    tpms: TpmsConfig = field(default_factory=TpmsConfig)
     obd: ObdConfig = field(default_factory=ObdConfig)
     climate: ClimateConfig = field(default_factory=ClimateConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
@@ -248,6 +290,11 @@ def load_config(path: str | Path | None = None, simulate: bool | None = None) ->
             config.datalog.folder = str(Path(tempfile.gettempdir()) / "hamish-sim-drives")
         if config.datalog.nas_settings == DataLogConfig.nas_settings:
             config.datalog.nas_settings = str(Path(tempfile.gettempdir()) / "hamish-sim-nas.json")
+        if config.obd.vin_file == ObdConfig.vin_file:
+            config.obd.vin_file = str(Path(tempfile.gettempdir()) / "hamish-sim-vin.json")
+            config.obd.vin_lookup = False   # no internet look-ups from the simulator
+        if config.tpms.path == TpmsConfig.path:
+            config.tpms.path = str(Path(tempfile.gettempdir()) / "hamish-sim-tpms.json")
         if config.fuel.path == FuelConfig.path:
             config.fuel.path = str(Path(tempfile.gettempdir()) / "hamish-sim-fuel.json")
         config.music.radio_enabled = True   # the pretend car has the optional radio stick
