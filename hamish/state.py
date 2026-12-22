@@ -53,9 +53,15 @@ class StateStore:
         """Return a single value, e.g. store.value("car", "speed_mph")."""
         return self._sections.get(section, {}).get(key, default)
 
-    def snapshot(self) -> dict[str, dict[str, Any]]:
-        """Return a copy of everything. This is what gets sent to the screen."""
-        return copy.deepcopy(self._sections)
+    def snapshot(self, without: set[tuple[str, str]] = frozenset()) -> dict[str, dict[str, Any]]:
+        """Return a copy of everything. This is what gets sent to the screen.
+
+        without = (section, key) pairs to leave out, e.g. {("music", "library")}
+        when the screen already has the song list."""
+        if not without:
+            return copy.deepcopy(self._sections)
+        return copy.deepcopy({section: {k: v for k, v in data.items() if (section, k) not in without}
+                              for section, data in self._sections.items()})
 
     # ----------------------------------------------------------------- write
     def update(self, section: str, **values: Any) -> bool:
@@ -87,6 +93,12 @@ class StateStore:
     def subscribe(self, listener: Listener) -> None:
         """Ask to be called whenever any section changes."""
         self._listeners.append(listener)
+
+    def next_change(self) -> asyncio.Event:
+        """The Event that the NEXT change will set. Take it BEFORE reading
+        the state, then wait on it after using what you read: a change that
+        lands in between is then never missed."""
+        return self._changed
 
     async def wait_for_change(self) -> None:
         """Pause until something changes (used by the web server).

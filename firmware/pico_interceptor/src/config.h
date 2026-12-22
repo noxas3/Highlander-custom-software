@@ -137,6 +137,8 @@
                                           key off, so the screen can't drain the battery             */
 #define PI_HALT_TIMEOUT_MS      60000  /* after asking, wait this long for "halted", then cut anyway */
 #define PI_HALT_SETTLE_MS       2000   /* after "halted", wait for the SD card to finish            */
+#define PI_HALTED_RUNNING_MS    1000   /* key on, but the Pi says "halted" for this long without a break:
+                                          it had already started shutting down when the key came back */
 #define PI_RESTART_OFF_MS       2000   /* key came back after the Pi halted: hold it off this long,
                                           then power it back on (a halted Pi needs a power cycle)  */
 #define WATCHDOG_MS             500    /* hardware watchdog: a hung Pico resets; the relay pulse

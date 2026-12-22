@@ -135,8 +135,8 @@ def parse_line(line: str) -> Message | None:
                 values[key] = int(raw)
             elif key in FLOAT_KEYS:
                 number = float(raw)
-                if math.isnan(number):
-                    continue  # "nan" = sensor not fitted / not answering
+                if not math.isfinite(number):
+                    continue  # "nan" = sensor not fitted / not answering ("inf" = garbled)
                 values[key] = number
             else:
                 values[key] = raw

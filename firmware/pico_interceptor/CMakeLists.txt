@@ -48,6 +48,12 @@ target_link_libraries(hamish_interceptor
 pico_enable_stdio_usb(hamish_interceptor 1)
 pico_enable_stdio_uart(hamish_interceptor 0)
 
+# If the Pi stops reading its USB port (frozen program), printf waits this
+# long before giving up. The SDK's default is 0.5 s, the same as our hardware
+# watchdog (WATCHDOG_MS), so a frozen Pi would keep resetting the Pico, which
+# then never got as far as power-cycling the Pi.
+target_compile_definitions(hamish_interceptor PRIVATE PICO_STDIO_USB_STDOUT_TIMEOUT_US=100000)
+
 # Produce the .uf2 file for drag-and-drop flashing
 pico_add_extra_outputs(hamish_interceptor)
 

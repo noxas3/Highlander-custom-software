@@ -27,11 +27,13 @@ Synology, QNAP, TrueNAS, Windows and Samba shares).
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import datetime as dt
 import json
 import logging
 import os
 import re
+import threading
 from pathlib import Path
 
 from ..state import StateStore
@@ -107,6 +109,7 @@ class NasUploader:
         self.values = self._load()
         self._wake = asyncio.Event()
         self._lock = asyncio.Lock()               # one upload at a time
+        self._thread: threading.Thread | None = None   # the one network thread (see _in_thread)
         self._publish(busy=False, message="", last_upload=None)
 
     # ------------------------------------------------------------ settings
@@ -115,7 +118,8 @@ class NasUploader:
         try:
             saved = json.loads(self.path.read_text())
             for key in FIELDS:
-                if key in saved:
+                # A damaged file can hold anything: only take values of the right kind
+                if isinstance(saved, dict) and isinstance(saved.get(key), type(DEFAULTS[key])):
                     values[key] = saved[key]
         except FileNotFoundError:
             pass
@@ -123,7 +127,16 @@ class NasUploader:
             log.warning("NAS settings unreadable (%s); upload off", exc)
         return values
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
+        """Save to the SD card. False if it can't be written (card full or failing)."""
+        try:
+            self._write_file()
+            return True
+        except OSError as exc:
+            log.warning("Could not save the NAS settings: %s", exc)
+            return False
+
+    def _write_file(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         # Created readable by this user only: it holds the NAS password
@@ -161,8 +174,8 @@ class NasUploader:
             self._save()
             self._publish(message="Fill in the server and share first")
             return False
-        self._save()
-        self._publish(message="Saved")
+        saved = self._save()
+        self._publish(message="Saved" if saved else "Couldn't save: is the SD card full?")
         self._wake.set()                    # try straight away
         return True
 
@@ -193,6 +206,30 @@ class NasUploader:
             target.close()
         return len(files)
 
+    async def _in_thread(self, job):
+        """Run a slow network job in its own thread, for at most STEP_TIMEOUT.
+
+        A thread can't be stopped from outside, so a NAS that hangs keeps its
+        thread. Only one is ever allowed: a new one every try would use up the
+        threads that the rest of the program shares."""
+        if self._thread and self._thread.is_alive():
+            raise TimeoutError("still waiting for the NAS from last time")
+        result: concurrent.futures.Future = concurrent.futures.Future()
+
+        def work():
+            try:
+                answer, error = job(), None
+            except Exception as exc:
+                answer, error = None, exc
+            # (cancelled = we gave up waiting, so nobody wants the answer)
+            if result.set_running_or_notify_cancel():
+                result.set_exception(error) if error else result.set_result(answer)
+
+        # daemon: a stuck thread must not hold up switching off either
+        self._thread = threading.Thread(target=work, name="nas", daemon=True)
+        self._thread.start()
+        return await asyncio.wait_for(asyncio.wrap_future(result), STEP_TIMEOUT)
+
     async def upload_now(self) -> None:
         if not self.values["enabled"]:
             self._publish()
@@ -200,7 +237,7 @@ class NasUploader:
         async with self._lock:
             self._publish(busy=True)
             try:
-                sent = await asyncio.wait_for(asyncio.to_thread(self._upload_all), STEP_TIMEOUT)
+                sent = await self._in_thread(self._upload_all)
                 if sent:
                     self._publish(busy=False, message=f"Sent {sent} drive file{'s' if sent > 1 else ''}",
                                   last_upload=dt.datetime.now().isoformat(timespec="minutes"))
@@ -222,7 +259,7 @@ class NasUploader:
                         t.check_write()
                     finally:
                         t.close()
-                await asyncio.wait_for(asyncio.to_thread(run), STEP_TIMEOUT)
+                await self._in_thread(run)
                 self._publish(busy=False, message="Connected and able to save files.")
             except Exception as exc:
                 self._publish(busy=False, message=f"Couldn't save to the NAS: {friendly(exc)}")

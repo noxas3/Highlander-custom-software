@@ -45,6 +45,16 @@ SAVE_DELAY = 2.0          # seconds to wait after a change before saving
 PLAYING_SAVE_EVERY = 15.0  # seconds between saves while a song plays
 
 
+def clean(data) -> dict:
+    """Keep only the parts of the saved file that make sense, so a damaged
+    file can't stop the volume and music from being set up."""
+    if not isinstance(data, dict):
+        return {}
+    kinds = {"view": str, "track_path": str, "source": str, "playing": bool,
+             "position": (int, float), "volume": (int, float)}
+    return {key: data[key] for key, kind in kinds.items() if isinstance(data.get(key), kind)}
+
+
 class ResumeService:
     def __init__(self, store: StateStore, path: str | Path, music, settings) -> None:
         self.store = store
@@ -60,7 +70,7 @@ class ResumeService:
     def _load(self) -> dict:
         try:
             data = json.loads(self.path.read_text())
-            return data if isinstance(data, dict) else {}
+            return clean(data)
         except FileNotFoundError:
             return {}
         except (OSError, ValueError) as exc:
@@ -69,19 +79,23 @@ class ResumeService:
 
     def snapshot(self) -> dict:
         """What to remember right now."""
-        music = self.store.get("music")
-        library = music.get("library") or []
-        index = music.get("index", 0)
+        # value(), not get(): get() copies the whole song list, which is slow
+        # with thousands of songs
+        def music(key, default=None):
+            return self.store.value("music", key, default)
+
+        library = music("library") or []
+        index = music("index", 0)
         view = self.store.value("ui", "view")
         if view not in RESUMABLE_VIEWS:
             view = self.saved.get("view")   # e.g. on Settings: keep the screen from before
         return {
             "view": view,
             "track_path": library[index]["path"] if 0 <= index < len(library) else None,
-            "position": music.get("position", 0.0),
-            "playing": bool(music.get("playing")),
-            "volume": music.get("volume"),
-            "source": music.get("source", "local"),
+            "position": music("position", 0.0),
+            "playing": bool(music("playing")),
+            "volume": music("volume"),
+            "source": music("source", "local"),
         }
 
     def final_save(self) -> None:
@@ -139,15 +153,17 @@ class ResumeService:
         # 15-second save while playing takes care of it.
         if section not in ("ui", "music"):
             return
-        music = self.store.get("music")
-        key = (self.store.value("ui", "view"), music.get("index"), music.get("playing"), music.get("volume"),
-               music.get("source"))
+        key = (self.store.value("ui", "view"),
+               *(self.store.value("music", k) for k in ("index", "playing", "volume", "source")))
         if key != self._last_key:
             self._last_key = key
             self._dirty = True
 
     async def run(self) -> None:
-        await self.restore()
+        try:
+            await self.restore()
+        except Exception:      # e.g. the music player isn't working: still remember this drive
+            log.exception("Couldn't carry on from the last drive")
         self._last_key = None
         self.store.subscribe(self._on_change)   # only after restoring, so it doesn't count as a change
         since_save = 0.0

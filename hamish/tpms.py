@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import shutil
 import time
 from pathlib import Path
@@ -55,20 +56,25 @@ def parse_message(line: str) -> dict | None:
         return None
     if not isinstance(msg, dict) or msg.get("type") != "TPMS" or "Toyota" not in str(msg.get("model", "")):
         return None
-    if "pressure_PSI" in msg:
-        psi = float(msg["pressure_PSI"])
-    elif "pressure_kPa" in msg:
-        psi = float(msg["pressure_kPa"]) * KPA_TO_PSI
-    else:
+    try:
+        if "pressure_PSI" in msg:
+            psi = float(msg["pressure_PSI"])
+        elif "pressure_kPa" in msg:
+            psi = float(msg["pressure_kPa"]) * KPA_TO_PSI
+        else:
+            return None
+    except (TypeError, ValueError):
+        return None          # the pressure isn't a number: a garbled message
+    if not math.isfinite(psi):
         return None
     return {"id": str(msg.get("id")), "psi": round(psi, 1), "temp_c": msg.get("temperature_C")}
 
 
 class TpmsService:
-    def __init__(self, config, store: StateStore, clock=time.time) -> None:
+    def __init__(self, config, store: StateStore, clock=time.monotonic) -> None:
         self.config = config
         self.store = store
-        self.clock = clock
+        self.clock = clock      # a stopwatch, not the time of day: GPS or Wi-Fi can correct that by months
         self.path = Path(config.path)
         self.ours: list[str] = self._load()          # learned sensor IDs (up to 4)
         self.readings: dict[str, dict] = {}           # id -> {psi, temp_c, at}
@@ -148,7 +154,7 @@ class TpmsService:
     def _load(self) -> list[str]:
         try:
             return [str(s) for s in json.loads(self.path.read_text()).get("sensors", [])][:TIRES]
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, TypeError):   # missing or damaged
             return []
 
     def _save(self) -> None:
