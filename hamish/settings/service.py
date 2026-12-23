@@ -125,6 +125,9 @@ class SettingsService:
         except (OSError, ValueError) as exc:
             log.warning("Settings file unreadable (%s); using defaults", exc)
             return values
+        if not isinstance(saved, dict):
+            log.warning("Settings file is damaged; using defaults")
+            return values
         # Older settings had "status_panel": show/hide plus "panel_side": left/right.
         # Fold them into the one "status_panel": hide/left/right setting.
         side = saved.pop("panel_side", None)
@@ -133,7 +136,7 @@ class SettingsService:
         # A software update can add a new app button (e.g. Fuel). Add any new
         # ones to the end of a saved order instead of throwing the order away.
         order = saved.get("app_order")
-        if isinstance(order, list) and set(order) <= set(APPS):
+        if isinstance(order, list) and all(a in APPS for a in order):
             saved["app_order"] = order + [a for a in APPS if a not in order]
         # Custom themes first, so that "theme": "custom-2" can be checked against them
         keys = sorted(saved, key=lambda k: k != "custom_themes")
@@ -145,7 +148,17 @@ class SettingsService:
                 log.warning("Ignoring saved setting %s: %s", key, exc)
         return values
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
+        """Save to the SD card. False if it can't be written (card full or
+        failing): the setting still works until the next start."""
+        try:
+            self._write_file()
+            return True
+        except OSError as exc:
+            log.warning("Could not save settings: %s", exc)
+            return False
+
+    def _write_file(self) -> None:
         """Write to a temp file then rename, so a power cut can't leave half a file."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
@@ -270,8 +283,8 @@ class SettingsService:
             # Moving a slider by hand makes it "Custom" unless it matches a preset exactly
             match = [n for n, g in equalizer.PRESETS.items() if g == clean]
             self.values["eq_preset"] = match[0] if match else "Custom"
-        self._save()
-        self.store.update("settings", message="", **copy.deepcopy(self.values))
+        saved = self._save()
+        self.store.update("settings", message="" if saved else "Changed, but couldn't save it (SD card full?)", **copy.deepcopy(self.values))
         if key.startswith("eq_"):
             self._apply_eq()
         return True

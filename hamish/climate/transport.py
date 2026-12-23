@@ -27,7 +27,9 @@ class SerialTransport:
         self.name = name   # "pico" or "gps": only used in log messages
 
         # timeout=0.2 lets the reader thread check regularly if it should stop
-        self._serial = serial.Serial(port, baud, timeout=0.2)
+        # write_timeout: if the Pico stops reading, give up on that line (an
+        # OSError) instead of freezing the whole program until it wakes up
+        self._serial = serial.Serial(port, baud, timeout=0.2, write_timeout=0.05)
         self._loop = asyncio.get_running_loop()
         self._lines: asyncio.Queue[str] = asyncio.Queue()
         self._stop = threading.Event()

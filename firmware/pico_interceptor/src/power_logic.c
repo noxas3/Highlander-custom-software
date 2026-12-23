@@ -10,6 +10,7 @@ static void go(power_machine_t *m, power_state_t s, uint32_t now_ms)
 {
     m->state = s;
     m->since_ms = now_ms;
+    m->halt_seen = false;
     if (s == PWR_KEY_OFF) m->key_off_ms = now_ms;
 }
 
@@ -44,6 +45,14 @@ power_outputs_t power_step(power_machine_t *m, const power_inputs_t *in, uint32_
     case PWR_RUNNING:
         if (!in->acc)          go(m, PWR_KEY_OFF, now_ms);
         else if (in->pi_frozen) go(m, PWR_RESTARTING, now_ms);   /* frozen Pi: power-cycle it */
+        else if (!in->pi_halted) m->halt_seen = false;
+        else if (!m->halt_seen) {
+            /* The key came back while the Pi was already shutting down. Wait
+               a second to be sure: a blip on the pin must not cut a running Pi */
+            m->halt_seen = true;
+            m->halt_ms = now_ms;
+        }
+        else if (now_ms - m->halt_ms >= PI_HALTED_RUNNING_MS) go(m, PWR_HALTED, now_ms);
         break;
 
     case PWR_KEY_OFF:

@@ -55,6 +55,7 @@ COLUMNS = [
 ]
 FLUSH_EVERY = 10          # seconds between writes to the unfinished file
 UNFINISHED = "current-drive.part"
+MAX_WAITING_ROWS = 600    # if the card can't be written, keep at most 10 min of rows in memory
 
 
 class DriveLogger:
@@ -64,8 +65,11 @@ class DriveLogger:
         self.outbox = self.folder / "outbox"     # waiting to go to the NAS
         self.sent = self.folder / "sent"         # already on the NAS (newest few kept)
         self.keep = keep
-        for d in (self.outbox, self.sent):
-            d.mkdir(parents=True, exist_ok=True)
+        try:
+            for d in (self.outbox, self.sent):
+                d.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            log.warning("Can't make the drive folders: %s", exc)
         self._rescue_unfinished()
         self.part = self.folder / UNFINISHED
         self.begin()
@@ -76,8 +80,12 @@ class DriveLogger:
         self._rows: list[str] = []               # rows not yet written to the .part file
         self._finished = False
         # The drive's start time, then the column headings
-        self.part.write_text(f"#start {self.started.isoformat(timespec='seconds')}\n"
-                             + "time\t" + "\t".join(c[0] for c in COLUMNS) + "\n")
+        try:
+            self.part.write_text(f"#start {self.started.isoformat(timespec='seconds')}\n"
+                                 + "time\t" + "\t".join(c[0] for c in COLUMNS) + "\n")
+        except OSError as exc:       # SD card full or failing: drive on without a log
+            log.warning("Can't log this drive: %s", exc)
+            self._finished = True
 
     # ------------------------------------------------------------ recording
     def sample(self) -> None:
@@ -91,7 +99,9 @@ class DriveLogger:
         self._rows.append(dt.datetime.now().strftime("%H:%M:%S") + "\t" + "\t".join(values))
 
     def flush(self) -> None:
-        if self._rows and not self._finished:
+        if self._finished:
+            self._rows.clear()                   # not logging: don't pile rows up in memory
+        elif self._rows:
             with open(self.part, "a") as fh:
                 fh.write("\n".join(self._rows) + "\n")
             self._rows.clear()
@@ -120,7 +130,10 @@ class DriveLogger:
             return
         fixed = [f"#start {self.started.isoformat(timespec='seconds')}" if ln.startswith("#start ") else fix_row(ln)
                  for ln in lines]
-        self.part.write_text("\n".join(fixed) + "\n")
+        try:
+            self.part.write_text("\n".join(fixed) + "\n")
+        except OSError as exc:
+            log.warning("Couldn't correct the times in the drive file: %s", exc)
 
     # ------------------------------------------------------------ finishing
     def finish(self, report: dict) -> Path | None:
@@ -134,7 +147,8 @@ class DriveLogger:
         return path
 
     def _write(self, part: Path, report: dict | None, cut_short: bool) -> Path | None:
-        lines = part.read_text().splitlines()
+        # errors="replace": a power cut can leave garbage bytes in the file
+        lines = part.read_text(errors="replace").splitlines()
         start = getattr(self, "started", None) or dt.datetime.now()
         if lines and lines[0].startswith("#start "):
             try:
@@ -179,7 +193,11 @@ class DriveLogger:
             self.sample()
             tick += 1
             if tick % FLUSH_EVERY == 0:
-                await asyncio.to_thread(self.flush)
+                try:
+                    await asyncio.to_thread(self.flush)
+                except OSError as exc:           # SD card full: the rows wait for the next try
+                    log.warning("Couldn't write the drive file: %s", exc)
+                    del self._rows[:-MAX_WAITING_ROWS]
 
 
 def format_report(report: dict | None, start: dt.datetime, cut_short: bool) -> str:

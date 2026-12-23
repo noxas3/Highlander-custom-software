@@ -37,6 +37,9 @@ from .vin import VinInfo, maker, model_year
 log = logging.getLogger(__name__)
 
 CODES_REFRESH_SECONDS = 60
+# After this many silent rounds in a row, close and reopen the CAN bus, in case
+# it's the bus that is stuck and not a car that is switched off.
+SILENT_ROUNDS_BEFORE_REOPEN = 5
 
 # A PID that misses this many rounds IN A ROW (with successes in between
 # resetting the count) is paused. One-off misses on a busy bus don't count.
@@ -125,6 +128,7 @@ class ObdService:
     async def run(self) -> None:
         """Main loop. Started once by main.py and runs until the program stops."""
         round_number = 0
+        silent_rounds = 0
         while True:
             try:
                 if self.client is None:
@@ -133,6 +137,7 @@ class ObdService:
 
                 await self._poll_round(round_number)
                 round_number += 1
+                silent_rounds = 0
 
                 if time.monotonic() - self._last_codes_read > CODES_REFRESH_SECONDS:
                     await self.refresh_codes()
@@ -146,8 +151,10 @@ class ObdService:
                 # Car off, cable unplugged, etc. Show offline and retry slowly.
                 if self._mark_offline():
                     log.warning("OBD offline: %s", exc)
-                if isinstance(exc, (can.CanError, OSError)):
+                silent_rounds += 1
+                if isinstance(exc, (can.CanError, OSError)) or silent_rounds >= SILENT_ROUNDS_BEFORE_REOPEN:
                     self._close()
+                    silent_rounds = 0
                 await asyncio.sleep(2.0)
             except Exception:
                 # Anything unexpected (a bug, or an answer so strange that it

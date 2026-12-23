@@ -21,11 +21,21 @@ const $ = (id) => document.getElementById(id);
 function connect() {
   socket = new WebSocket(`ws://${location.host}/ws`);
   socket.onmessage = (event) => {
-    state = JSON.parse(event.data);
+    state = keepLists(JSON.parse(event.data), state);
     render();
   };
   // If the connection drops (e.g. the program restarts), try again in 1 s
   socket.onclose = () => setTimeout(connect, 1000);
+}
+
+// Long lists (songs, contacts) are only sent when they change. An update
+// without one means "same as before", so carry the old one over.
+// Keep in step with BIG_LISTS in hamish/server.py.
+function keepLists(next, old) {
+  for (const [section, key] of [["music", "library"], ["phone", "contacts"]]) {
+    if (next[section] && !(key in next[section]) && old[section]) next[section][key] = old[section][key];
+  }
+  return next;
 }
 
 // Crash watchdog: tell the program every 5 s that this page is alive. If

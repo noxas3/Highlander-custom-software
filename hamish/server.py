@@ -27,6 +27,11 @@ log = logging.getLogger(__name__)
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 MAX_UPDATES_PER_SECOND = 10  # plenty for a smooth screen, light on the Pi
+# Long lists that rarely change. Each is sent when it changes, not in every
+# update: 5,000 songs is about 1 MB, ten times a second. When one is left out,
+# the page keeps the one it has (keepLists in ui/app.js; keep the two in step).
+BIG_LISTS = (("music", "library"), ("phone", "contacts"))
+CAMERA_RETRY_S = 0.5         # wait before starting the camera again after it drops out
 
 
 def build_app(unit: HeadUnit) -> web.Application:
@@ -42,9 +47,17 @@ def build_app(unit: HeadUnit) -> web.Application:
 
         async def push_updates():
             # Send everything once, then again whenever something changes
+            on_screen: dict = {}      # the big lists this page already has
             while True:
-                await ws.send_str(json.dumps(unit.store.snapshot()))
-                await unit.store.wait_for_change()
+                # Taken before reading the state, so a change that lands while
+                # this update is still being sent brings another one
+                changed = unit.store.next_change()
+                lists = {name: unit.store.value(*name) for name in BIG_LISTS}
+                # ("is": the store swaps in a new list object whenever one changes)
+                same = {name for name in BIG_LISTS if name in on_screen and lists[name] is on_screen[name]}
+                await ws.send_str(json.dumps(unit.store.snapshot(without=same)))
+                on_screen = lists
+                await changed.wait()
                 await asyncio.sleep(1 / MAX_UPDATES_PER_SECOND)
 
         pusher = asyncio.create_task(push_updates())
@@ -52,7 +65,7 @@ def build_app(unit: HeadUnit) -> web.Application:
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT:
                     try:
-                        await unit.handle_command(json.loads(msg.data))
+                        unit.take_command(json.loads(msg.data))
                     except json.JSONDecodeError:
                         log.warning("Screen sent something that isn't JSON")
         finally:
@@ -67,11 +80,21 @@ def build_app(unit: HeadUnit) -> web.Application:
         )
         await response.prepare(request)
         try:
-            async for jpeg in unit.camera_source.frames():
-                await response.write(
-                    b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
-                    + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n"
-                )
+            # Until the page closes the picture. If the video stops (the USB
+            # grabber dropped out, ffmpeg crashed), start it again: the page
+            # doesn't ask twice, so otherwise it would stay frozen in reverse.
+            while request.transport is not None and not request.transport.is_closing():
+                try:
+                    async for jpeg in unit.camera_source.frames():
+                        await response.write(
+                            b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                            + str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n"
+                        )
+                except ConnectionResetError:
+                    raise                      # the page has gone, not the camera
+                except OSError as exc:
+                    log.warning("Camera: %s", exc)
+                await asyncio.sleep(CAMERA_RETRY_S)
         except (ConnectionResetError, asyncio.CancelledError):
             pass  # the screen closed the camera view
         return response

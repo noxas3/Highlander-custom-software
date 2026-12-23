@@ -19,6 +19,8 @@
  *   * Still no "halted" 60 s later -> we cut its power anyway.
  *   * Key comes back on before the Pi halts -> nothing happens, carry on.
  *   * Key comes back on after the Pi halted -> power-cycle the Pi so it boots.
+ *   * Key comes back on while the Pi is part-way through shutting down -> it
+ *     can't stop, so once it says "halted" for 1 s, power-cycle it the same way.
  *   * The Pi stops sending heartbeats for 2 min while driving (frozen) ->
  *     power-cycle it, at most twice per drive (crash watchdog, layer 3).
  *
@@ -81,6 +83,8 @@ typedef struct {
     power_state_t state;
     uint32_t since_ms;   /* when we entered the current state */
     uint32_t key_off_ms; /* when the key went off (for the HOLD limit) */
+    bool halt_seen;      /* running, but the Pi's "halted" pin is high...  */
+    uint32_t halt_ms;    /* ...since this moment                           */
 } power_machine_t;
 
 /*

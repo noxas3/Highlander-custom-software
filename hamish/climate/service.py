@@ -61,6 +61,8 @@ class ClimateService:
         self.transport = None
         # Called with (wire, reading) when a wheel button settles (see hamish/wheel.py)
         self.on_wheel = None
+        # Called when the Pico stops answering (a held wheel button must let go)
+        self.on_link_lost = None
         # Called with every raw line from the Pico (drive recording, hamish/replay.py)
         self.on_raw_line = None
         self.auto = AutoClimate()
@@ -118,7 +120,10 @@ class ClimateService:
     # ================================================ handling Pico lines
     def _handle_line(self, line: str) -> None:
         if self.on_raw_line:
-            self.on_raw_line(line)
+            try:
+                self.on_raw_line(line)
+            except Exception:   # recording is a nice-to-have: the key and reverse gear matter more
+                log.exception("Couldn't record a line from the Pico")
         message = protocol.parse_line(line)
         if message is None:
             return
@@ -149,6 +154,8 @@ class ClimateService:
     def _mark_link(self, ok: bool) -> None:
         if self.store.update("climate", link=ok) and not ok:
             log.warning("Climate link lost")
+            if self.on_link_lost:
+                self.on_link_lost()
 
     def _close_transport(self) -> None:
         if self.transport is not None:

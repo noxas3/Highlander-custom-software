@@ -275,6 +275,25 @@ static void test_power(void)
     o = step(&m, true, false, 30000 + PI_HALT_SETTLE_MS + PI_RESTART_OFF_MS);
     CHECK(m.state == PWR_RUNNING && !o.pi_off && o.amp_on);
 
+    /* Key back on while the Pi is part-way through shutting down: it halts with
+       the key ON, and must be power-cycled (the screen used to stay dead ~2 min) */
+    power_init(&m, &on, false, 0);
+    step(&m, false, false, 0);
+    step(&m, true, false, 33000);                     /* key on, the Pi already going down */
+    CHECK(m.state == PWR_RUNNING);
+    step(&m, true, true, 36000);                      /* a short blip on the pin is ignored */
+    step(&m, true, false, 36500);
+    step(&m, true, true, 37000);
+    step(&m, true, true, 37000 + PI_HALTED_RUNNING_MS - 1);
+    CHECK(m.state == PWR_RUNNING);
+    uint32_t halted_at = 37000 + PI_HALTED_RUNNING_MS;
+    step(&m, true, true, halted_at);
+    CHECK(m.state == PWR_HALTED);
+    o = step(&m, true, true, halted_at + PI_HALT_SETTLE_MS);
+    CHECK(m.state == PWR_RESTARTING && o.pi_off);
+    o = step(&m, true, false, halted_at + PI_HALT_SETTLE_MS + PI_RESTART_OFF_MS);
+    CHECK(m.state == PWR_RUNNING && !o.pi_off);
+
     /* Pico reset with the key off: straight into the key-off wait, not "running" */
     power_inputs_t off = {.acc = false, .pi_halted = false};
     power_init(&m, &off, false, 5000);
