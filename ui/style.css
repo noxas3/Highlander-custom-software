@@ -920,8 +920,8 @@ body.look-sleek .view.active { animation: hamish-view-in 0.22s ease-out; }
    FULL-SCREEN CARPLAY (body.cp-full, any look)
    While CarPlay is showing with a phone connected it fills the screen
    (Trae, 23 Dec 2026). Our page keeps only a slim strip at the bottom:
-   the "exit full screen" button on the driver's side, speed + gear,
-   the clock, and volume on the right. The box #main fills here is the
+   the "exit full screen" button on the driver's side, the speed, the
+   app icons in the middle, and volume on the right. The box #main fills here is the
    same one the Pi resizes LIVI's window to (app.js sendMainRect).
    ===================================================================== */
 :root { --strip-h: 9vh; }
@@ -941,13 +941,13 @@ body.cp-full #main { position: fixed; left: 0; right: 0; top: 0; bottom: var(--s
 body.sim.cp-full #main { top: var(--sim-h, 40px); }
 body.cp-full #bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--strip-h); margin: 0;
   border-radius: 0; z-index: 6; background: var(--bg); padding: 0 1.6vw; justify-content: flex-start; }
-body.cp-full .apps, body.cp-full .climate, body.cp-full .bright-btn { display: none !important; }
+body.cp-full .climate, body.cp-full .bright-btn { display: none !important; }
+/* the app icons stay, centred and a little smaller to fit the strip */
+body.cp-full .apps { margin: 0 auto; gap: 1.6vw; }
+body.cp-full .apps button { width: 7.5vh; height: 7.5vh; font-size: 3.4vh; }
 body.cp-full .cp-mini { display: flex; align-items: baseline; gap: 0.6vw; margin-left: 2vw; color: var(--muted); font-size: 2vh; }
 body.cp-full .cp-mini b { font-size: 4.4vh; font-weight: 300; color: var(--text); font-variant-numeric: tabular-nums; }
-body.cp-full .cp-mini #cp-gear { margin-left: 1.4vw; letter-spacing: 0.4em; }
-body.cp-full .cp-mini #cp-gear b { font-size: inherit; font-weight: 600; color: var(--accent); }
-body.cp-full .cp-mini #cp-clock { margin-left: 1.4vw; }
-body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin-left: auto; }
+body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin-left: 0; }
 
 /* Simulator only: the pretend CarPlay screen (generic shapes, no real icons) */
 .cp-fake { position: absolute; inset: 0; display: flex; background: linear-gradient(160deg, #1c1c22, #0d0d10); color: #fff; z-index: 1; }

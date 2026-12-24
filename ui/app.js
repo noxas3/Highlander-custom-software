@@ -125,7 +125,6 @@ function render() {
   const rpmNow = fresh(car.rpm, bus.rpm);
   $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow);
   $("cp-speed").textContent = $("speed").textContent;   // full-screen CarPlay strip
-  $("cp-gear").innerHTML = gearHtml(bus);
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
   // ...and the Key and Reverse buttons while the pretend key is on / in reverse
@@ -623,8 +622,8 @@ function gearHtml(bus) {
 // Full-screen CarPlay (Trae, 23 Dec 2026). The Pi decides (hamish/app.py:
 // on while CarPlay shows with a phone connected, off while a warning hasn't
 // been seen or after "exit full screen"); the page follows: the status
-// panel and app icons step aside, leaving a slim strip with the exit button,
-// speed, gear, clock and volume. On the car, LIVI's window is resized to the
+// panel steps aside, leaving a slim strip with the exit button, speed, the
+// app icons and volume (Trae: keep the icons, no gear row or clock). On the car, LIVI's window is resized to the
 // same full-screen box (see sendMainRect).
 function renderCarplayFull(cp) {
   const showing = currentView() === "carplay";
@@ -1983,7 +1982,6 @@ document.addEventListener("click", (event) => {
 // Clock in the status panel
 setInterval(() => {
   $("clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  $("cp-clock").textContent = $("clock").textContent;
 }, 1000);
 
 connect();
