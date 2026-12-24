@@ -947,7 +947,7 @@ body.cp-full .apps { margin: 0 auto; gap: 1.6vw; }
 body.cp-full .apps button { width: 7.5vh; height: 7.5vh; font-size: 3.4vh; }
 body.cp-full .cp-mini { display: flex; align-items: baseline; gap: 0.6vw; margin-left: 2vw; color: var(--muted); font-size: 2vh; }
 body.cp-full .cp-mini b { font-size: 4.4vh; font-weight: 300; color: var(--text); font-variant-numeric: tabular-nums; }
-body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin-left: 0; }
+body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin-left: auto; }
 
 /* Simulator only: the pretend CarPlay screen (generic shapes, no real icons) */
 .cp-fake { position: absolute; inset: 0; display: flex; background: linear-gradient(160deg, #1c1c22, #0d0d10); color: #fff; z-index: 1; }
@@ -960,3 +960,14 @@ body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin
 .cp-fake-grid i { width: 11vh; height: 11vh; border-radius: 2.6vh; display: grid; place-items: center;
   font-style: normal; font-size: 5vh; color: #fff; box-shadow: 0 0.6vh 1.6vh rgba(0,0,0,0.4); }
 .cp-fake-note { position: absolute; right: 1.4vw; bottom: 1.2vh; font-size: 1.5vh; color: #8e8e93; }
+
+/* Sleek look: the bottom bar is always the same slim strip as full-screen
+   CarPlay, with the app icons at that size and dead centre, so nothing
+   moves or changes size when CarPlay goes in or out of full screen
+   (Trae, 23 Dec 2026). The "Bottom bar size" setting only affects Classic. */
+body.look-sleek, body.look-sleek.bar-compact, body.look-sleek.bar-large { --bar-h: var(--strip-h); }
+body.look-sleek .apps, body.look-sleek.cp-full .apps {
+  position: absolute; left: 50%; transform: translateX(-50%); margin: 0; gap: 1.6vw; }
+body.look-sleek .apps button { width: 7.5vh; height: 7.5vh; font-size: 3.4vh; }
+/* the CarPlay size button and speed sit at the left end, clear of the icons */
+body.look-sleek #bar { justify-content: flex-start; }
