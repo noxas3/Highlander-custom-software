@@ -18,6 +18,7 @@ Every line ends in "*" and a checksum, so a garbled line is thrown away.
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 KNOTS_TO_MPH = 1.150779
 METRES_TO_FEET = 3.28084
@@ -49,7 +50,17 @@ def to_degrees(value: str, hemisphere: str) -> float | None:
     degrees = int(raw // 100)
     minutes = raw - degrees * 100
     result = degrees + minutes / 60.0
+    if not abs(result) <= 180:      # (also catches "nan" and "inf")
+        return None
     return -result if hemisphere in ("S", "W") else result
+
+
+def _number(text: str) -> float:
+    """float(), but "nan" and "inf" (which float() accepts) are errors too."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"not a usable number: {text}")
+    return value
 
 
 def _utc(time_text: str, date_text: str) -> dt.datetime | None:
@@ -65,22 +76,35 @@ def parse(line: str) -> dict | None:
     line = line.strip()
     if not checksum_ok(line):
         return None
+    try:
+        return _read_fields(line)
+    except ValueError:
+        # The checksum is only one byte, so about 1 garbled line in 256 passes
+        # it by luck and has letters where a number should be
+        return None
+
+
+def _read_fields(line: str) -> dict | None:
+    """The values in a line whose checksum was right. Raises ValueError if
+    something that should be a number isn't one."""
     fields = line[1:line.index("*")].split(",")
     kind = fields[0][2:]          # "GNRMC" -> "RMC"
     if kind == "RMC" and len(fields) >= 10:
-        valid = fields[2] == "A"
-        speed = float(fields[7]) * KNOTS_TO_MPH if fields[7] else None
-        heading = float(fields[8]) if fields[8] else None
+        lat, lon = to_degrees(fields[3], fields[4]), to_degrees(fields[5], fields[6])
+        # "A" = the GPS has a fix. Without a readable position it's no use to us.
+        valid = fields[2] == "A" and lat is not None and lon is not None
+        speed = _number(fields[7]) * KNOTS_TO_MPH if fields[7] else None
+        heading = _number(fields[8]) if fields[8] else None
         return {"type": "RMC", "valid": valid,
-                "lat": to_degrees(fields[3], fields[4]) if valid else None,
-                "lon": to_degrees(fields[5], fields[6]) if valid else None,
+                "lat": lat if valid else None,
+                "lon": lon if valid else None,
                 "speed_mph": speed if valid else None,
                 "heading": heading if valid else None,
                 "utc": _utc(fields[1], fields[9]) if valid else None}
     if kind == "GGA" and len(fields) >= 10:
-        quality = int(fields[6]) if fields[6].isdigit() else 0
-        sats = int(fields[7]) if fields[7].isdigit() else 0
-        altitude = float(fields[9]) * METRES_TO_FEET if fields[9] and quality > 0 else None
+        quality = int(fields[6]) if fields[6].isdecimal() else 0
+        sats = int(fields[7]) if fields[7].isdecimal() else 0
+        altitude = _number(fields[9]) * METRES_TO_FEET if fields[9] and quality > 0 else None
         return {"type": "GGA", "fix": quality > 0, "sats": sats, "altitude_ft": altitude}
     return None
 

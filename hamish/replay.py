@@ -116,12 +116,18 @@ class Recorder:
             if self._file is None:
                 return
             now = self.clock()
-            self._file.write(f"{now - self._start:.3f} {text}\n")
-            if now - self._last_flush >= FLUSH_SECONDS:
-                # gzip's flush is a "sync flush": everything so far stays
-                # readable even if the power is cut before the file is closed
-                self._file.flush()
-                self._last_flush = now
+            try:
+                self._file.write(f"{now - self._start:.3f} {text}\n")
+                if now - self._last_flush >= FLUSH_SECONDS:
+                    # gzip's flush is a "sync flush": everything so far stays
+                    # readable even if the power is cut before the file is closed
+                    self._file.flush()
+                    self._last_flush = now
+            except OSError as exc:
+                # SD card full: stop recording. This must not raise, or the
+                # Pico link (key, reverse gear) would take it for its own error
+                log.warning("Stopped recording this drive: %s", exc)
+                self._close_file()
 
     def close(self) -> None:
         if self._notifier:
@@ -129,9 +135,16 @@ class Recorder:
         if self._bus:
             self._bus.shutdown()
         with self._lock:
-            if self._file:
-                self._file.close()
-                self._file = None
+            self._close_file()
+
+    def _close_file(self) -> None:
+        """Close the file if it's open (the caller holds the lock)."""
+        file, self._file = self._file, None
+        if file:
+            try:
+                file.close()
+            except OSError as exc:       # the last bit didn't fit on the card
+                log.warning("Recording cut short: %s", exc)
 
     def _tidy(self) -> None:
         """Keep only the newest recordings (one more is about to be added)."""

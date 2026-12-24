@@ -29,6 +29,9 @@ from .library import Track
 log = logging.getLogger(__name__)
 
 
+ANSWER_TIMEOUT = 5.0         # seconds mpv gets to answer a command
+
+
 # ============================================================ players
 class SimPlayer:
     """Pretend player for the simulator and tests."""
@@ -78,6 +81,8 @@ class MpvPlayer:
         self._request_id = 0
 
     async def start(self) -> None:
+        """Start mpv and connect to it (again, if it was running before)."""
+        await self._stop_old()
         os.makedirs(os.path.dirname(self.socket_path), exist_ok=True)
         self._process = await asyncio.create_subprocess_exec(
             "mpv", "--idle=yes", "--no-video", "--no-terminal", "--volume=100",   # main volume does the rest
@@ -90,16 +95,36 @@ class MpvPlayer:
             await asyncio.sleep(0.1)
         self._reader, self._writer = await asyncio.open_unix_connection(self.socket_path)
 
+    async def _stop_old(self) -> None:
+        """Clear away a crashed or stuck mpv and the socket file it left behind."""
+        if self._writer:
+            self._writer.close()
+        self._reader = self._writer = None
+        if self._process and self._process.returncode is None:
+            self._process.kill()
+            await self._process.wait()
+        if os.path.exists(self.socket_path):
+            os.unlink(self.socket_path)
+
     async def _command(self, *args):
-        """Send one command and wait for its answer."""
+        """Send one command and wait for its answer. Raises an OSError if mpv
+        has gone, or doesn't answer within ANSWER_TIMEOUT."""
+        return await asyncio.wait_for(self._ask(*args), ANSWER_TIMEOUT)
+
+    async def _ask(self, *args):
         async with self._lock:
+            if self._writer is None:
+                raise ConnectionError("the music player isn't running")
             self._request_id += 1
             rid = self._request_id
             self._writer.write((json.dumps({"command": list(args), "request_id": rid}) + "\n").encode())
             await self._writer.drain()
             # mpv also sends "event" lines; skip them until our answer arrives
             while True:
-                reply = json.loads(await self._reader.readline())
+                line = await self._reader.readline()
+                if not line:
+                    raise ConnectionError("the music player stopped")
+                reply = json.loads(line)
                 if reply.get("request_id") == rid:
                     return reply.get("data")
 
@@ -158,6 +183,7 @@ class WpctlVolume:
 
 # ============================================================ service
 USB_CHECK_SECONDS = 3.0      # how often to look for a USB stick going in or out
+PLAYER_RETRY_SECONDS = 5.0   # how long to wait before trying a broken player again
 
 
 class MusicService:
@@ -218,26 +244,53 @@ class MusicService:
     async def run(self) -> None:
         """Every half second: update the progress bar and move to the next song at the end.
         Every few seconds: look for USB sticks going in or out."""
-        await self.player.start()
+        player_ok = await self._start_player()
         if self.scanner and self.list_drives:
             await self.check_usb()    # first scan, before resume looks for the last song
         self.ready.set()
         for src in self.sources.values():
             asyncio.create_task(src.run(), name=f"music-{src.name}")
-        since_usb = 0.0
+        since_usb = since_retry = 0.0
         while True:
             await asyncio.sleep(0.5)
             since_usb += 0.5
+            since_retry += 0.5
             if since_usb >= USB_CHECK_SECONDS and self.scanner and self.list_drives:
                 since_usb = 0.0
                 await self.check_usb()
+            if not player_ok:
+                if since_retry >= PLAYER_RETRY_SECONDS:
+                    since_retry = 0.0
+                    player_ok = await self._start_player()
+                continue
             if not self.playing or not self.tracks:
                 continue
-            position = await self.player.position()
-            self.store.update("music", position=round(position, 1))
-            duration = self.tracks[self.index].duration
-            if duration and position >= duration:
-                await self.next()
+            try:
+                position = await self.player.position()
+                self.store.update("music", position=round(position, 1))
+                duration = self.tracks[self.index].duration
+                if duration and position >= duration:
+                    await self.next()
+            except (OSError, ValueError) as exc:    # mpv crashed, hung or sent rubbish
+                log.warning("Music player problem (%s): starting it again", exc)
+                since_retry = 0.0
+                player_ok = await self._start_player()
+
+    async def _start_player(self) -> bool:
+        """Start (or restart) the player. After a crash the same song carries
+        on from the same spot. Returns False if it won't start; the other
+        inputs (Bluetooth, radio...) work without it."""
+        try:
+            await self.player.start()
+            if self.playing and self.tracks:
+                await self.player.load(self.tracks[self.index].path, start=self.store.value("music", "position", 0.0))
+        except (OSError, ValueError) as exc:
+            log.warning("Music player won't start: %s", exc)
+            self.store.update("music", message="The music player isn't working. Trying again...")
+            return False
+        if self.store.value("music", "message", "").startswith("The music player"):
+            self.store.update("music", message="")
+        return True
 
     # ------------------------------------------------------- USB sticks
     async def check_usb(self) -> None:

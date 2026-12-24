@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections import deque
 from pathlib import Path
 
 from .alerts import AlertWatcher
@@ -58,11 +60,17 @@ VIEWS = ("carplay", "music", "camera", "car", "fuel", "system",
          "trailer")   # trailer light check, only offered when the hitch inputs are fitted
 
 
+MAX_WAITING_TAPS = 30        # taps of one kind that may queue up behind a slow one
+
+
 class HeadUnit:
     def __init__(self, config: Config) -> None:
         self.config = config
         self.store = StateStore()
         self.tasks: list[asyncio.Task] = []
+        self._jobs: set[asyncio.Task] = set()     # screen commands running in the background
+        self._waiting: dict[str, deque] = {}      # taps not done yet, by kind ("music", "nas"...)
+        self._carplay_lock = asyncio.Lock()   # one CarPlay show/hide at a time
         self.world = None   # the pretend car, only in simulation mode
         self.sim_ecu = None
         self.sim_pico = None
@@ -136,6 +144,7 @@ class HeadUnit:
         self.wheel = WheelButtons(self.store, Path(c.settings.path).parent / "wheel.json",
                                   self._wheel_action, moving=self.settings.moving)
         self.climate.on_wheel = self.wheel.reading
+        self.climate.on_link_lost = self.wheel.link_lost
         # The startup picture is kept next to settings.json
         self.startup_image = StartupImage(self.store, Path(c.settings.path).parent, c.settings.media_root)
         self.update = UpdateService(c.update, self.store, simulate=c.simulate)
@@ -156,7 +165,6 @@ class HeadUnit:
             self.gps = GpsService(c.gps, self.store, on_clock_set=self.drivelog.retime)
         # Wi-Fi setup from the screen (Settings > Data): NetworkManager on the Pi
         self.wifi = WifiService(self.store, SimWifi() if c.simulate else NmcliWifi())
-        self._jobs: set[asyncio.Task] = set()     # slow screen commands running in the background
         self.power = PowerService(c.power, self.store, before_poweroff=self._before_poweroff, simulate=c.simulate,
                                   on_key_off=self._key_off, on_key_on=self._key_on,
                                   keep_alive=self.climate.send_hold)
@@ -170,14 +178,30 @@ class HeadUnit:
         self.store.update("ui", view=self.resume.start_view(first_time), simulate=c.simulate)
         self.store.subscribe(self._on_change)
 
-        for coro in (
-            self.obd.run(), self.steering.run(), self.broadcast.run(), self.phone.run(), self.brightness.run(), self.climate.run(), self.climate.heartbeat(),
-            self.climate.auto_loop(), self.music.run(), self.carplay.run(), self.update.run(),
-            self.resume.run(), self.fuel.run(), self.report.run(), self.alerts.run(),
-            self.drivelog.run(), self.nas.run(), self.wifi.run(), self.gps.run(), self.trailer.run(),
-            self.watchdog.run(), self.tpms.run(),
+        for service in (
+            self.obd.run, self.steering.run, self.broadcast.run, self.phone.run, self.brightness.run,
+            self.climate.run, self.climate.heartbeat, self.climate.auto_loop, self.music.run,
+            self.carplay.run, self.update.run, self.resume.run, self.fuel.run, self.report.run,
+            self.alerts.run, self.drivelog.run, self.nas.run, self.wifi.run, self.gps.run,
+            self.trailer.run, self.watchdog.run, self.tpms.run,
         ):
-            self.tasks.append(asyncio.create_task(coro))
+            self.tasks.append(asyncio.create_task(self._keep_running(service)))
+
+    async def _keep_running(self, service) -> None:
+        """Run one background service. If it crashes on something nobody
+        expected, log it and start it again: without this it would stay dead,
+        silently, until the next drive. (Returning normally means it has
+        nothing to do, e.g. it's switched off in the settings.)"""
+        wait = 1.0
+        while True:
+            started = time.monotonic()
+            try:
+                return await service()
+            except Exception:
+                log.exception("%s crashed; starting it again", getattr(service, "__qualname__", service))
+            # Wait longer each time it crashes straight away, up to 30 s
+            wait = 1.0 if time.monotonic() - started > 60 else min(30.0, wait * 2)
+            await asyncio.sleep(wait / 2)
 
     def _start_simulator(self) -> None:
         """Create the pretend car, its engine computer and its climate board."""
@@ -350,19 +374,51 @@ class HeadUnit:
         # Hide CarPlay during the key-off countdown so the message is visible
         # ...and during a Bluetooth call, so the call screen (on the web page) shows
         # ...and while a red warning waits to be acknowledged
-        want = (self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
+        #
+        # Moving the window takes a moment. One at a time, and look again after
+        # each: if reverse came on while CarPlay was still opening, it must be
+        # hidden again, not left covering the camera.
+        async with self._carplay_lock:
+            while (want := self._carplay_wanted()) != self.store.value("carplay", "visible"):
+                await (self.carplay.show() if want else self.carplay.hide())
+
+    def _carplay_wanted(self) -> bool:
+        """Should the CarPlay window be on top right now?"""
+        return (self.visible_view() == "carplay" and self.store.value("power", "state") == "on"
                 and not self.store.value("phone", "calls") and not self.alerts.danger_showing())
-        if want != self.store.value("carplay", "visible"):
-            await (self.carplay.show() if want else self.carplay.hide())
 
     # =================================================== touchscreen commands
+    def take_command(self, cmd) -> None:
+        """A tap arrived from the screen: get it done without holding up the
+        next one. Some take a while ("Test connection" to a NAS that isn't
+        there: up to 2 minutes). Taps of the same kind (the part before the
+        dot, "music.next") are done in order; different kinds side by side."""
+        kind = str(cmd.get("cmd")).split(".")[0] if isinstance(cmd, dict) else ""
+        waiting = self._waiting.setdefault(kind, deque())
+        if len(waiting) >= MAX_WAITING_TAPS:
+            log.warning("Too many %s commands waiting; ignored one", kind)
+            return
+        waiting.append(cmd)
+        if len(waiting) == 1:              # nothing of this kind was running
+            self._in_background(self._work_through(kind, waiting))
+
+    async def _work_through(self, kind: str, waiting: deque) -> None:
+        """Do the waiting taps of one kind, oldest first, until none are left."""
+        while waiting:
+            await self.handle_command(waiting[0])
+            waiting.popleft()
+        del self._waiting[kind]
+
     async def handle_command(self, cmd: dict) -> None:
         """
         Carry out one command from the touchscreen.
         Every command is a small JSON object, e.g. {"cmd": "climate.set", "name": "fan", "value": 4}.
         Unknown or bad commands are logged and ignored, never crash the program.
         """
-        name = cmd.get("cmd", "")
+        if not isinstance(cmd, dict) or not isinstance(cmd.get("cmd"), str):
+            log.warning("Not a command: %s", cmd)
+            return
+        name = cmd["cmd"]
         try:
             if name == "ui.ping":
                 self.watchdog.screen_ping()   # the page is alive (crash watchdog)
@@ -489,6 +545,10 @@ class HeadUnit:
                 log.warning("Unknown command: %s", cmd)
         except (KeyError, ValueError, TypeError) as exc:
             log.warning("Bad command %s: %s", cmd, exc)
+        except Exception:
+            # e.g. the music player or the phone link is down. An error here
+            # would close the screen's connection, so note it and carry on.
+            log.exception("Command %s failed", name)
 
     def _sim_command(self, name: str, cmd: dict | None = None) -> None:
         """Buttons on the simulator's dev bar, to test things a car would do."""

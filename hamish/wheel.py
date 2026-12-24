@@ -87,6 +87,11 @@ class WheelButtons:
         if button["action"] in REPEATING:
             self._repeat = asyncio.get_running_loop().create_task(self._keep_repeating(button["action"]))
 
+    def link_lost(self) -> None:
+        """The Pico went quiet, so we'd never hear a button being let go.
+        Stop repeating, or a held Volume + would climb to full volume."""
+        self._stop_repeat()
+
     def match(self, wire: int, value: int) -> dict | None:
         """The learned button nearest this reading, if it's close enough."""
         near = [b for b in self.buttons if b["wire"] == wire and abs(b["reading"] - value) <= MATCH_GAP]
@@ -163,8 +168,9 @@ class WheelButtons:
         try:
             data = json.loads(self.path.read_text())
             self.idle = {int(k): int(v) for k, v in data.get("idle", {}).items()}
-            self.buttons = [b for b in data.get("buttons", []) if b.get("action") in ACTIONS]
-        except (OSError, ValueError, AttributeError):
+            self.buttons = [{"wire": int(b["wire"]), "reading": int(b["reading"]), "action": b["action"]}
+                            for b in data.get("buttons", []) if b["action"] in ACTIONS]
+        except (OSError, ValueError, AttributeError, KeyError, TypeError):
             pass   # nothing learned yet
 
     def _save(self) -> None:

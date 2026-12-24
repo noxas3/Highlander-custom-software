@@ -311,6 +311,8 @@ class TelephonyBackend:
         return reply.body
 
     async def poll(self) -> tuple[str, list[dict]]:
+        if self.bus is None or not self.bus.connected:
+            await self.start()      # the session bus restarted: connect again
         (objects,) = await self._call(self.SERVICE, self.ROOT, "org.freedesktop.DBus.ObjectManager",
                                       "GetManagedObjects")
         ags = sorted(p for p, ifaces in objects.items() if self.AG in ifaces)

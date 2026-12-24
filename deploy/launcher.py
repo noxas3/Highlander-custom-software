@@ -61,6 +61,8 @@ def emergency_rollback() -> str | None:
         state = json.loads(state_path.read_text())
     except (OSError, ValueError):
         return None
+    if not isinstance(state, dict):
+        return None   # damaged file
     previous = state.get("previous")
     if not previous or not (BASE / "releases" / previous).is_dir():
         return None

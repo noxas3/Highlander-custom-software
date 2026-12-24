@@ -79,9 +79,13 @@ TRAILER_PREFIX = "trailer-"      # ids of trailer light warnings: "trailer-left-
 
 
 class AlertWatcher:
-    def __init__(self, store: StateStore, clock=time.time) -> None:
+    def __init__(self, store: StateStore, clock=time.time, timer=None) -> None:
         self.store = store
-        self.clock = clock
+        self.clock = clock          # time of day, shown on screen ("since")
+        # A stopwatch for "out of range for 5 seconds". Not the time of day:
+        # GPS or Wi-Fi can correct that by months in the middle of a drive,
+        # which would set off a warning early or hold it back.
+        self.timer = timer or (time.monotonic if clock is time.time else clock)
         self.reset()
 
     def reset(self) -> None:
@@ -177,7 +181,7 @@ class AlertWatcher:
     # ---------------------------------------------------------------- check
     def check(self) -> None:
         """Look at the car once (called every second while the key is on)."""
-        now = self.clock()
+        now, elapsed = self.clock(), self.timer()
         # Trailer lights come from the Pico and the car's broadcasts, not OBD
         problems = self._trailer_problems()
         if self.store.value("car", "online"):
@@ -192,14 +196,14 @@ class AlertWatcher:
         changed = False
 
         for alert_id, (level, title, detail, delay) in problems.items():
-            first_seen = self.pending.setdefault(alert_id, now)
+            first_seen = self.pending.setdefault(alert_id, elapsed)
             if alert_id in self.active:
                 # Still up: keep the numbers in the message current
                 alert = self.active[alert_id]
                 if alert["detail"] != detail or alert["level"] != level:
                     alert.update(detail=detail, level=level)
                     changed = True
-            elif now - first_seen >= delay:
+            elif elapsed - first_seen >= delay:
                 self.active[alert_id] = {"id": alert_id, "level": level, "title": title,
                                          "detail": detail, "since": now, "acked": False}
                 changed = True

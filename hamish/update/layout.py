@@ -36,7 +36,8 @@ MAX_START_ATTEMPTS = 3
 def load_state(base: Path) -> dict:
     """Read state.json. Missing or damaged file -> empty state (never crash)."""
     try:
-        return json.loads((base / STATE_FILE).read_text())
+        state = json.loads((base / STATE_FILE).read_text())
+        return state if isinstance(state, dict) else {}
     except (OSError, ValueError):
         return {}
 

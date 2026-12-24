@@ -96,7 +96,12 @@ class ObdClient:
     def _drain(self) -> None:
         """Throw away any old messages so we only read answers to THIS question."""
         while not self._reader.buffer.empty():
-            self._reader.buffer.get_nowait()
+            old = self._reader.buffer.get_nowait()
+            if isinstance(old, Exception):
+                # python-can's reader thread puts the error here when it stops
+                # for good. Throwing it away would leave us deaf: raise it, so
+                # the bus is closed and opened again
+                raise old
 
     async def query(self, service: int, data: bytes = b"", all_ecus: bool = False,
                     target: int | None = None) -> dict[int, bytes]:
