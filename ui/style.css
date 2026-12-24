@@ -799,3 +799,111 @@ button svg, button i, button b { pointer-events: none; }
 /* FM station name and text (RDS). Never scrolls: no moving text while driving */
 .radio-station { font-size: 3.2vh; font-weight: 600; text-align: center; }
 .radio-text { font-size: 2.2vh; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* =====================================================================
+   SLEEK LOOK (Settings > Theme > Look, the default since 23 Dec 2026)
+   Trae asked for something "closer to what Tesla has, sleek, optimized
+   for user experience". The ideas, in plain words:
+     * Edge to edge: no gaps or boxes around the screen. The car panel sits
+       on the page itself; only the big main area is a card.
+     * One calm surface: flat controls with no grey boxes behind them.
+       Only the thing that's ON gets colour.
+     * Big, thin numbers for what matters while driving (speed), small
+       quiet text for everything else.
+     * A picture of the car (from above) that shows doors, lights and
+       turn signals at a glance, instead of reading a list.
+     * A thin dock along the bottom: app icons in the middle, volume on
+       the right, all large enough to hit without looking twice.
+     * Gentle motion: screens fade in, nothing jumps or scrolls by itself.
+   Only layout and shapes change here; the colour themes still apply.
+   ===================================================================== */
+.car-pic { display: none; }                     /* the car picture is Sleek-only */
+
+body.look-sleek #screen { gap: 0; padding: 0; }
+/* the main card keeps a small margin on the side away from the car panel */
+body.look-sleek #main { margin: 1.4vh 0 0 1.4vh; border-radius: 2.2vh; }
+body.look-sleek.panel-left #main { margin: 1.4vh 1.4vh 0 0; }
+body.look-sleek.panel-hidden #main { margin: 1.4vh 1.4vh 0; }
+
+/* Car panel: straight on the page, centred, airy */
+body.look-sleek #status {
+  background: transparent; border-radius: 0; padding: 2.5vh 1.8vw 1vh;
+  align-items: stretch; gap: 1vh;
+}
+body.look-sleek .clock { text-align: center; font-size: 2.2vh; letter-spacing: 0.04em; }
+body.look-sleek .gear { text-align: center; font-size: 2.4vh; letter-spacing: 0.9em; margin-right: -0.9em; order: -1; }
+body.look-sleek .gear b { color: var(--accent); font-weight: 600; }
+body.look-sleek .speed {
+  text-align: center; font-size: 15vh; font-weight: 200; letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+body.look-sleek .speed small { display: block; margin: -0.6vh 0 0; font-size: 1.9vh; letter-spacing: 0.15em; text-transform: uppercase; }
+body.look-sleek .rpm-bar { height: 2px; margin: 0 12%; background: var(--line); }
+body.look-sleek .rpm-bar > div { background: var(--muted); }
+body.look-sleek .rpm-label { text-align: center; margin-top: 0; }
+body.look-sleek .stats > div { border-bottom: 0; padding: 0.8vh 0.4vw; }
+body.look-sleek .stats > div + div { border-top: 1px solid var(--line); }
+body.look-sleek .engine-light { background: transparent; text-align: center; padding: 0.6vh 0; }
+body.look-sleek #status:has(.alert-banner:not(:empty)) .car-pic { flex-basis: 12vh; }
+
+/* The car from above */
+/* Fixed share of the panel height; it gives way (down to 10vh) before the
+   stats list does, so the numbers stay readable on short screens */
+body.look-sleek .car-pic { display: block; width: 100%; height: 22vh; flex: 0 1 22vh; min-height: 10vh; margin: 0.5vh 0; overflow: visible; }
+.car-pic .body { fill: var(--panel-2); stroke: var(--line); stroke-width: 1.5; }
+.car-pic .roof { fill: var(--panel); opacity: 0.9; }
+.car-pic .glass { fill: var(--bg); opacity: 0.85; }
+.car-pic .wheel { fill: var(--muted); opacity: 0.55; }
+.car-pic .lamp { fill: var(--line); transition: fill 0.4s; }
+.car-pic .beam { fill: var(--accent); opacity: 0; transition: opacity 0.6s; }
+.car-pic.lights .lamp.head { fill: #fff8d6; }
+.car-pic.lights .lamp.tail, .car-pic.braking .lamp.tail { fill: #ff4d4d; }
+.car-pic.braking .lamp.tail { filter: drop-shadow(0 0 4px #ff4d4d); }
+.car-pic.lights .beam { opacity: 0.12; }
+/* A door that's open swings out (pivots at its front edge) in amber */
+.car-pic .door { stroke: var(--muted); stroke-width: 3; stroke-linecap: round; opacity: 0.6;
+  transform-box: fill-box; transition: transform 0.35s ease, stroke 0.35s; }
+.car-pic #door-fl, .car-pic #door-rl { transform-origin: 50% 0; }
+.car-pic #door-fr, .car-pic #door-rr { transform-origin: 50% 0; }
+.car-pic #door-fl.open, .car-pic #door-rl.open { transform: rotate(35deg); }
+.car-pic #door-fr.open, .car-pic #door-rr.open { transform: rotate(-35deg); }
+.car-pic .door.open { stroke: var(--warn); opacity: 1; }
+.car-pic .blink { fill: var(--ok); opacity: 0; }
+.car-pic .blink.on { animation: hamish-blink 0.75s steps(1) infinite; }
+@keyframes hamish-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
+
+/* Dock: thin, flat, icons centred, volume on the right */
+body.look-sleek #bar {
+  background: transparent; border-radius: 0; padding: 0 1.6vw;
+  justify-content: center; position: relative;
+}
+body.look-sleek .apps { gap: 2.2vw; margin: 0 auto; }
+body.look-sleek .apps button { width: 9vh; height: 9vh; font-size: 3.8vh; border-radius: 2vh; color: var(--muted); transition: color 0.2s, background 0.2s; }
+body.look-sleek .apps button.active { background: transparent; color: var(--text); }
+/* the open app: a short line under its icon */
+body.look-sleek .apps button.active::after {
+  content: ""; position: absolute; left: 34%; right: 34%; bottom: 0.6vh; height: 0.45vh; border-radius: 1vh; background: var(--accent); }
+body.look-sleek .bright-btn { position: absolute; right: calc(1.6vw + 24vh); margin: 0; background: transparent; }
+body.look-sleek .volume { position: absolute; right: 1.6vw; margin: 0; }
+body.look-sleek .chev.small { background: transparent; border-radius: 50%; width: 7vh; height: 7vh; }
+body.look-sleek .chev.small:active { background: var(--panel-2); }
+
+/* Buttons and cards inside the screens: flatter, rounder, more room */
+body.look-sleek .pill { border-radius: 99px; padding: 1.5vh 2vw; }
+body.look-sleek .tile { background: transparent; border: 1px solid var(--line); border-radius: 1.8vh; }
+body.look-sleek .tile span { font-weight: 300; font-size: 4vh; font-variant-numeric: tabular-nums; }
+body.look-sleek .tabs button { border-radius: 99px; }
+body.look-sleek .set-row { border-bottom-color: transparent; }
+body.look-sleek .set-row + .set-row { border-top: 1px solid var(--line); }
+body.look-sleek .round { background: transparent; }
+body.look-sleek .round.big { background: var(--text); }
+body.look-sleek .art { border-radius: 2.4vh; box-shadow: 0 2vh 5vh rgba(0, 0, 0, 0.35); }
+body.look-sleek .np-title { font-weight: 500; letter-spacing: -0.01em; }
+
+/* Screens fade in gently when you switch apps (not with reduced motion) */
+body.look-sleek .view.active { animation: hamish-view-in 0.22s ease-out; }
+@keyframes hamish-view-in { from { opacity: 0; transform: translateY(0.8vh); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  body.look-sleek .view.active, .car-pic .blink.on { animation: none; }
+  .car-pic .blink.on { opacity: 1; }
+}

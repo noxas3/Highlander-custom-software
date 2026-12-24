@@ -124,6 +124,7 @@ function render() {
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
   $("gear").innerHTML = gearHtml(bus);
+  renderCarPic(bus);
   $("rpm-fill").style.width = `${Math.min(100, ((rpmNow || 0) / 6500) * 100)}%`;
   $("rpm-label").textContent = rpmNow == null ? "-- rpm" : `${Math.round(rpmNow).toLocaleString()} rpm`;
   const fuel = state.fuel || {};
@@ -609,6 +610,24 @@ function gearHtml(bus) {
   return state.io && state.io.reverse ? "P <b>R</b> N D" : "";
 }
 
+// Sleek look: the car seen from above in the status panel. Doors open,
+// lights and turn signals come from the car's own messages; without them
+// (bus not heard) the headlights still follow the Pico's lights wire.
+function renderCarPic(bus) {
+  const pic = $("car-pic");
+  if (!pic) return;
+  const seen = !!bus.seen;
+  const open = seen ? bus.doors_open || [] : [];
+  for (const d of ["fl", "fr", "rl", "rr"]) $(`door-${d}`).classList.toggle("open", open.includes(d));
+  const lights = seen ? !!(bus.low_beam || bus.tail_lights) : !!(state.io && state.io.lights);
+  pic.classList.toggle("lights", lights);
+  // Turn signals and hazards flash with the CSS animation while on
+  const hazard = seen && !!bus.hazard;
+  $("blink-left").classList.toggle("on", hazard || (seen && bus.blinker === "left"));
+  $("blink-right").classList.toggle("on", hazard || (seen && bus.blinker === "right"));
+  pic.classList.toggle("braking", seen && !!bus.brake);
+}
+
 // "Car status" chips on the Car health page, from the car's own broadcasts.
 // Anything worth noticing (door open, no seatbelt) gets the warning colour.
 function renderBusStatus(bus) {
@@ -1057,6 +1076,7 @@ const CHOICES = {
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
   text_size: [["auto", "Auto"], ["normal", "Normal"], ["large", "Large"]],
+  look: [["sleek", "Sleek"], ["classic", "Classic"]],
 };
 // Startup screen styles, in the drop-down
 const STARTUP_STYLES = [["animated", "Light beam + name"], ["simple", "Name fades in"], ["glow", "Glowing name"],
@@ -1079,6 +1099,8 @@ function renderSettings(s) {
   // While the custom theme editor is open, it controls the colours instead.
   if (editor && s.locked) closeEditor();   // started driving mid-edit: drop the unsaved colours
   if (!editor) applyTheme(currentThemeId(s), s.custom_themes);
+  // Overall look: Sleek (Tesla-style, the default) or Classic (style.css explains)
+  document.body.classList.toggle("look-sleek", s.look !== "classic");
   document.body.classList.toggle("panel-hidden", s.status_panel === "hide");
   document.body.classList.toggle("panel-left", s.status_panel === "left");
   document.body.classList.toggle("panel-narrow", s.panel_width === "narrow");

@@ -343,6 +343,8 @@
 
           <div class="tab-panel hidden" data-panel="theme">
             <!-- Day theme, and a night theme used while the headlights are on -->
+            <!-- Sleek (Tesla-style, edge to edge) or the earlier boxed Classic look -->
+            <div class="set-row"><label>Look</label><div class="choice" data-key="look"></div></div>
             <div class="set-row"><label>Theme for</label><div class="choice" id="theme-slot"></div></div>
             <p class="muted small" id="theme-slot-note"></p>
             <div class="swatches" id="theme-list"></div>
@@ -471,6 +473,35 @@
       <div class="clock" id="clock" data-part="clock">--:--</div>
       <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>
       <div class="gear" id="gear" data-part="speed"></div>
+      <!-- Sleek look only: Hamish seen from above. Doors that are open swing
+           out in amber, lights and turn signals light up, all from the car's
+           own messages (hamish/canbus). A plain SUV shape drawn here, not a
+           picture of any real car. -->
+      <svg class="car-pic" id="car-pic" viewBox="0 0 140 250" aria-label="Car status">
+        <!-- headlight and taillight glow -->
+        <ellipse class="beam" cx="70" cy="-10" rx="70" ry="38"/>
+        <rect class="lamp head" x="34" y="14" width="22" height="6" rx="3"/>
+        <rect class="lamp head" x="84" y="14" width="22" height="6" rx="3"/>
+        <rect class="lamp tail" x="32" y="232" width="22" height="5" rx="2.5"/>
+        <rect class="lamp tail" x="86" y="232" width="22" height="5" rx="2.5"/>
+        <!-- wheels, body, glass, roof -->
+        <rect class="wheel" x="22" y="44" width="10" height="34" rx="4"/>
+        <rect class="wheel" x="108" y="44" width="10" height="34" rx="4"/>
+        <rect class="wheel" x="22" y="170" width="10" height="34" rx="4"/>
+        <rect class="wheel" x="108" y="170" width="10" height="34" rx="4"/>
+        <rect class="body" x="28" y="12" width="84" height="226" rx="30"/>
+        <path class="glass" d="M38 80 Q70 66 102 80 L98 104 Q70 96 42 104 Z"/>
+        <path class="glass" d="M42 196 Q70 204 98 196 L100 214 Q70 222 40 214 Z"/>
+        <rect class="roof" x="44" y="108" width="52" height="84" rx="10"/>
+        <!-- doors: each swings out when open (class "open") -->
+        <path class="door" id="door-fl" d="M28 104 L28 148"/>
+        <path class="door" id="door-rl" d="M28 150 L28 192"/>
+        <path class="door" id="door-fr" d="M112 104 L112 148"/>
+        <path class="door" id="door-rr" d="M112 150 L112 192"/>
+        <!-- turn signal arrows -->
+        <path class="blink" id="blink-left" d="M14 30 L4 38 L14 46 Z"/>
+        <path class="blink" id="blink-right" d="M126 30 L136 38 L126 46 Z"/>
+      </svg>
       <div class="rpm-bar" title="Engine speed" data-part="rpm_bar"><div id="rpm-fill"></div></div>
       <div class="rpm-label" id="rpm-label" data-part="rpm_bar">rpm</div>
       <div class="stats" id="stats"></div>

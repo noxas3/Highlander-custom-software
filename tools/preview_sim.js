@@ -74,7 +74,7 @@
     "Road noise": [3, 3, 1, 0, -1, 0, 1, 2, 3, 2], "Vocal": [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1],
     "Treble": [0, 0, 0, 0, 0, 0, 2, 4, 5, 6], "Loudness": [5, 4, 2, 0, -1, 0, 0, 2, 4, 4],
   };
-  const LAYOUT_DEFAULTS = { status_panel: "right", panel_width: "normal", bar_size: "normal", text_size: "auto",
+  const LAYOUT_DEFAULTS = { look: "sleek", status_panel: "left", panel_width: "normal", bar_size: "normal", text_size: "auto",
                             app_order: ["carplay", "phone", "music", "camera", "car", "fuel", "system"],
                             panel_items: HAMISH_CATALOG.panel };
   // Which items the pretend car reports (like the Pi asking PID 0x00, 0x20...):
@@ -318,6 +318,11 @@
     // brake lights: the simulator's Brake button, slowing down, or holding still in Drive
     trlWorld.brake = S.io.acc && (trlWorld.pedal || accel < -1 || (c.speed_mph === 0 && gear === "D"));
     trailerStep();
+    // Pretend "car's own messages" (hamish/canbus on the real car), so the
+    // Sleek look's car picture shows the gear, lights, turn signals and doors
+    S.bus = S.io.acc ? { seen: true, gear, speed_mph: c.speed_mph, rpm: c.rpm, doors_open: [...openDoors],
+                         low_beam: !!S.io.lights, tail_lights: !!S.io.lights, blinker: trlWorld.blinker,
+                         hazard: trlWorld.hazard, brake: trlWorld.brake } : { seen: false };
     gpsStep(dt);
     alertT += dt;
     if (alertT >= 1) { alertT = 0; if (S.power.state === "on") alertsStep(); }   // warnings look once a second
@@ -770,6 +775,12 @@
         w.message = `Forgot ${ssid}.`;
         break;
       }
+      case "sim.door": {   // open/close the pretend driver's door (then the back door too)
+        const order = [["fl"], ["fl", "rl"], []];
+        const now = order.findIndex((o) => o.join() === openDoors.join());
+        openDoors = order[(now + 1) % order.length];
+        break;
+      }
       case "sim.lights":   // pretend the headlights were switched on/off
         S.io.lights = !S.io.lights;
         break;
@@ -842,6 +853,7 @@
     push();
   }
   let wheelPress = -1;
+  let openDoors = [];   // pretend open doors for S.bus (sim.door)
   const STATIONS = { "93.1": "WXRT", "101.1": "WKQX", "104.3": "WJMK" };
 
   // ---------------------------------------------- fake WebSocket for app.js
@@ -857,6 +869,15 @@
   window.WebSocket = PreviewSocket;
 
   setInterval(() => { tick(0.1); push(); }, 100);
+
+  // Preview only: a "Door" button on the simulator bar, next to Headlights
+  window.addEventListener("load", () => {
+    const lights = document.getElementById("sim-lights");
+    if (!lights) return;
+    const b = document.createElement("button");
+    b.textContent = "Door"; b.dataset.sim = "sim.door";
+    lights.after(b);
+  });
 
   // --------------------------------------------- pretend backup camera feed
   const cv = document.createElement("canvas");
