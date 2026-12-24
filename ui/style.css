@@ -95,7 +95,7 @@ svg { width: 1em; height: 1em; fill: currentColor; }
   grid-template-areas: "main status" "bar bar";
   gap: 10px; padding: 10px;
 }
-body.sim #screen { height: calc(100vh - 34px); }
+body.sim #screen { height: calc(100vh - var(--sim-h, 40px)); }   /* room for the simulator bar */
 
 body.panel-left #screen { grid-template-columns: var(--panel-w) 1fr; grid-template-areas: "status main" "bar bar"; }
 /* Status panel hidden (Settings > Layout): the main area takes the full width */
@@ -595,13 +595,19 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 .dialog-buttons .danger { background: var(--danger); color: #fff; }
 
 /* ---------------- Simulator bar ---------------- */
-#simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px;
-  overflow-x: auto; white-space: nowrap; }   /* scrolls sideways when the buttons don't fit */
+/* Groups wrap onto a second row when the window is narrow, so no button is
+   ever hidden off the side; app.js measures the bar (--sim-h) so the
+   screen below shrinks to fit */
+#simbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 10px; background: #2b2410; color: #ffd36b; font-size: 13px;
+  white-space: nowrap; }
 #simbar > *, #simbar .sim-group > * { flex: none; }
-#simbar span { font-weight: 700; letter-spacing: 0.1em; margin-right: 8px; }
-#simbar button { padding: 4px 10px; font-size: 12px; background: #3b331a; }
-#simbar .sim-group { display: flex; align-items: center; gap: 4px; font-weight: 400; letter-spacing: 0; margin: 0 0 0 8px; }
-#simbar button.on { background: #ffd36b; color: #2b2410; }   /* the driving style in use */
+#simbar .sim-title { font-weight: 700; letter-spacing: 0.1em; }
+/* Each group is a rounded box with a small label, so related buttons sit together */
+#simbar .sim-group { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border-radius: 9px; background: #362d14; }
+#simbar .sim-group b { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; margin-right: 4px; }
+#simbar button { padding: 4px 10px; font-size: 12px; background: #4a3f1f; border-radius: 7px; }
+#simbar button:hover { background: #5b4e27; }
+#simbar button.on { background: #ffd36b; color: #2b2410; }   /* lit = that thing is on (or the driving style in use) */
 
 /* Taps always land on the button itself, never on the icon drawn inside it,
    so redrawing an icon can't swallow a tap */

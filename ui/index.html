@@ -24,37 +24,46 @@
 </head>
 <body>
   <!-- Only shown when running the desk simulator: buttons to fake car events -->
+  <!-- Simulator bar (desk only, `--sim`). Buttons are grouped by what they
+       pretend to be: the car itself, driving, the trailer, and one-off events.
+       A lit button means that thing is on right now. -->
   <div id="simbar" class="hidden">
-    <span>SIMULATOR</span>
-    <button data-sim="sim.reverse">Toggle reverse</button>
-    <button data-sim="sim.key">Toggle key</button>
-    <button data-sim="sim.lights" id="sim-lights">Headlights</button>
-    <button data-sim="sim.dimmer" id="sim-dimmer">Dash dimmer</button>
-    <button data-sim="sim.usb">USB stick</button>
-    <button data-sim="sim.call">Ring</button>
-    <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
-    <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
-    <button data-sim="sim.defrost_button">Backup defrost btn</button>
-    <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
-    <button data-sim="sim.wheel">Wheel btn</button>
-    <button data-sim="sim.tire">Flat tire</button>
-    <!-- Trailer light check: the turn signal stalk, hazards, brake pedal, and a
-         pretend broken wire at the trailer plug. Lit while on. -->
-    <span class="sim-group">Trailer:
-      <button data-sim="sim.signal" data-dir="left" id="sim-signal-left">Signal ◀</button>
-      <button data-sim="sim.signal" data-dir="right" id="sim-signal-right">Signal ▶</button>
-      <button data-sim="sim.hazard" id="sim-hazard">Hazards</button>
-      <button data-sim="sim.brake" id="sim-brake">Brake</button>
-      <button data-sim="sim.trailer_fault" id="sim-trailer-fault">Break left wire</button>
-    </span>
+    <span class="sim-title">SIMULATOR</span>
+    <!-- The car: key, gear, lights. "Door" is added here by the browser preview. -->
+    <div class="sim-group"><b>Car</b>
+      <button data-sim="sim.key" id="sim-key">Key</button>
+      <button data-sim="sim.reverse" id="sim-reverse">Reverse</button>
+      <button data-sim="sim.lights" id="sim-lights">Headlights</button>
+      <button data-sim="sim.dimmer" id="sim-dimmer">Dash dimmer</button>
+    </div>
     <!-- How the pretend car drives. The lit button is the one in use. -->
-    <span class="sim-group">Drive:
+    <div class="sim-group"><b>Drive</b>
       <button data-sim="sim.drive" data-style="loop">Demo loop</button>
       <button data-sim="sim.drive_slow" data-style="slow">Slow</button>
       <button data-sim="sim.drive_moderate" data-style="moderate">Moderate</button>
       <button data-sim="sim.drive_fast" data-style="fast">Fast</button>
       <button data-sim="sim.stop" data-style="stop">Stop</button>
-    </span>
+      <button data-sim="sim.steer" data-dir="left" aria-label="Steer left">Steer ◀</button>
+      <button data-sim="sim.steer" data-dir="right" aria-label="Steer right">Steer ▶</button>
+    </div>
+    <!-- Trailer light check: the turn signal stalk, hazards, brake pedal, and a
+         pretend broken wire at the trailer plug. -->
+    <div class="sim-group"><b>Signals &amp; trailer</b>
+      <button data-sim="sim.signal" data-dir="left" id="sim-signal-left">Signal ◀</button>
+      <button data-sim="sim.signal" data-dir="right" id="sim-signal-right">Signal ▶</button>
+      <button data-sim="sim.hazard" id="sim-hazard">Hazards</button>
+      <button data-sim="sim.brake" id="sim-brake">Brake</button>
+      <button data-sim="sim.trailer_fault" id="sim-trailer-fault">Break left wire</button>
+    </div>
+    <!-- One-off things that happen: a call, a USB stick, a problem to warn about -->
+    <div class="sim-group"><b>Events</b>
+      <button data-sim="sim.call">Ring</button>
+      <button data-sim="sim.usb">USB stick</button>
+      <button data-sim="sim.wheel">Wheel btn</button>
+      <button data-sim="sim.tire">Flat tire</button>
+      <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
+      <button data-sim="sim.defrost_button">Backup defrost btn</button>
+    </div>
   </div>
 
   <!-- Startup screen. Black until the Pi says which style to show (Settings > Theme).

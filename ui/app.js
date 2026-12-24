@@ -73,6 +73,8 @@ function render() {
 
   document.body.classList.toggle("sim", !!ui.simulate);
   $("simbar").classList.toggle("hidden", !ui.simulate);
+  // the bar can wrap to two rows: tell the CSS how tall it is right now
+  if (ui.simulate) document.body.style.setProperty("--sim-h", `${$("simbar").offsetHeight}px`);
   for (const b of document.querySelectorAll("#simbar [data-style]")) {
     b.classList.toggle("on", b.dataset.style === (ui.sim_drive || "loop"));
   }
@@ -123,6 +125,11 @@ function render() {
   $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow);
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
+  // ...and the Key and Reverse buttons while the pretend key is on / in reverse
+  if ($("sim-key")) $("sim-key").classList.toggle("on", !!(state.io && state.io.acc));
+  if ($("sim-reverse")) $("sim-reverse").classList.toggle("on", !!(state.io && state.io.reverse));
+  // (browser preview only) the Door button while a pretend door is open
+  if ($("sim-door")) $("sim-door").classList.toggle("on", !!(state.bus && (state.bus.doors_open || []).length));
   $("gear").innerHTML = gearHtml(bus);
   renderCarPic(bus);
   $("rpm-fill").style.width = `${Math.min(100, ((rpmNow || 0) / 6500) * 100)}%`;

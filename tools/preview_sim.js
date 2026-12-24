@@ -875,7 +875,7 @@
     const lights = document.getElementById("sim-lights");
     if (!lights) return;
     const b = document.createElement("button");
-    b.textContent = "Door"; b.dataset.sim = "sim.door";
+    b.textContent = "Door"; b.dataset.sim = "sim.door"; b.id = "sim-door";
     lights.after(b);
   });
 
