@@ -338,7 +338,7 @@ class HeadUnit:
 
     def _on_change(self, section: str, data: dict) -> None:
         """Keep the CarPlay window in step with what should be on screen."""
-        if section in ("ui", "camera", "power", "phone", "alerts"):
+        if section in ("ui", "camera", "power", "phone", "alerts", "carplay"):
             asyncio.get_running_loop().create_task(self._sync_carplay_window())
         if section == "settings" and self.world is not None:
             # Simulator: Towing mode on = the pretend car pulls a pretend trailer
@@ -381,6 +381,25 @@ class HeadUnit:
         async with self._carplay_lock:
             while (want := self._carplay_wanted()) != self.store.value("carplay", "visible"):
                 await (self.carplay.show() if want else self.carplay.hide())
+            # Then full screen or not (only while it's showing). Looked at
+            # again after each change, for the same reason as above.
+            while (full := self._carplay_full_wanted()) != bool(self.store.value("carplay", "full")):
+                await self.carplay.set_full(full)
+                if not self._carplay_wanted():
+                    break
+
+    def _carplay_full_wanted(self) -> bool:
+        """Full-screen CarPlay (Trae, 23 Dec 2026): on by default whenever the
+        phone is connected and CarPlay is showing; drops back to the normal
+        box (status panel + bar visible) while a warning hasn't been seen yet,
+        so the message shows; stays small after the driver taps "exit full
+        screen" until they tap full screen again or the phone reconnects."""
+        if not self.store.value("carplay", "visible") or not self.store.value("carplay", "connected"):
+            return False
+        if self.store.value("carplay", "user_small"):
+            return False
+        alerts = self.store.value("alerts", "active") or []
+        return not any(not a.get("acked") for a in alerts)
 
     def _carplay_wanted(self) -> bool:
         """Should the CarPlay window be on top right now?"""
@@ -500,7 +519,11 @@ class HeadUnit:
                 self.settings.reset_layout()
             elif name == "ui.main_rect":
                 # The screen reports where its main area is, for the CarPlay window
-                await self.carplay.set_main_rect(cmd["x"], cmd["y"], cmd["w"], cmd["h"])
+                full = (cmd["fx"], cmd["fy"], cmd["fw"], cmd["fh"]) if "fw" in cmd else None
+                await self.carplay.set_main_rect(cmd["x"], cmd["y"], cmd["w"], cmd["h"], full)
+            elif name == "carplay.full":
+                # The "exit full screen" / "full screen" button
+                self.store.update("carplay", user_small=not cmd.get("on", True))
             elif name == "update.check":
                 await self.update.check()
             elif name == "update.install":
@@ -583,6 +606,11 @@ class HeadUnit:
             w.dash_dim = 100 if w.dash_dim <= 10 else w.dash_dim - 30
         elif name == "sim.lights":
             w.headlights = not w.headlights
+        elif name == "sim.carplay":
+            # Pretend an iPhone's CarPlay connected / disconnected. A fresh
+            # connection starts in full screen again (forgets "exit full screen").
+            on = not self.store.value("carplay", "connected")
+            self.store.update("carplay", connected=on, user_small=False)
         elif name == "sim.signal":
             # Turn signal stalk: left / right (the same again cancels it)
             side = (cmd or {}).get("dir")
@@ -602,8 +630,23 @@ class HeadUnit:
             w.overheat = not w.overheat   # coolant creeps up to 250 F (or back to normal)
             self.store.update("ui", sim_overheat=w.overheat)
         elif name == "sim.wheel" and self.sim_pico:
-            # Pretend a steering-wheel button wire settled at this reading
+            # Pretend a steering-wheel button wire settled at this reading. The
+            # sim bar's "Wheel btn" sends none: step through 6 pretend buttons.
+            if "reading" not in cmd:
+                self._sim_wheel = (getattr(self, "_sim_wheel", -1) + 1) % 6
+                cmd = {"wire": 1, "reading": (600, 1200, 1800, 2400, 3000, 3500)[self._sim_wheel]}
+                self.sim_pico.wheel(1, cmd["reading"])
+                self.sim_pico.wheel(1, 3990)   # ...and let go again
+                return
             self.sim_pico.wheel(int(cmd["wire"]), int(cmd["reading"]))
+        elif name == "sim.tire":
+            # Let air out of a pretend tire (or pump it back up): low-tire warning
+            if not self.tpms.ours:
+                self.tpms.ours = ["sim-a", "sim-b", "sim-c", "sim-d"]
+                for tire in self.tpms.ours:
+                    self.tpms.heard({"id": tire, "psi": 35.0, "temp_c": 20})
+            low = (self.store.value("tpms", "low") or [])
+            self.tpms.heard({"id": "sim-b", "psi": 35.0 if low else 26.5, "temp_c": 20})
         elif name == "sim.defrost_button" and self.sim_pico:
             self.sim_pico.press_backup_defrost()
         elif name in ("sim.drive", "sim.drive_slow", "sim.drive_moderate", "sim.drive_fast", "sim.stop"):

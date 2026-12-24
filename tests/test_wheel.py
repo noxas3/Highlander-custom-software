@@ -90,3 +90,26 @@ async def test_pretend_pico_wheel_reaches_the_music(tmp_path):
         assert unit.store.value("music", "volume") == before - 4
     finally:
         await unit.stop()
+
+
+async def test_sim_bar_wheel_and_flat_tire_buttons(tmp_path):
+    from hamish.app import HeadUnit
+    from hamish.config import load_config
+
+    config = load_config(simulate=True)
+    config.settings.path = str(tmp_path / "settings.json")
+    config.settings.resume_path = str(tmp_path / "resume.json")
+    config.settings.media_root = str(tmp_path / "usb")
+    config.obd.channel = "simbar-test"
+    unit = HeadUnit(config)
+    await unit.start()
+    try:
+        await asyncio.sleep(0.5)
+        await unit.handle_command({"cmd": "wheel.learn"})
+        await unit.handle_command({"cmd": "sim.wheel"})      # no reading: the sim bar's button
+        await asyncio.sleep(0.3)
+        assert unit.store.value("wheel", "captured") == {"wire": 1, "reading": 600}
+        await unit.handle_command({"cmd": "sim.tire"})
+        assert unit.store.value("tpms", "low") == [26.5]
+    finally:
+        await unit.stop()

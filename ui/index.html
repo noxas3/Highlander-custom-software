@@ -24,35 +24,47 @@
 </head>
 <body>
   <!-- Only shown when running the desk simulator: buttons to fake car events -->
+  <!-- Simulator bar (desk only, `--sim`). Buttons are grouped by what they
+       pretend to be: the car itself, driving, the trailer, and one-off events.
+       A lit button means that thing is on right now. -->
   <div id="simbar" class="hidden">
-    <span>SIMULATOR</span>
-    <button data-sim="sim.reverse">Toggle reverse</button>
-    <button data-sim="sim.key">Toggle key</button>
-    <button data-sim="sim.lights" id="sim-lights">Headlights</button>
-    <button data-sim="sim.dimmer" id="sim-dimmer">Dash dimmer</button>
-    <button data-sim="sim.usb">USB stick</button>
-    <button data-sim="sim.call">Ring</button>
-    <button data-sim="sim.steer" data-dir="left">Steer ◀</button>
-    <button data-sim="sim.steer" data-dir="right">Steer ▶</button>
-    <button data-sim="sim.defrost_button">Backup defrost btn</button>
-    <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
-    <!-- Trailer light check: the turn signal stalk, hazards, brake pedal, and a
-         pretend broken wire at the trailer plug. Lit while on. -->
-    <span class="sim-group">Trailer:
-      <button data-sim="sim.signal" data-dir="left" id="sim-signal-left">Signal ◀</button>
-      <button data-sim="sim.signal" data-dir="right" id="sim-signal-right">Signal ▶</button>
-      <button data-sim="sim.hazard" id="sim-hazard">Hazards</button>
-      <button data-sim="sim.brake" id="sim-brake">Brake</button>
-      <button data-sim="sim.trailer_fault" id="sim-trailer-fault">Break left wire</button>
-    </span>
+    <span class="sim-title">SIMULATOR</span>
+    <!-- The car: key, gear, lights. "Door" is added here by the browser preview. -->
+    <div class="sim-group"><b>Car</b>
+      <button data-sim="sim.key" id="sim-key">Key</button>
+      <button data-sim="sim.reverse" id="sim-reverse">Reverse</button>
+      <button data-sim="sim.lights" id="sim-lights">Headlights</button>
+      <button data-sim="sim.dimmer" id="sim-dimmer">Dash dimmer</button>
+    </div>
     <!-- How the pretend car drives. The lit button is the one in use. -->
-    <span class="sim-group">Drive:
+    <div class="sim-group"><b>Drive</b>
       <button data-sim="sim.drive" data-style="loop">Demo loop</button>
       <button data-sim="sim.drive_slow" data-style="slow">Slow</button>
       <button data-sim="sim.drive_moderate" data-style="moderate">Moderate</button>
       <button data-sim="sim.drive_fast" data-style="fast">Fast</button>
       <button data-sim="sim.stop" data-style="stop">Stop</button>
-    </span>
+      <button data-sim="sim.steer" data-dir="left" aria-label="Steer left">Steer ◀</button>
+      <button data-sim="sim.steer" data-dir="right" aria-label="Steer right">Steer ▶</button>
+    </div>
+    <!-- Trailer light check: the turn signal stalk, hazards, brake pedal, and a
+         pretend broken wire at the trailer plug. -->
+    <div class="sim-group"><b>Signals &amp; trailer</b>
+      <button data-sim="sim.signal" data-dir="left" id="sim-signal-left">Signal ◀</button>
+      <button data-sim="sim.signal" data-dir="right" id="sim-signal-right">Signal ▶</button>
+      <button data-sim="sim.hazard" id="sim-hazard">Hazards</button>
+      <button data-sim="sim.brake" id="sim-brake">Brake</button>
+      <button data-sim="sim.trailer_fault" id="sim-trailer-fault">Break left wire</button>
+    </div>
+    <!-- One-off things that happen: a call, a USB stick, a problem to warn about -->
+    <div class="sim-group"><b>Events</b>
+      <button data-sim="sim.carplay" id="sim-carplay">iPhone CarPlay</button>
+      <button data-sim="sim.call">Ring</button>
+      <button data-sim="sim.usb">USB stick</button>
+      <button data-sim="sim.wheel">Wheel btn</button>
+      <button data-sim="sim.tire">Flat tire</button>
+      <button data-sim="sim.overheat" id="sim-overheat">Overheat</button>
+      <button data-sim="sim.defrost_button">Backup defrost btn</button>
+    </div>
   </div>
 
   <!-- Startup screen. Black until the Pi says which style to show (Settings > Theme).
@@ -76,6 +88,29 @@
           </div>
           <h2 id="carplay-title">Waiting for iPhone</h2>
           <p id="carplay-sub">CarPlay connects wirelessly when you get in.</p>
+        </div>
+        <!-- Simulator only: a simple pretend phone screen, so you can see
+             what "CarPlay connected" looks like (on the car, LIVI's real
+             CarPlay picture covers this area instead) -->
+        <div class="cp-fake hidden" id="cp-fake">
+          <div class="cp-fake-side">
+            <b id="cp-fake-time">9:41</b>
+            <i class="cp-sig"></i>
+            <span class="cp-dot" style="background:#34c759"></span>
+            <span class="cp-dot" style="background:#ff9f0a"></span>
+            <span class="cp-dot" style="background:#0a84ff"></span>
+          </div>
+          <div class="cp-fake-grid">
+            <div><i style="background:#34c759">☏</i>Phone</div>
+            <div><i style="background:#ff375f">♪</i>Music</div>
+            <div><i style="background:#0a84ff">➤</i>Maps</div>
+            <div><i style="background:#30d158">✉</i>Messages</div>
+            <div><i style="background:#bf5af2">◉</i>Podcasts</div>
+            <div><i style="background:#ff9f0a">❚❚</i>Audiobooks</div>
+            <div><i style="background:#ff453a">▦</i>Calendar</div>
+            <div><i style="background:#8e8e93">⚙</i>Settings</div>
+          </div>
+          <div class="cp-fake-note">Pretend CarPlay (simulator)</div>
         </div>
       </section>
 
@@ -341,6 +376,8 @@
 
           <div class="tab-panel hidden" data-panel="theme">
             <!-- Day theme, and a night theme used while the headlights are on -->
+            <!-- Sleek (Tesla-style, edge to edge) or the earlier boxed Classic look -->
+            <div class="set-row"><label>Look</label><div class="choice" data-key="look"></div></div>
             <div class="set-row"><label>Theme for</label><div class="choice" id="theme-slot"></div></div>
             <p class="muted small" id="theme-slot-note"></p>
             <div class="swatches" id="theme-list"></div>
@@ -469,6 +506,55 @@
       <div class="clock" id="clock" data-part="clock">--:--</div>
       <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>
       <div class="gear" id="gear" data-part="speed"></div>
+      <!-- Sleek look only: Hamish (2019 Highlander) seen from above, drawn to
+           its real proportions (about 192.5 in long, 75.8 in wide, 112 in
+           wheelbase). Doors that are open swing out in amber; lights, brake
+           lights and turn signals light up, all from the car's own messages
+           (hamish/canbus). Hand-drawn outline only, no badges or logos. -->
+      <svg class="car-pic" id="car-pic" viewBox="0 0 140 250" aria-label="Car status">
+        <!-- Hamish's paint: black, with a soft sheen across the middle so the
+             shape still reads on the dark themes -->
+        <defs>
+          <linearGradient id="paint" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#0c0d10"/>
+            <stop offset="0.5" stop-color="#2a2e35"/>
+            <stop offset="1" stop-color="#0c0d10"/>
+          </linearGradient>
+        </defs>
+        <!-- headlight glow in front of the car -->
+        <ellipse class="beam" cx="70" cy="-8" rx="72" ry="36"/>
+        <!-- wheels (drawn first, so the body covers their inner half) -->
+        <rect class="wheel" x="19" y="40" width="11" height="34" rx="4"/>
+        <rect class="wheel" x="110" y="40" width="11" height="34" rx="4"/>
+        <rect class="wheel" x="19" y="170" width="11" height="34" rx="4"/>
+        <rect class="wheel" x="110" y="170" width="11" height="34" rx="4"/>
+        <!-- mirrors on the front doors -->
+        <path class="body" d="M27 90 L15 93 Q13 99 17 101 L27 101 Z"/>
+        <path class="body" d="M113 90 L125 93 Q127 99 123 101 L113 101 Z"/>
+        <!-- body: rounded nose, straight SUV sides, squared-off back -->
+        <path class="body" d="M70 12 C95 12 109 16 111 28 L114 58 L114 226 Q114 238 102 238
+                              L38 238 Q26 238 26 226 L26 58 L29 28 C31 16 45 12 70 12 Z"/>
+        <!-- hood creases -->
+        <path class="crease" d="M48 22 L45 70 M92 22 L95 70"/>
+        <!-- windshield, roof with roof rails, rear liftgate glass -->
+        <path class="glass" d="M36 76 Q70 66 104 76 L98 104 Q70 98 42 104 Z"/>
+        <rect class="roof" x="41" y="106" width="58" height="100" rx="8"/>
+        <path class="rail" d="M44 110 L44 202 M96 110 L96 202"/>
+        <path class="glass" d="M42 209 Q70 213 98 209 L102 224 Q70 229 38 224 Z"/>
+        <!-- swept headlights at the front corners, taillights wrapping the back -->
+        <path class="lamp head" d="M31 30 L50 19 L53 24 L33 37 Z"/>
+        <path class="lamp head" d="M109 30 L90 19 L87 24 L107 37 Z"/>
+        <path class="lamp tail" d="M27 216 L27 228 Q28 235 36 236 L46 236 L46 231 L33 229 Z"/>
+        <path class="lamp tail" d="M113 216 L113 228 Q112 235 104 236 L94 236 L94 231 L107 229 Z"/>
+        <!-- doors: each swings out from its front edge when open (class "open") -->
+        <path class="door" id="door-fl" d="M26 104 L26 150"/>
+        <path class="door" id="door-rl" d="M26 152 L26 194"/>
+        <path class="door" id="door-fr" d="M114 104 L114 150"/>
+        <path class="door" id="door-rr" d="M114 152 L114 194"/>
+        <!-- turn signal arrows -->
+        <path class="blink" id="blink-left" d="M12 30 L2 38 L12 46 Z"/>
+        <path class="blink" id="blink-right" d="M128 30 L138 38 L128 46 Z"/>
+      </svg>
       <div class="rpm-bar" title="Engine speed" data-part="rpm_bar"><div id="rpm-fill"></div></div>
       <div class="rpm-label" id="rpm-label" data-part="rpm_bar">rpm</div>
       <div class="stats" id="stats"></div>
@@ -478,6 +564,16 @@
 
     <!-- ================= BOTTOM BAR ================= -->
     <footer id="bar">
+      <!-- CarPlay size button: "exit full screen" while CarPlay fills the
+           screen, "full screen" while it's in the normal box. Only shown while
+           CarPlay is on screen with a phone connected. -->
+      <button class="cp-size hidden" id="cp-size" aria-label="Exit full screen">
+        <svg viewBox="0 0 24 24" class="cp-exit-icon"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
+        <svg viewBox="0 0 24 24" class="cp-enter-icon"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+        <span id="cp-size-label">Exit full screen</span>
+      </button>
+      <!-- Full-screen CarPlay only: the speed in the slim strip (Trae: no gear row, no clock) -->
+      <div class="cp-mini" id="cp-mini"><b id="cp-speed">--</b><small>mph</small></div>
       <nav class="apps">
         <button data-view="carplay" aria-label="CarPlay">
           <svg viewBox="0 0 24 24"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z"/></svg></button>

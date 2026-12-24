@@ -73,6 +73,8 @@ function render() {
 
   document.body.classList.toggle("sim", !!ui.simulate);
   $("simbar").classList.toggle("hidden", !ui.simulate);
+  // the bar can wrap to two rows: tell the CSS how tall it is right now
+  if (ui.simulate) document.body.style.setProperty("--sim-h", `${$("simbar").offsetHeight}px`);
   for (const b of document.querySelectorAll("#simbar [data-style]")) {
     b.classList.toggle("on", b.dataset.style === (ui.sim_drive || "loop"));
   }
@@ -107,7 +109,8 @@ function render() {
   $("carplay-title").textContent = cp.available ? "Waiting for iPhone" : "CarPlay (simulator)";
   $("carplay-sub").textContent = cp.available
     ? "CarPlay connects wirelessly when you get in."
-    : "On the car's Pi, the CarPlay picture from LIVI fills this area.";
+    : "Press \"iPhone CarPlay\" on the simulator bar to pretend a phone connected.";
+  renderCarplayFull(cp);
 
   // ---- status panel
   // Speed/rpm come from OBD; if OBD has no fresh value (offline, or that
@@ -121,9 +124,16 @@ function render() {
   const speedNow = fresh(car.speed_mph, bus.speed_mph);
   const rpmNow = fresh(car.rpm, bus.rpm);
   $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow);
+  $("cp-speed").textContent = $("speed").textContent;   // full-screen CarPlay strip
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
+  // ...and the Key and Reverse buttons while the pretend key is on / in reverse
+  if ($("sim-key")) $("sim-key").classList.toggle("on", !!(state.io && state.io.acc));
+  if ($("sim-reverse")) $("sim-reverse").classList.toggle("on", !!(state.io && state.io.reverse));
+  // (browser preview only) the Door button while a pretend door is open
+  if ($("sim-door")) $("sim-door").classList.toggle("on", !!(state.bus && (state.bus.doors_open || []).length));
   $("gear").innerHTML = gearHtml(bus);
+  renderCarPic(bus);
   $("rpm-fill").style.width = `${Math.min(100, ((rpmNow || 0) / 6500) * 100)}%`;
   $("rpm-label").textContent = rpmNow == null ? "-- rpm" : `${Math.round(rpmNow).toLocaleString()} rpm`;
   const fuel = state.fuel || {};
@@ -609,6 +619,84 @@ function gearHtml(bus) {
   return state.io && state.io.reverse ? "P <b>R</b> N D" : "";
 }
 
+// Full-screen CarPlay (Trae, 23 Dec 2026). The Pi decides (hamish/app.py:
+// on while CarPlay shows with a phone connected, off while a warning hasn't
+// been seen or after "exit full screen"); the page follows: the status
+// panel steps aside, leaving a slim strip with the exit button, speed, the
+// app icons and volume (Trae: keep the icons, no gear row or clock). On the car, LIVI's window is resized to the
+// same full-screen box (see sendMainRect).
+function renderCarplayFull(cp) {
+  const showing = currentView() === "carplay";
+  const full = !!cp.full && showing;
+  const wasFull = document.body.classList.contains("cp-full");
+  if (full !== wasFull) {
+    // Measure the CarPlay box before and after the switch, then animate
+    // between them (animateCarplaySize)
+    const before = $("main").getBoundingClientRect();
+    document.body.classList.toggle("cp-full", full);
+    animateCarplaySize(before, full);
+  }
+  // The size button: only while CarPlay is on screen with a phone connected
+  $("cp-size").classList.toggle("hidden", !(showing && cp.connected));
+  $("cp-size").setAttribute("aria-label", full ? "Exit full screen" : "Full screen");
+  $("cp-size-label").textContent = full ? "Exit full screen" : "";
+  $("cp-size").classList.toggle("is-full", full);
+  // Simulator: a pretend CarPlay screen while the pretend phone is connected
+  $("cp-fake").classList.toggle("hidden", !(cp.connected && !cp.available));
+  if (cp.connected) $("cp-fake-time").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "");
+  if ($("sim-carplay")) $("sim-carplay").classList.toggle("on", !!cp.connected);
+}
+
+// The full-screen switch, animated (Trae, 23 Dec 2026). The CarPlay box
+// glides from its old size and place to the new one ("FLIP": jump to the
+// new layout, then start the box drawn where it was and let it ease into
+// place), and the car panel slides in from the driver's side when it comes
+// back. About a third of a second; skipped with reduced motion.
+// (On the car, LIVI's own window snaps to the new size: labwc can't
+// animate it. The panel and strip still move smoothly around it.)
+const CP_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";   // quick start, soft landing
+function animateCarplaySize(before, full) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const main = $("main"), after = main.getBoundingClientRect();
+  if (!after.width || !after.height) return;
+  // where the old box sits, as a move + stretch of the new one
+  const dx = before.left - after.left, dy = before.top - after.top;
+  const sx = before.width / after.width, sy = before.height / after.height;
+  main.animate([
+    { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+      borderRadius: full ? "2.2vh" : "0" },
+    { transformOrigin: "0 0", transform: "none", borderRadius: full ? "0" : getComputedStyle(main).borderRadius },
+  ], { duration: 340, easing: CP_EASE });
+  if (!full) {
+    // coming back: the car panel slides and fades in from its side
+    const fromLeft = document.body.classList.contains("panel-left");
+    $("status").animate([
+      { opacity: 0, transform: `translateX(${fromLeft ? -6 : 6}vw)` },
+      { opacity: 1, transform: "none" },
+    ], { duration: 380, easing: CP_EASE });
+  }
+  // the speed in the strip fades in/out with it
+  $("cp-mini").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+}
+
+// Sleek look: the car seen from above in the status panel. Doors open,
+// lights and turn signals come from the car's own messages; without them
+// (bus not heard) the headlights still follow the Pico's lights wire.
+function renderCarPic(bus) {
+  const pic = $("car-pic");
+  if (!pic) return;
+  const seen = !!bus.seen;
+  const open = seen ? bus.doors_open || [] : [];
+  for (const d of ["fl", "fr", "rl", "rr"]) $(`door-${d}`).classList.toggle("open", open.includes(d));
+  const lights = seen ? !!(bus.low_beam || bus.tail_lights) : !!(state.io && state.io.lights);
+  pic.classList.toggle("lights", lights);
+  // Turn signals and hazards flash with the CSS animation while on
+  const hazard = seen && !!bus.hazard;
+  $("blink-left").classList.toggle("on", hazard || (seen && bus.blinker === "left"));
+  $("blink-right").classList.toggle("on", hazard || (seen && bus.blinker === "right"));
+  pic.classList.toggle("braking", seen && !!bus.brake);
+}
+
 // "Car status" chips on the Car health page, from the car's own broadcasts.
 // Anything worth noticing (door open, no seatbelt) gets the warning colour.
 function renderBusStatus(bus) {
@@ -1057,6 +1145,7 @@ const CHOICES = {
   panel_width: [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
   bar_size: [["compact", "Compact"], ["normal", "Normal"], ["large", "Large"]],
   text_size: [["auto", "Auto"], ["normal", "Normal"], ["large", "Large"]],
+  look: [["sleek", "Sleek"], ["classic", "Classic"]],
 };
 // Startup screen styles, in the drop-down
 const STARTUP_STYLES = [["animated", "Light beam + name"], ["simple", "Name fades in"], ["glow", "Glowing name"],
@@ -1079,6 +1168,8 @@ function renderSettings(s) {
   // While the custom theme editor is open, it controls the colours instead.
   if (editor && s.locked) closeEditor();   // started driving mid-edit: drop the unsaved colours
   if (!editor) applyTheme(currentThemeId(s), s.custom_themes);
+  // Overall look: Sleek (Tesla-style, the default) or Classic (style.css explains)
+  document.body.classList.toggle("look-sleek", s.look !== "classic");
   document.body.classList.toggle("panel-hidden", s.status_panel === "hide");
   document.body.classList.toggle("panel-left", s.status_panel === "left");
   document.body.classList.toggle("panel-narrow", s.panel_width === "narrow");
@@ -1320,14 +1411,24 @@ document.addEventListener("change", (event) => {
   event.target.blur();
 });
 
-// Tell the Pi where the main area is, so the CarPlay window can line up with it
+// Tell the Pi where the main area is, so the CarPlay window can line up with
+// it, and where full screen is (fx..fh): the whole window apart from the
+// slim strip at the bottom (--strip-h in style.css, 9vh) and the simulator bar.
+// Skipped while in full screen, when #main is the full-screen box: the normal
+// box is still the one from before.
 let lastRect = "";
-new ResizeObserver(() => {
+function sendMainRect() {
+  if (document.body.classList.contains("cp-full")) return;
   const r = $("main").getBoundingClientRect();
-  const rect = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+  const simH = document.body.classList.contains("sim") && !$("simbar").classList.contains("hidden")
+    ? $("simbar").offsetHeight : 0;
+  const stripH = Math.round(innerHeight * 0.09);
+  const rect = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+                 fx: 0, fy: simH, fw: innerWidth, fh: innerHeight - simH - stripH };
   const k = JSON.stringify(rect);
   if (k !== lastRect) { lastRect = k; send({ cmd: "ui.main_rect", ...rect }); }
-}).observe($("main"));
+}
+new ResizeObserver(sendMainRect).observe($("main"));
 
 // ------------------------------------------------------------- NAS (Settings > Data)
 const NAS_FIELDS = [
@@ -1874,6 +1975,8 @@ document.addEventListener("click", (event) => {
     return send({ cmd: "settings.set", key: "app_order", value: order });
   }
 
+  // CarPlay "exit full screen" / "full screen" button
+  if (t.id === "cp-size") return send({ cmd: "carplay.full", on: !(state.carplay || {}).full });
   if (t.dataset.view) send({ cmd: "view.set", view: t.dataset.view });
   else if (t.dataset.cmd) send({ cmd: t.dataset.cmd });
   else if (t.dataset.sim) send({ cmd: t.dataset.sim, ...(t.dataset.dir ? { dir: t.dataset.dir } : {}) });

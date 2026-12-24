@@ -90,7 +90,7 @@ def test_damaged_settings_file_falls_back_to_defaults(tmp_path):
     path.write_text(json.dumps({"theme": "ocean", "status_panel": "upside-down"}))
     service = SettingsService(StateStore(), path, SimEqualizer())
     assert service.values["theme"] == "ocean"          # good value kept
-    assert service.values["status_panel"] == "right"   # bad value ignored
+    assert service.values["status_panel"] == "left"    # bad value ignored (default: driver side)
     path.write_text("{ not json")
     assert SettingsService(StateStore(), path, SimEqualizer()).values == DEFAULTS
 
@@ -130,7 +130,7 @@ def test_status_panel_can_be_hidden_and_reset(settings):
     assert store.value("settings", "status_panel") == "hide"
     assert service.change("status_panel", "sideways") is False
     assert service.reset_layout()
-    assert store.value("settings", "status_panel") == "right"
+    assert store.value("settings", "status_panel") == "left"
 
 
 COLORS = {"bg": "#101010", "panel": "#202020", "accent": "#FF8800", "text": "#ffffff"}
@@ -283,3 +283,10 @@ async def test_dsi_backlight_file_is_used_when_present(tmp_path):
     assert isinstance(backend, SysfsBrightness)
     await backend.set(40)
     assert (screen / "brightness").read_text() == "102"
+
+
+def test_sleek_look_is_the_default_and_classic_can_be_picked(settings):
+    service, store, _, _ = settings
+    assert store.value("settings", "look") == "sleek"
+    assert service.change("look", "classic") and store.value("settings", "look") == "classic"
+    assert service.change("look", "shiny") is False

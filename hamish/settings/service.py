@@ -51,6 +51,10 @@ MAX_RESUME_VOLUME = 75
 MAX_STARTUP_TEXT = 20
 
 TEXT_SIZES = ("auto", "normal", "large")
+# Overall look (Settings > Theme), Trae 23 Dec 2026: "closer to what Tesla has,
+# sleek, optimized for user experience". "sleek" = edge-to-edge, flat, big
+# thin numbers, car picture in the status panel. "classic" = the boxed look before.
+LOOKS = ("sleek", "classic")
 DRIVING_OK = {"brightness_day", "brightness_night", "brightness_follow_dash",
               "towing"}   # one tap, and a forgotten switch shouldn't wait for a stop
 CAMERA_GUIDES = {"show": True, "follow": True, "flip": False, "up": 0, "width": 100, "shift": 0}
@@ -67,7 +71,9 @@ DEFAULTS = {
     # ILL+ wire). "same" = keep the day theme at night too. Defaults to the
     # dark Midnight theme so the bright day theme doesn't glare at night.
     "night_theme": "midnight",
-    "status_panel": "right",
+    "look": "sleek",
+    # Sleek look: the car panel sits on the driver's side (left), like a Tesla
+    "status_panel": "left",
     "panel_width": "normal",
     "bar_size": "normal",
     # Small print size: auto = bigger on small screens (the 7 inch test screen)
@@ -234,7 +240,7 @@ class SettingsService:
                 raise ValueError(f"startup length must be one of {STARTUP_SECONDS} seconds")
             return value
         choices = {"volume_mode": VOLUME_MODES, "startup_style": STARTUP_STYLES, "status_panel": STATUS_PANEL, "panel_width": PANEL_WIDTHS, "bar_size": BAR_SIZES,
-                   "text_size": TEXT_SIZES}
+                   "text_size": TEXT_SIZES, "look": LOOKS}
         if key in choices:
             if value not in choices[key]:
                 raise ValueError(f"{key} must be one of {choices[key]}")
@@ -291,7 +297,7 @@ class SettingsService:
 
     def reset_layout(self) -> bool:
         """Put the screen layout back to how it came."""
-        for key in ("status_panel", "panel_width", "bar_size", "app_order", "panel_items", "text_size"):
+        for key in ("look", "status_panel", "panel_width", "bar_size", "app_order", "panel_items", "text_size"):
             if not self.change(key, DEFAULTS[key]):
                 return False
         return True

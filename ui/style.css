@@ -95,7 +95,7 @@ svg { width: 1em; height: 1em; fill: currentColor; }
   grid-template-areas: "main status" "bar bar";
   gap: 10px; padding: 10px;
 }
-body.sim #screen { height: calc(100vh - 34px); }
+body.sim #screen { height: calc(100vh - var(--sim-h, 40px)); }   /* room for the simulator bar */
 
 body.panel-left #screen { grid-template-columns: var(--panel-w) 1fr; grid-template-areas: "status main" "bar bar"; }
 /* Status panel hidden (Settings > Layout): the main area takes the full width */
@@ -595,13 +595,19 @@ body.sim #report { top: 34px; }   /* keep the simulator bar usable (to turn the 
 .dialog-buttons .danger { background: var(--danger); color: #fff; }
 
 /* ---------------- Simulator bar ---------------- */
-#simbar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #2b2410; color: #ffd36b; font-size: 13px;
-  overflow-x: auto; white-space: nowrap; }   /* scrolls sideways when the buttons don't fit */
+/* Groups wrap onto a second row when the window is narrow, so no button is
+   ever hidden off the side; app.js measures the bar (--sim-h) so the
+   screen below shrinks to fit */
+#simbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 10px; background: #2b2410; color: #ffd36b; font-size: 13px;
+  white-space: nowrap; }
 #simbar > *, #simbar .sim-group > * { flex: none; }
-#simbar span { font-weight: 700; letter-spacing: 0.1em; margin-right: 8px; }
-#simbar button { padding: 4px 10px; font-size: 12px; background: #3b331a; }
-#simbar .sim-group { display: flex; align-items: center; gap: 4px; font-weight: 400; letter-spacing: 0; margin: 0 0 0 8px; }
-#simbar button.on { background: #ffd36b; color: #2b2410; }   /* the driving style in use */
+#simbar .sim-title { font-weight: 700; letter-spacing: 0.1em; }
+/* Each group is a rounded box with a small label, so related buttons sit together */
+#simbar .sim-group { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border-radius: 9px; background: #362d14; }
+#simbar .sim-group b { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; margin-right: 4px; }
+#simbar button { padding: 4px 10px; font-size: 12px; background: #4a3f1f; border-radius: 7px; }
+#simbar button:hover { background: #5b4e27; }
+#simbar button.on { background: #ffd36b; color: #2b2410; }   /* lit = that thing is on (or the driving style in use) */
 
 /* Taps always land on the button itself, never on the icon drawn inside it,
    so redrawing an icon can't swallow a tap */
@@ -799,3 +805,169 @@ button svg, button i, button b { pointer-events: none; }
 /* FM station name and text (RDS). Never scrolls: no moving text while driving */
 .radio-station { font-size: 3.2vh; font-weight: 600; text-align: center; }
 .radio-text { font-size: 2.2vh; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* =====================================================================
+   SLEEK LOOK (Settings > Theme > Look, the default since 23 Dec 2026)
+   Trae asked for something "closer to what Tesla has, sleek, optimized
+   for user experience". The ideas, in plain words:
+     * Edge to edge: no gaps or boxes around the screen. The car panel sits
+       on the page itself; only the big main area is a card.
+     * One calm surface: flat controls with no grey boxes behind them.
+       Only the thing that's ON gets colour.
+     * Big, thin numbers for what matters while driving (speed), small
+       quiet text for everything else.
+     * A picture of the car (from above) that shows doors, lights and
+       turn signals at a glance, instead of reading a list.
+     * A thin dock along the bottom: app icons in the middle, volume on
+       the right, all large enough to hit without looking twice.
+     * Gentle motion: screens fade in, nothing jumps or scrolls by itself.
+   Only layout and shapes change here; the colour themes still apply.
+   ===================================================================== */
+.car-pic { display: none; }                     /* the car picture is Sleek-only */
+
+body.look-sleek #screen { gap: 0; padding: 0; }
+/* the main card keeps a small margin on the side away from the car panel */
+body.look-sleek #main { margin: 1.4vh 0 0 1.4vh; border-radius: 2.2vh; }
+body.look-sleek.panel-left #main { margin: 1.4vh 1.4vh 0 0; }
+body.look-sleek.panel-hidden #main { margin: 1.4vh 1.4vh 0; }
+
+/* Car panel: straight on the page, centred, airy */
+body.look-sleek #status {
+  background: transparent; border-radius: 0; padding: 2.5vh 1.8vw 1vh;
+  align-items: stretch; gap: 1vh;
+}
+body.look-sleek .clock { text-align: center; font-size: 2.2vh; letter-spacing: 0.04em; }
+body.look-sleek .gear { text-align: center; font-size: 2.4vh; letter-spacing: 0.9em; margin-right: -0.9em; order: -1; }
+body.look-sleek .gear b { color: var(--accent); font-weight: 600; }
+body.look-sleek .speed {
+  text-align: center; font-size: 15vh; font-weight: 200; letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+body.look-sleek .speed small { display: block; margin: -0.6vh 0 0; font-size: 1.9vh; letter-spacing: 0.15em; text-transform: uppercase; }
+body.look-sleek .rpm-bar { height: 2px; margin: 0 12%; background: var(--line); }
+body.look-sleek .rpm-bar > div { background: var(--muted); }
+body.look-sleek .rpm-label { text-align: center; margin-top: 0; }
+body.look-sleek .stats > div { border-bottom: 0; padding: 0.8vh 0.4vw; }
+body.look-sleek .stats > div + div { border-top: 1px solid var(--line); }
+body.look-sleek .engine-light { background: transparent; text-align: center; padding: 0.6vh 0; }
+body.look-sleek #status:has(.alert-banner:not(:empty)) .car-pic { flex-basis: 12vh; }
+
+/* The car from above */
+/* Fixed share of the panel height; it gives way (down to 10vh) before the
+   stats list does, so the numbers stay readable on short screens */
+body.look-sleek .car-pic { display: block; width: 100%; height: 22vh; flex: 0 1 22vh; min-height: 10vh; margin: 0.5vh 0; overflow: visible; }
+.car-pic .body { fill: url(#paint); stroke: #4a505a; stroke-width: 1.2; }   /* Hamish is black */
+.car-pic .roof { fill: #121418; }
+.car-pic .glass { fill: #05060a; stroke: #3a3f48; stroke-width: 0.8; }
+.car-pic .crease, .car-pic .rail { fill: none; stroke: #3a3f48; stroke-width: 1.5; stroke-linecap: round; }
+.car-pic .rail { stroke: #5a616c; stroke-width: 2; }
+.car-pic .wheel { fill: #1b1d21; stroke: #4a505a; stroke-width: 1; }
+.car-pic .lamp { fill: #3a3f48; transition: fill 0.4s; }
+.car-pic .beam { fill: var(--accent); opacity: 0; transition: opacity 0.6s; }
+.car-pic.lights .lamp.head { fill: #fff8d6; }
+.car-pic.lights .lamp.tail, .car-pic.braking .lamp.tail { fill: #ff4d4d; }
+.car-pic.braking .lamp.tail { filter: drop-shadow(0 0 4px #ff4d4d); }
+.car-pic.lights .beam { opacity: 0.12; }
+/* A door that's open swings out (pivots at its front edge) in amber */
+.car-pic .door { stroke: #6a717c; stroke-width: 3; stroke-linecap: round;
+  transform-box: fill-box; transition: transform 0.35s ease, stroke 0.35s; }
+.car-pic #door-fl, .car-pic #door-rl { transform-origin: 50% 0; }
+.car-pic #door-fr, .car-pic #door-rr { transform-origin: 50% 0; }
+.car-pic #door-fl.open, .car-pic #door-rl.open { transform: rotate(35deg); }
+.car-pic #door-fr.open, .car-pic #door-rr.open { transform: rotate(-35deg); }
+.car-pic .door.open { stroke: var(--warn); opacity: 1; }
+.car-pic .blink { fill: var(--ok); opacity: 0; }
+.car-pic .blink.on { animation: hamish-blink 0.75s steps(1) infinite; }
+@keyframes hamish-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
+
+/* Dock: thin, flat, icons centred, volume on the right */
+body.look-sleek #bar {
+  background: transparent; border-radius: 0; padding: 0 1.6vw;
+  justify-content: center; position: relative;
+}
+body.look-sleek .apps { gap: 2.2vw; margin: 0 auto; }
+body.look-sleek .apps button { width: 9vh; height: 9vh; font-size: 3.8vh; border-radius: 2vh; color: var(--muted); transition: color 0.2s, background 0.2s; }
+body.look-sleek .apps button.active { background: transparent; color: var(--text); }
+/* the open app: a short line under its icon */
+body.look-sleek .apps button.active::after {
+  content: ""; position: absolute; left: 34%; right: 34%; bottom: 0.6vh; height: 0.45vh; border-radius: 1vh; background: var(--accent); }
+body.look-sleek .bright-btn { position: absolute; right: calc(1.6vw + 24vh); margin: 0; background: transparent; }
+body.look-sleek .volume { position: absolute; right: 1.6vw; margin: 0; }
+body.look-sleek .chev.small { background: transparent; border-radius: 50%; width: 7vh; height: 7vh; }
+body.look-sleek .chev.small:active { background: var(--panel-2); }
+
+/* Buttons and cards inside the screens: flatter, rounder, more room */
+body.look-sleek .pill { border-radius: 99px; padding: 1.5vh 2vw; }
+body.look-sleek .tile { background: transparent; border: 1px solid var(--line); border-radius: 1.8vh; }
+body.look-sleek .tile span { font-weight: 300; font-size: 4vh; font-variant-numeric: tabular-nums; }
+body.look-sleek .tabs button { border-radius: 99px; }
+body.look-sleek .set-row { border-bottom-color: transparent; }
+body.look-sleek .set-row + .set-row { border-top: 1px solid var(--line); }
+body.look-sleek .round { background: transparent; }
+body.look-sleek .round.big { background: var(--text); }
+body.look-sleek .art { border-radius: 2.4vh; box-shadow: 0 2vh 5vh rgba(0, 0, 0, 0.35); }
+body.look-sleek .np-title { font-weight: 500; letter-spacing: -0.01em; }
+
+/* Screens fade in gently when you switch apps (not with reduced motion) */
+body.look-sleek .view.active { animation: hamish-view-in 0.22s ease-out; }
+@keyframes hamish-view-in { from { opacity: 0; transform: translateY(0.8vh); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  body.look-sleek .view.active, .car-pic .blink.on { animation: none; }
+  .car-pic .blink.on { opacity: 1; }
+}
+
+/* =====================================================================
+   FULL-SCREEN CARPLAY (body.cp-full, any look)
+   While CarPlay is showing with a phone connected it fills the screen
+   (Trae, 23 Dec 2026). Our page keeps only a slim strip at the bottom:
+   the "exit full screen" button on the driver's side, the speed, the
+   app icons in the middle, and volume on the right. The box #main fills here is the
+   same one the Pi resizes LIVI's window to (app.js sendMainRect).
+   ===================================================================== */
+:root { --strip-h: 9vh; }
+.cp-size, .cp-mini { display: none; }
+.cp-size { align-items: center; gap: 0.6vw; height: 7vh; min-width: 7vh; padding: 0 1vw; flex: none;
+  font-size: 1.9vh; color: var(--muted); background: transparent; border-radius: 99px; }
+.cp-size:not(.hidden) { display: flex; }
+.cp-size svg { width: 3.6vh; height: 3.6vh; }
+.cp-size .cp-exit-icon { display: none; }
+.cp-size.is-full .cp-exit-icon { display: block; }
+.cp-size.is-full .cp-enter-icon { display: none; }
+.cp-size.is-full { background: var(--panel-2); color: var(--text); }
+
+body.cp-full #status { display: none; }
+body.cp-full #main { position: fixed; left: 0; right: 0; top: 0; bottom: var(--strip-h);
+  margin: 0; border-radius: 0; z-index: 5; }
+body.sim.cp-full #main { top: var(--sim-h, 40px); }
+body.cp-full #bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--strip-h); margin: 0;
+  border-radius: 0; z-index: 6; background: var(--bg); padding: 0 1.6vw; justify-content: flex-start; }
+body.cp-full .climate, body.cp-full .bright-btn { display: none !important; }
+/* the app icons stay, centred and a little smaller to fit the strip */
+body.cp-full .apps { margin: 0 auto; gap: 1.6vw; }
+body.cp-full .apps button { width: 7.5vh; height: 7.5vh; font-size: 3.4vh; }
+body.cp-full .cp-mini { display: flex; align-items: baseline; gap: 0.6vw; margin-left: 2vw; color: var(--muted); font-size: 2vh; }
+body.cp-full .cp-mini b { font-size: 4.4vh; font-weight: 300; color: var(--text); font-variant-numeric: tabular-nums; }
+body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin-left: auto; }
+
+/* Simulator only: the pretend CarPlay screen (generic shapes, no real icons) */
+.cp-fake { position: absolute; inset: 0; display: flex; background: linear-gradient(160deg, #1c1c22, #0d0d10); color: #fff; z-index: 1; }
+.cp-fake-side { width: 9vh; display: flex; flex-direction: column; align-items: center; gap: 1.6vh; padding: 2vh 0; background: rgba(255,255,255,0.06); }
+.cp-fake-side b { font-size: 2.2vh; font-weight: 600; }
+.cp-fake-side .cp-sig { width: 3vh; height: 1.4vh; border-radius: 0.4vh; background: linear-gradient(90deg, #fff 70%, #555 70%); margin-bottom: 2vh; }
+.cp-fake-side .cp-dot { width: 5.4vh; height: 5.4vh; border-radius: 1.4vh; opacity: 0.9; }
+.cp-fake-grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-content: center; gap: 4vh 2vw; padding: 4vh 4vw; }
+.cp-fake-grid div { display: flex; flex-direction: column; align-items: center; gap: 1vh; font-size: 1.9vh; color: #e5e5ea; }
+.cp-fake-grid i { width: 11vh; height: 11vh; border-radius: 2.6vh; display: grid; place-items: center;
+  font-style: normal; font-size: 5vh; color: #fff; box-shadow: 0 0.6vh 1.6vh rgba(0,0,0,0.4); }
+.cp-fake-note { position: absolute; right: 1.4vw; bottom: 1.2vh; font-size: 1.5vh; color: #8e8e93; }
+
+/* Sleek look: the bottom bar is always the same slim strip as full-screen
+   CarPlay, with the app icons at that size and dead centre, so nothing
+   moves or changes size when CarPlay goes in or out of full screen
+   (Trae, 23 Dec 2026). The "Bottom bar size" setting only affects Classic. */
+body.look-sleek, body.look-sleek.bar-compact, body.look-sleek.bar-large { --bar-h: var(--strip-h); }
+body.look-sleek .apps, body.look-sleek.cp-full .apps {
+  position: absolute; left: 50%; transform: translateX(-50%); margin: 0; gap: 1.6vw; }
+body.look-sleek .apps button { width: 7.5vh; height: 7.5vh; font-size: 3.4vh; }
+/* the CarPlay size button and speed sit at the left end, clear of the icons */
+body.look-sleek #bar { justify-content: flex-start; }

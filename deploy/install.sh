@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "== 1. packages"
 apt-get update
-apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl chromium picotool \
+apt-get install -y python3-venv python3-pip git mpv ffmpeg can-utils labwc wlrctl wtype chromium picotool \
   plymouth plymouth-themes \
   udiskie \
   bluez bluez-tools bluez-obexd libspa-0.2-bluetooth playerctl \
