@@ -628,7 +628,14 @@ function gearHtml(bus) {
 function renderCarplayFull(cp) {
   const showing = currentView() === "carplay";
   const full = !!cp.full && showing;
-  document.body.classList.toggle("cp-full", full);
+  const wasFull = document.body.classList.contains("cp-full");
+  if (full !== wasFull) {
+    // Measure the CarPlay box before and after the switch, then animate
+    // between them (animateCarplaySize)
+    const before = $("main").getBoundingClientRect();
+    document.body.classList.toggle("cp-full", full);
+    animateCarplaySize(before, full);
+  }
   // The size button: only while CarPlay is on screen with a phone connected
   $("cp-size").classList.toggle("hidden", !(showing && cp.connected));
   $("cp-size").setAttribute("aria-label", full ? "Exit full screen" : "Full screen");
@@ -638,6 +645,38 @@ function renderCarplayFull(cp) {
   $("cp-fake").classList.toggle("hidden", !(cp.connected && !cp.available));
   if (cp.connected) $("cp-fake-time").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "");
   if ($("sim-carplay")) $("sim-carplay").classList.toggle("on", !!cp.connected);
+}
+
+// The full-screen switch, animated (Trae, 23 Dec 2026). The CarPlay box
+// glides from its old size and place to the new one ("FLIP": jump to the
+// new layout, then start the box drawn where it was and let it ease into
+// place), and the car panel slides in from the driver's side when it comes
+// back. About a third of a second; skipped with reduced motion.
+// (On the car, LIVI's own window snaps to the new size: labwc can't
+// animate it. The panel and strip still move smoothly around it.)
+const CP_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";   // quick start, soft landing
+function animateCarplaySize(before, full) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const main = $("main"), after = main.getBoundingClientRect();
+  if (!after.width || !after.height) return;
+  // where the old box sits, as a move + stretch of the new one
+  const dx = before.left - after.left, dy = before.top - after.top;
+  const sx = before.width / after.width, sy = before.height / after.height;
+  main.animate([
+    { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+      borderRadius: full ? "2.2vh" : "0" },
+    { transformOrigin: "0 0", transform: "none", borderRadius: full ? "0" : getComputedStyle(main).borderRadius },
+  ], { duration: 340, easing: CP_EASE });
+  if (!full) {
+    // coming back: the car panel slides and fades in from its side
+    const fromLeft = document.body.classList.contains("panel-left");
+    $("status").animate([
+      { opacity: 0, transform: `translateX(${fromLeft ? -6 : 6}vw)` },
+      { opacity: 1, transform: "none" },
+    ], { duration: 380, easing: CP_EASE });
+  }
+  // the speed in the strip fades in/out with it
+  $("cp-mini").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
 }
 
 // Sleek look: the car seen from above in the status panel. Doors open,
