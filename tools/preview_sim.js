@@ -38,7 +38,7 @@
             average_mpg: 21.6, level_pct: 64, gallons_left: 12.3, range_miles: 245, reserve_miles: 20,
             chart: [19.4, 22.8, 24.1, 18.2, null, null, 21.7, 23.5, 25.2, 20.9, 17.6, 22.3], chart_now: null },
     camera: { active: false, reason: "" },
-    carplay: { available: false },
+    carplay: { available: false, connected: false, visible: false, full: false, user_small: false },
     music: { library: LIB, index: 0, playing: false, position: 0, volume: 40,
              title: LIB[0].title, artist: LIB[0].artist, duration: LIB[0].duration, drive: "",
              // Inputs (same as hamish/music/sources.py), with pretend versions here
@@ -318,6 +318,7 @@
     // brake lights: the simulator's Brake button, slowing down, or holding still in Drive
     trlWorld.brake = S.io.acc && (trlWorld.pedal || accel < -1 || (c.speed_mph === 0 && gear === "D"));
     trailerStep();
+    carplayStep();
     // Pretend "car's own messages" (hamish/canbus on the real car), so the
     // Sleek look's car picture shows the gear, lights, turn signals and doors
     S.bus = S.io.acc ? { seen: true, gear, speed_mph: c.speed_mph, rpm: c.rpm, doors_open: [...openDoors],
@@ -384,6 +385,17 @@
   const TANK = 19.2, fuelSums = { dm: 0, dg: 0, tm: 142.3, tg: 142.3 / 21.8, am: 100, ag: 100 / 21.6,
                                 tam: 50, tag: 50 / 15, min: [0, 0, 0] };   // tam/tag = towing average
   const mpg = (m, g) => (g > 0.001 && m > 0.05 ? Math.round((m / g) * 10) / 10 : null);
+  // Same rules as hamish/app.py (_carplay_wanted / _carplay_full_wanted):
+  // CarPlay shows when picked (not over the camera, a call or a red card), and
+  // fills the screen while a phone is connected, unless a warning hasn't been
+  // seen yet or the driver tapped "exit full screen".
+  function carplayStep() {
+    const cp = S.carplay, alerts = S.alerts.active || [];
+    cp.visible = S.ui.view === "carplay" && !(S.camera && S.camera.active) && S.power.state === "on"
+                 && !S.phone.calls.length && !alerts.some((a) => a.level === "danger" && !a.acked);
+    cp.full = cp.visible && cp.connected && !cp.user_small && !alerts.some((a) => !a.acked);
+  }
+
   function fuelStep(dt) {
     const c = S.car, f = S.fuel, z = fuelSums;
     if (!c.online) return;
@@ -775,6 +787,16 @@
         w.message = `Forgot ${ssid}.`;
         break;
       }
+      case "sim.carplay":   // pretend an iPhone's CarPlay connected / disconnected
+        S.carplay.connected = !S.carplay.connected;
+        S.carplay.user_small = false;   // a fresh connection starts full screen
+        if (S.carplay.connected) S.ui.view = "carplay";
+        carplayStep();
+        break;
+      case "carplay.full":   // the exit / full screen button
+        S.carplay.user_small = !cmd.on;
+        carplayStep();
+        break;
       case "sim.door": {   // open/close the pretend driver's door (then the back door too)
         const order = [["fl"], ["fl", "rl"], []];
         const now = order.findIndex((o) => o.join() === openDoors.join());

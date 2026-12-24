@@ -23,6 +23,14 @@ This class:
 The show/hide commands use `wlrctl`, a small tool that controls windows on
 labwc/wlroots desktops.
 
+Full screen (Trae, 23 Dec 2026): when the phone is connected CarPlay fills
+the whole screen apart from a slim strip at the bottom (our page draws the
+"exit full screen" button, speed and volume there). It drops back to the
+normal box when something needs the driver's attention. Restarting LIVI to
+resize it would drop the phone for several seconds, so instead labwc is
+given two shortcut keys that move/resize the focused window (Super+F11 =
+full, Super+F12 = normal box), and we "press" them with `wtype`.
+
 In simulation mode nothing is started; the web page shows a placeholder.
 """
 
@@ -48,7 +56,12 @@ class CarPlayManager:
         self.store = store
         self.simulate = simulate
         self._process: asyncio.subprocess.Process | None = None
-        store.update("carplay", available=config.enabled and not simulate, running=False, visible=False)
+        # connected: is an iPhone's CarPlay on? LIVI 8.3.0 doesn't tell us, so on
+        # the car "LIVI is running" counts as connected; the simulator has a button.
+        # full: is the window in full-screen size right now?
+        store.update("carplay", available=config.enabled and not simulate, running=False, visible=False,
+                     connected=False, full=False)
+        self._full_rect: tuple[int, int, int, int] | None = None
         if config.enabled and not simulate:
             self.check_version()
 
@@ -75,34 +88,38 @@ class CarPlayManager:
             try:
                 log.info("Starting LIVI: %s", " ".join(self.config.command))
                 self._process = await asyncio.create_subprocess_exec(*self.config.command)
-                self.store.update("carplay", running=True)
+                self.store.update("carplay", running=True, connected=True, user_small=False)
                 code = await self._process.wait()
                 log.warning("LIVI exited with code %s; restarting in 3 s", code)
             except FileNotFoundError:
                 log.error("LIVI is not installed (%s). CarPlay disabled.", self.config.command[0])
                 self.store.update("carplay", available=False, running=False)
                 return
-            self.store.update("carplay", running=False)
+            self.store.update("carplay", running=False, connected=False, full=False)
             await asyncio.sleep(3)
 
     # ------------------------------------------------------ window position
-    async def set_main_rect(self, x: int, y: int, width: int, height: int) -> None:
+    async def set_main_rect(self, x: int, y: int, width: int, height: int,
+                            full: tuple[int, int, int, int] | None = None) -> None:
         """
         The screen tells us where its main area is (it moves when the driver
-        changes the layout in Settings). Rewrite labwc's window rule to match,
-        reload labwc, and restart LIVI so its window opens in the new place.
+        changes the layout in Settings), and where the window goes in full
+        screen. Rewrite labwc's window rule to match, reload labwc, and
+        restart LIVI so its window opens in the new place.
         """
         rect = (int(x), int(y), int(width), int(height))
-        if rect == getattr(self, "_rect", None):
+        full_rect = tuple(int(v) for v in full) if full else None
+        if rect == getattr(self, "_rect", None) and full_rect == self._full_rect:
             return
         self._rect = rect
-        self.store.update("carplay", rect=list(rect))
+        self._full_rect = full_rect
+        self.store.update("carplay", rect=list(rect), full_rect=list(full_rect) if full_rect else None)
         if self.simulate or not self.config.enabled:
             return
         path = Path(os.path.expanduser(self.config.labwc_rc))
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(labwc_rules(*rect))
+            path.write_text(labwc_rules(*rect, full=full_rect))
             await (await asyncio.create_subprocess_exec("labwc", "--reconfigure")).wait()
         except OSError as exc:
             log.warning("Couldn't update the CarPlay window position: %s", exc)
@@ -129,11 +146,45 @@ class CarPlayManager:
 
     async def hide(self) -> None:
         await self._window("minimize")
-        self.store.update("carplay", visible=False)
+        self.store.update("carplay", visible=False, full=False)   # minimising also leaves full screen
+
+    async def set_full(self, on: bool) -> None:
+        """Full-screen size (on) or back into the main area (off). Presses the
+        labwc shortcut that labwc_rules() set up, with LIVI focused."""
+        if not self.simulate and self.config.enabled:
+            await self._window("focus")   # the shortcut acts on the focused window
+            key = "F11" if on else "F12"
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "wtype", "-M", "logo", "-k", key, "-m", "logo",
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                await proc.wait()
+            except FileNotFoundError:
+                log.warning("wtype not installed; CarPlay can't go full screen")
+                on = False
+        self.store.update("carplay", full=on)
 
 
-def labwc_rules(x: int, y: int, width: int, height: int) -> str:
-    """labwc's rc.xml: put LIVI's window exactly over the main area, with no title bar."""
+def labwc_rules(x: int, y: int, width: int, height: int,
+                full: tuple[int, int, int, int] | None = None) -> str:
+    """labwc's rc.xml: put LIVI's window exactly over the main area, with no
+    title bar, plus the two shortcut keys that switch it between full screen
+    and the main area (only when the screen has said where full screen is)."""
+    keys = ""
+    if full:
+        fx, fy, fw, fh = full
+        keys = f"""
+  <keyboard>
+    <!-- Super+F11: CarPlay full screen. Super+F12: back into the main area. -->
+    <keybind key="W-F11">
+      <action name="MoveTo" x="{fx}" y="{fy}" />
+      <action name="ResizeTo" width="{fw}" height="{fh}" />
+    </keybind>
+    <keybind key="W-F12">
+      <action name="MoveTo" x="{x}" y="{y}" />
+      <action name="ResizeTo" width="{width}" height="{height}" />
+    </keybind>
+  </keyboard>"""
     return f"""<?xml version="1.0"?>
 <!-- Written by the head unit (hamish/carplay/livi.py) whenever the screen
      layout changes. Edits here are overwritten. -->
@@ -143,6 +194,6 @@ def labwc_rules(x: int, y: int, width: int, height: int) -> str:
       <action name="MoveTo" x="{x}" y="{y}" />
       <action name="ResizeTo" width="{width}" height="{height}" />
     </windowRule>
-  </windowRules>
+  </windowRules>{keys}
 </labwc_config>
 """

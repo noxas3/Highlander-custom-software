@@ -57,6 +57,7 @@
     </div>
     <!-- One-off things that happen: a call, a USB stick, a problem to warn about -->
     <div class="sim-group"><b>Events</b>
+      <button data-sim="sim.carplay" id="sim-carplay">iPhone CarPlay</button>
       <button data-sim="sim.call">Ring</button>
       <button data-sim="sim.usb">USB stick</button>
       <button data-sim="sim.wheel">Wheel btn</button>
@@ -87,6 +88,29 @@
           </div>
           <h2 id="carplay-title">Waiting for iPhone</h2>
           <p id="carplay-sub">CarPlay connects wirelessly when you get in.</p>
+        </div>
+        <!-- Simulator only: a simple pretend phone screen, so you can see
+             what "CarPlay connected" looks like (on the car, LIVI's real
+             CarPlay picture covers this area instead) -->
+        <div class="cp-fake hidden" id="cp-fake">
+          <div class="cp-fake-side">
+            <b id="cp-fake-time">9:41</b>
+            <i class="cp-sig"></i>
+            <span class="cp-dot" style="background:#34c759"></span>
+            <span class="cp-dot" style="background:#ff9f0a"></span>
+            <span class="cp-dot" style="background:#0a84ff"></span>
+          </div>
+          <div class="cp-fake-grid">
+            <div><i style="background:#34c759">☏</i>Phone</div>
+            <div><i style="background:#ff375f">♪</i>Music</div>
+            <div><i style="background:#0a84ff">➤</i>Maps</div>
+            <div><i style="background:#30d158">✉</i>Messages</div>
+            <div><i style="background:#bf5af2">◉</i>Podcasts</div>
+            <div><i style="background:#ff9f0a">❚❚</i>Audiobooks</div>
+            <div><i style="background:#ff453a">▦</i>Calendar</div>
+            <div><i style="background:#8e8e93">⚙</i>Settings</div>
+          </div>
+          <div class="cp-fake-note">Pretend CarPlay (simulator)</div>
         </div>
       </section>
 
@@ -540,6 +564,16 @@
 
     <!-- ================= BOTTOM BAR ================= -->
     <footer id="bar">
+      <!-- CarPlay size button: "exit full screen" while CarPlay fills the
+           screen, "full screen" while it's in the normal box. Only shown while
+           CarPlay is on screen with a phone connected. -->
+      <button class="cp-size hidden" id="cp-size" aria-label="Exit full screen">
+        <svg viewBox="0 0 24 24" class="cp-exit-icon"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>
+        <svg viewBox="0 0 24 24" class="cp-enter-icon"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+        <span id="cp-size-label">Exit full screen</span>
+      </button>
+      <!-- Full-screen CarPlay only: speed, gear and clock in the slim strip -->
+      <div class="cp-mini" id="cp-mini"><b id="cp-speed">--</b><small>mph</small><span id="cp-gear"></span><span id="cp-clock"></span></div>
       <nav class="apps">
         <button data-view="carplay" aria-label="CarPlay">
           <svg viewBox="0 0 24 24"><path d="M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10v14z"/></svg></button>

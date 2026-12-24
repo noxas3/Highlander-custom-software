@@ -915,3 +915,48 @@ body.look-sleek .view.active { animation: hamish-view-in 0.22s ease-out; }
   body.look-sleek .view.active, .car-pic .blink.on { animation: none; }
   .car-pic .blink.on { opacity: 1; }
 }
+
+/* =====================================================================
+   FULL-SCREEN CARPLAY (body.cp-full, any look)
+   While CarPlay is showing with a phone connected it fills the screen
+   (Trae, 23 Dec 2026). Our page keeps only a slim strip at the bottom:
+   the "exit full screen" button on the driver's side, speed + gear,
+   the clock, and volume on the right. The box #main fills here is the
+   same one the Pi resizes LIVI's window to (app.js sendMainRect).
+   ===================================================================== */
+:root { --strip-h: 9vh; }
+.cp-size, .cp-mini { display: none; }
+.cp-size { align-items: center; gap: 0.6vw; height: 7vh; min-width: 7vh; padding: 0 1vw; flex: none;
+  font-size: 1.9vh; color: var(--muted); background: transparent; border-radius: 99px; }
+.cp-size:not(.hidden) { display: flex; }
+.cp-size svg { width: 3.6vh; height: 3.6vh; }
+.cp-size .cp-exit-icon { display: none; }
+.cp-size.is-full .cp-exit-icon { display: block; }
+.cp-size.is-full .cp-enter-icon { display: none; }
+.cp-size.is-full { background: var(--panel-2); color: var(--text); }
+
+body.cp-full #status { display: none; }
+body.cp-full #main { position: fixed; left: 0; right: 0; top: 0; bottom: var(--strip-h);
+  margin: 0; border-radius: 0; z-index: 5; }
+body.sim.cp-full #main { top: var(--sim-h, 40px); }
+body.cp-full #bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--strip-h); margin: 0;
+  border-radius: 0; z-index: 6; background: var(--bg); padding: 0 1.6vw; justify-content: flex-start; }
+body.cp-full .apps, body.cp-full .climate, body.cp-full .bright-btn { display: none !important; }
+body.cp-full .cp-mini { display: flex; align-items: baseline; gap: 0.6vw; margin-left: 2vw; color: var(--muted); font-size: 2vh; }
+body.cp-full .cp-mini b { font-size: 4.4vh; font-weight: 300; color: var(--text); font-variant-numeric: tabular-nums; }
+body.cp-full .cp-mini #cp-gear { margin-left: 1.4vw; letter-spacing: 0.4em; }
+body.cp-full .cp-mini #cp-gear b { font-size: inherit; font-weight: 600; color: var(--accent); }
+body.cp-full .cp-mini #cp-clock { margin-left: 1.4vw; }
+body.cp-full .volume, body.look-sleek.cp-full .volume { position: static; margin-left: auto; }
+
+/* Simulator only: the pretend CarPlay screen (generic shapes, no real icons) */
+.cp-fake { position: absolute; inset: 0; display: flex; background: linear-gradient(160deg, #1c1c22, #0d0d10); color: #fff; z-index: 1; }
+.cp-fake-side { width: 9vh; display: flex; flex-direction: column; align-items: center; gap: 1.6vh; padding: 2vh 0; background: rgba(255,255,255,0.06); }
+.cp-fake-side b { font-size: 2.2vh; font-weight: 600; }
+.cp-fake-side .cp-sig { width: 3vh; height: 1.4vh; border-radius: 0.4vh; background: linear-gradient(90deg, #fff 70%, #555 70%); margin-bottom: 2vh; }
+.cp-fake-side .cp-dot { width: 5.4vh; height: 5.4vh; border-radius: 1.4vh; opacity: 0.9; }
+.cp-fake-grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); align-content: center; gap: 4vh 2vw; padding: 4vh 4vw; }
+.cp-fake-grid div { display: flex; flex-direction: column; align-items: center; gap: 1vh; font-size: 1.9vh; color: #e5e5ea; }
+.cp-fake-grid i { width: 11vh; height: 11vh; border-radius: 2.6vh; display: grid; place-items: center;
+  font-style: normal; font-size: 5vh; color: #fff; box-shadow: 0 0.6vh 1.6vh rgba(0,0,0,0.4); }
+.cp-fake-note { position: absolute; right: 1.4vw; bottom: 1.2vh; font-size: 1.5vh; color: #8e8e93; }

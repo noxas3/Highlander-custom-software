@@ -437,3 +437,40 @@ async def test_broken_trailer_wire_warns_only_while_towing(unit):
         if "trailer-left-turn" in alerts():
             break
     assert "trailer-left-turn" in alerts()
+
+
+async def test_carplay_goes_full_screen_steps_out_for_warnings_and_can_be_exited(unit):
+    """Trae, 23 Dec 2026: CarPlay connected = full screen by default; a warning
+    brings back the normal layout so the message shows; a button exits."""
+    await unit.handle_command({"cmd": "view.set", "view": "carplay"})
+    await unit.handle_command({"cmd": "sim.carplay"})          # phone connects
+    await asyncio.sleep(0.05)
+    assert unit.store.value("carplay", "full") is True
+    # a warning the driver hasn't seen yet: out of full screen
+    unit.store.update("alerts", active=[{"id": "low_fuel", "level": "warn", "title": "Low fuel",
+                                         "detail": "", "since": 0, "acked": False}])
+    await asyncio.sleep(0.05)
+    assert unit.store.value("carplay", "full") is False
+    # seen (X tapped): back to full screen
+    unit.store.update("alerts", active=[{"id": "low_fuel", "level": "warn", "title": "Low fuel",
+                                         "detail": "", "since": 0, "acked": True}])
+    await asyncio.sleep(0.05)
+    assert unit.store.value("carplay", "full") is True
+    # exit button: stays small until "full screen" is tapped again
+    await unit.handle_command({"cmd": "carplay.full", "on": False})
+    await asyncio.sleep(0.05)
+    assert unit.store.value("carplay", "full") is False
+    await unit.handle_command({"cmd": "carplay.full", "on": True})
+    await asyncio.sleep(0.05)
+    assert unit.store.value("carplay", "full") is True
+    # another app: CarPlay hides and leaves full screen
+    await unit.handle_command({"cmd": "view.set", "view": "music"})
+    await asyncio.sleep(0.05)
+    assert unit.store.value("carplay", "full") is False
+
+
+def test_labwc_rules_add_full_screen_keys_only_when_told_where():
+    from hamish.carplay.livi import labwc_rules
+    assert "W-F11" not in labwc_rules(10, 10, 900, 600)
+    xml = labwc_rules(10, 10, 900, 600, full=(0, 0, 1280, 736))
+    assert 'key="W-F11"' in xml and 'width="1280" height="736"' in xml and 'key="W-F12"' in xml

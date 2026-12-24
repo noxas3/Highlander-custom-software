@@ -109,7 +109,8 @@ function render() {
   $("carplay-title").textContent = cp.available ? "Waiting for iPhone" : "CarPlay (simulator)";
   $("carplay-sub").textContent = cp.available
     ? "CarPlay connects wirelessly when you get in."
-    : "On the car's Pi, the CarPlay picture from LIVI fills this area.";
+    : "Press \"iPhone CarPlay\" on the simulator bar to pretend a phone connected.";
+  renderCarplayFull(cp);
 
   // ---- status panel
   // Speed/rpm come from OBD; if OBD has no fresh value (offline, or that
@@ -123,6 +124,8 @@ function render() {
   const speedNow = fresh(car.speed_mph, bus.speed_mph);
   const rpmNow = fresh(car.rpm, bus.rpm);
   $("speed").textContent = speedNow == null ? "--" : Math.round(speedNow);
+  $("cp-speed").textContent = $("speed").textContent;   // full-screen CarPlay strip
+  $("cp-gear").innerHTML = gearHtml(bus);
   // Simulator bar: light up the Headlights button while the pretend lights are on
   if ($("sim-lights")) $("sim-lights").classList.toggle("on", !!(state.io && state.io.lights));
   // ...and the Key and Reverse buttons while the pretend key is on / in reverse
@@ -615,6 +618,27 @@ function gearHtml(bus) {
     return gears.map((g) => (g === bus.gear ? `<b>${g}</b>` : g)).join(" ");
   }
   return state.io && state.io.reverse ? "P <b>R</b> N D" : "";
+}
+
+// Full-screen CarPlay (Trae, 23 Dec 2026). The Pi decides (hamish/app.py:
+// on while CarPlay shows with a phone connected, off while a warning hasn't
+// been seen or after "exit full screen"); the page follows: the status
+// panel and app icons step aside, leaving a slim strip with the exit button,
+// speed, gear, clock and volume. On the car, LIVI's window is resized to the
+// same full-screen box (see sendMainRect).
+function renderCarplayFull(cp) {
+  const showing = currentView() === "carplay";
+  const full = !!cp.full && showing;
+  document.body.classList.toggle("cp-full", full);
+  // The size button: only while CarPlay is on screen with a phone connected
+  $("cp-size").classList.toggle("hidden", !(showing && cp.connected));
+  $("cp-size").setAttribute("aria-label", full ? "Exit full screen" : "Full screen");
+  $("cp-size-label").textContent = full ? "Exit full screen" : "";
+  $("cp-size").classList.toggle("is-full", full);
+  // Simulator: a pretend CarPlay screen while the pretend phone is connected
+  $("cp-fake").classList.toggle("hidden", !(cp.connected && !cp.available));
+  if (cp.connected) $("cp-fake-time").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "");
+  if ($("sim-carplay")) $("sim-carplay").classList.toggle("on", !!cp.connected);
 }
 
 // Sleek look: the car seen from above in the status panel. Doors open,
@@ -1349,14 +1373,24 @@ document.addEventListener("change", (event) => {
   event.target.blur();
 });
 
-// Tell the Pi where the main area is, so the CarPlay window can line up with it
+// Tell the Pi where the main area is, so the CarPlay window can line up with
+// it, and where full screen is (fx..fh): the whole window apart from the
+// slim strip at the bottom (--strip-h in style.css, 9vh) and the simulator bar.
+// Skipped while in full screen, when #main is the full-screen box: the normal
+// box is still the one from before.
 let lastRect = "";
-new ResizeObserver(() => {
+function sendMainRect() {
+  if (document.body.classList.contains("cp-full")) return;
   const r = $("main").getBoundingClientRect();
-  const rect = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+  const simH = document.body.classList.contains("sim") && !$("simbar").classList.contains("hidden")
+    ? $("simbar").offsetHeight : 0;
+  const stripH = Math.round(innerHeight * 0.09);
+  const rect = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+                 fx: 0, fy: simH, fw: innerWidth, fh: innerHeight - simH - stripH };
   const k = JSON.stringify(rect);
   if (k !== lastRect) { lastRect = k; send({ cmd: "ui.main_rect", ...rect }); }
-}).observe($("main"));
+}
+new ResizeObserver(sendMainRect).observe($("main"));
 
 // ------------------------------------------------------------- NAS (Settings > Data)
 const NAS_FIELDS = [
@@ -1903,6 +1937,8 @@ document.addEventListener("click", (event) => {
     return send({ cmd: "settings.set", key: "app_order", value: order });
   }
 
+  // CarPlay "exit full screen" / "full screen" button
+  if (t.id === "cp-size") return send({ cmd: "carplay.full", on: !(state.carplay || {}).full });
   if (t.dataset.view) send({ cmd: "view.set", view: t.dataset.view });
   else if (t.dataset.cmd) send({ cmd: t.dataset.cmd });
   else if (t.dataset.sim) send({ cmd: t.dataset.sim, ...(t.dataset.dir ? { dir: t.dataset.dir } : {}) });
@@ -1947,6 +1983,7 @@ document.addEventListener("click", (event) => {
 // Clock in the status panel
 setInterval(() => {
   $("clock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  $("cp-clock").textContent = $("clock").textContent;
 }, 1000);
 
 connect();
