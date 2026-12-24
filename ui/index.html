@@ -473,34 +473,54 @@
       <div class="clock" id="clock" data-part="clock">--:--</div>
       <div class="speed" data-part="speed"><span id="speed">--</span><small>mph</small></div>
       <div class="gear" id="gear" data-part="speed"></div>
-      <!-- Sleek look only: Hamish seen from above. Doors that are open swing
-           out in amber, lights and turn signals light up, all from the car's
-           own messages (hamish/canbus). A plain SUV shape drawn here, not a
-           picture of any real car. -->
+      <!-- Sleek look only: Hamish (2019 Highlander) seen from above, drawn to
+           its real proportions (about 192.5 in long, 75.8 in wide, 112 in
+           wheelbase). Doors that are open swing out in amber; lights, brake
+           lights and turn signals light up, all from the car's own messages
+           (hamish/canbus). Hand-drawn outline only, no badges or logos. -->
       <svg class="car-pic" id="car-pic" viewBox="0 0 140 250" aria-label="Car status">
-        <!-- headlight and taillight glow -->
-        <ellipse class="beam" cx="70" cy="-10" rx="70" ry="38"/>
-        <rect class="lamp head" x="34" y="14" width="22" height="6" rx="3"/>
-        <rect class="lamp head" x="84" y="14" width="22" height="6" rx="3"/>
-        <rect class="lamp tail" x="32" y="232" width="22" height="5" rx="2.5"/>
-        <rect class="lamp tail" x="86" y="232" width="22" height="5" rx="2.5"/>
-        <!-- wheels, body, glass, roof -->
-        <rect class="wheel" x="22" y="44" width="10" height="34" rx="4"/>
-        <rect class="wheel" x="108" y="44" width="10" height="34" rx="4"/>
-        <rect class="wheel" x="22" y="170" width="10" height="34" rx="4"/>
-        <rect class="wheel" x="108" y="170" width="10" height="34" rx="4"/>
-        <rect class="body" x="28" y="12" width="84" height="226" rx="30"/>
-        <path class="glass" d="M38 80 Q70 66 102 80 L98 104 Q70 96 42 104 Z"/>
-        <path class="glass" d="M42 196 Q70 204 98 196 L100 214 Q70 222 40 214 Z"/>
-        <rect class="roof" x="44" y="108" width="52" height="84" rx="10"/>
-        <!-- doors: each swings out when open (class "open") -->
-        <path class="door" id="door-fl" d="M28 104 L28 148"/>
-        <path class="door" id="door-rl" d="M28 150 L28 192"/>
-        <path class="door" id="door-fr" d="M112 104 L112 148"/>
-        <path class="door" id="door-rr" d="M112 150 L112 192"/>
+        <!-- Hamish's paint: black, with a soft sheen across the middle so the
+             shape still reads on the dark themes -->
+        <defs>
+          <linearGradient id="paint" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#0c0d10"/>
+            <stop offset="0.5" stop-color="#2a2e35"/>
+            <stop offset="1" stop-color="#0c0d10"/>
+          </linearGradient>
+        </defs>
+        <!-- headlight glow in front of the car -->
+        <ellipse class="beam" cx="70" cy="-8" rx="72" ry="36"/>
+        <!-- wheels (drawn first, so the body covers their inner half) -->
+        <rect class="wheel" x="19" y="40" width="11" height="34" rx="4"/>
+        <rect class="wheel" x="110" y="40" width="11" height="34" rx="4"/>
+        <rect class="wheel" x="19" y="170" width="11" height="34" rx="4"/>
+        <rect class="wheel" x="110" y="170" width="11" height="34" rx="4"/>
+        <!-- mirrors on the front doors -->
+        <path class="body" d="M27 90 L15 93 Q13 99 17 101 L27 101 Z"/>
+        <path class="body" d="M113 90 L125 93 Q127 99 123 101 L113 101 Z"/>
+        <!-- body: rounded nose, straight SUV sides, squared-off back -->
+        <path class="body" d="M70 12 C95 12 109 16 111 28 L114 58 L114 226 Q114 238 102 238
+                              L38 238 Q26 238 26 226 L26 58 L29 28 C31 16 45 12 70 12 Z"/>
+        <!-- hood creases -->
+        <path class="crease" d="M48 22 L45 70 M92 22 L95 70"/>
+        <!-- windshield, roof with roof rails, rear liftgate glass -->
+        <path class="glass" d="M36 76 Q70 66 104 76 L98 104 Q70 98 42 104 Z"/>
+        <rect class="roof" x="41" y="106" width="58" height="100" rx="8"/>
+        <path class="rail" d="M44 110 L44 202 M96 110 L96 202"/>
+        <path class="glass" d="M42 209 Q70 213 98 209 L102 224 Q70 229 38 224 Z"/>
+        <!-- swept headlights at the front corners, taillights wrapping the back -->
+        <path class="lamp head" d="M31 30 L50 19 L53 24 L33 37 Z"/>
+        <path class="lamp head" d="M109 30 L90 19 L87 24 L107 37 Z"/>
+        <path class="lamp tail" d="M27 216 L27 228 Q28 235 36 236 L46 236 L46 231 L33 229 Z"/>
+        <path class="lamp tail" d="M113 216 L113 228 Q112 235 104 236 L94 236 L94 231 L107 229 Z"/>
+        <!-- doors: each swings out from its front edge when open (class "open") -->
+        <path class="door" id="door-fl" d="M26 104 L26 150"/>
+        <path class="door" id="door-rl" d="M26 152 L26 194"/>
+        <path class="door" id="door-fr" d="M114 104 L114 150"/>
+        <path class="door" id="door-rr" d="M114 152 L114 194"/>
         <!-- turn signal arrows -->
-        <path class="blink" id="blink-left" d="M14 30 L4 38 L14 46 Z"/>
-        <path class="blink" id="blink-right" d="M126 30 L136 38 L126 46 Z"/>
+        <path class="blink" id="blink-left" d="M12 30 L2 38 L12 46 Z"/>
+        <path class="blink" id="blink-right" d="M128 30 L138 38 L128 46 Z"/>
       </svg>
       <div class="rpm-bar" title="Engine speed" data-part="rpm_bar"><div id="rpm-fill"></div></div>
       <div class="rpm-label" id="rpm-label" data-part="rpm_bar">rpm</div>

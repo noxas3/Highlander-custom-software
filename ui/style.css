@@ -850,18 +850,20 @@ body.look-sleek #status:has(.alert-banner:not(:empty)) .car-pic { flex-basis: 12
 /* Fixed share of the panel height; it gives way (down to 10vh) before the
    stats list does, so the numbers stay readable on short screens */
 body.look-sleek .car-pic { display: block; width: 100%; height: 22vh; flex: 0 1 22vh; min-height: 10vh; margin: 0.5vh 0; overflow: visible; }
-.car-pic .body { fill: var(--panel-2); stroke: var(--line); stroke-width: 1.5; }
-.car-pic .roof { fill: var(--panel); opacity: 0.9; }
-.car-pic .glass { fill: var(--bg); opacity: 0.85; }
-.car-pic .wheel { fill: var(--muted); opacity: 0.55; }
-.car-pic .lamp { fill: var(--line); transition: fill 0.4s; }
+.car-pic .body { fill: url(#paint); stroke: #4a505a; stroke-width: 1.2; }   /* Hamish is black */
+.car-pic .roof { fill: #121418; }
+.car-pic .glass { fill: #05060a; stroke: #3a3f48; stroke-width: 0.8; }
+.car-pic .crease, .car-pic .rail { fill: none; stroke: #3a3f48; stroke-width: 1.5; stroke-linecap: round; }
+.car-pic .rail { stroke: #5a616c; stroke-width: 2; }
+.car-pic .wheel { fill: #1b1d21; stroke: #4a505a; stroke-width: 1; }
+.car-pic .lamp { fill: #3a3f48; transition: fill 0.4s; }
 .car-pic .beam { fill: var(--accent); opacity: 0; transition: opacity 0.6s; }
 .car-pic.lights .lamp.head { fill: #fff8d6; }
 .car-pic.lights .lamp.tail, .car-pic.braking .lamp.tail { fill: #ff4d4d; }
 .car-pic.braking .lamp.tail { filter: drop-shadow(0 0 4px #ff4d4d); }
 .car-pic.lights .beam { opacity: 0.12; }
 /* A door that's open swings out (pivots at its front edge) in amber */
-.car-pic .door { stroke: var(--muted); stroke-width: 3; stroke-linecap: round; opacity: 0.6;
+.car-pic .door { stroke: #6a717c; stroke-width: 3; stroke-linecap: round;
   transform-box: fill-box; transition: transform 0.35s ease, stroke 0.35s; }
 .car-pic #door-fl, .car-pic #door-rl { transform-origin: 50% 0; }
 .car-pic #door-fr, .car-pic #door-rr { transform-origin: 50% 0; }
